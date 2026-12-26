@@ -54,7 +54,6 @@ Each platform's tools: [tools/README.md](tools/README.md) and
 | A game with a repository of its own | `games/<id>/` (cloned there) | its `README.md`, then its working notes (`games/<id>/CLAUDE.md`) |
 | The graphical client | `gui/` | [docs/gui/GUI.md](docs/gui/GUI.md), then [DESIGN](docs/gui/DESIGN.md) before a change |
 | The relay server | `server/` | [server/README.md](server/README.md) |
-| What is left | | [docs/TODO.md](docs/TODO.md) |
 
 ## Conventions
 

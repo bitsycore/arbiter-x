@@ -26,7 +26,7 @@ These are documented limits, not findings:
 
 - Both clients of a game hold the whole game, hidden cards included. A changed client can
   read the other player's hidden cards. Closing this needs the server as the authority of
-  the game ([docs/TODO.md](docs/TODO.md), "The common server").
+  the game, which is not built.
 - Whoever runs a server sees the games that pass through it. A player is warned before
   naming another server than the default.
 - A game on the local network is neither encrypted nor authenticated: play there with people

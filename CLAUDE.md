@@ -20,8 +20,7 @@ This repository names no game but the example. How a game is added:
 
 What each change did is its commit's message (`git log`): there is no changelog file. Setup
 on a new machine: `CONTRIBUTING.md` ("Setup"). Details live in `docs/` (index:
-`docs/README.md`): `TODO.md` (what is left), `core/ARCHITECTURE.md` (design), `gui/GUI.md` (the client's
-index). What players report is a GitHub issue of the repository it is about (this one, or
+`docs/README.md`): `core/ARCHITECTURE.md` (design), `gui/GUI.md` (the client's index). What players report is a GitHub issue of the repository it is about (this one, or
 a game's): there is no bug report file. A game's documents are in its folder (`games/<id>/docs/`).
 
 ## Layout
@@ -140,7 +139,7 @@ the user's app data (`SDL_GetPrefPath`), not in the repo.
 - **The server** keeps `server/tests/relay.rs` passing and adds the hostile case of what it
   touches.
 - **A game** follows its own notes (`games/<id>/CLAUDE.md`).
-- **Docs** describe what exists; an item leaves `docs/TODO.md` (or the game's) once done.
+- **Docs** describe what exists.
 
 ## Verification (all must be clean before a commit)
 
@@ -189,11 +188,11 @@ command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 ## Next steps
 
-The work queue, in order, is `docs/TODO.md` (open items only: remove one once it is done):
-what players report comes first, then the server's redeploy and the online game tried end to
-end, the size and speed queue (the goal is small programs, little memory and a cheap frame),
-the client's toolkit, the kernel. A game's own queue (its table, its bots, its engine) is
-`games/<id>/docs/TODO.md`.
+There is no list of what is left in this repository: what is open is an issue on GitHub.
+The order: what players report comes first, then the server's redeploy and the online game
+tried end to end, the size and speed of the programs (the goal is small programs, little
+memory and a cheap frame), the client's toolkit, the kernel. A game keeps its own queue (its
+table, its bots, its engine) in its repository.
 
 ## Working in this repo with an agent
 

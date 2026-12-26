@@ -6,7 +6,7 @@ The common server two players meet on by a code, from anywhere (`arbiter-x-serve
 **Today it is a relay** (step 1 of 2). One client hosts and is given a code; the other joins
 with it; from then on the server passes each message of one to the other, unread. The two
 clients run the game and check each other, as on a local network. Step 2, the server running
-the game and being its authority, is in `docs/TODO.md`.
+the game and being its authority, is not built.
 
 ## Run it
 

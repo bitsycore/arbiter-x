@@ -3,7 +3,7 @@
 //! Today it is a relay. One client hosts and is given a code; the other joins with it; from
 //! then on every text frame of one is passed to the other, unread. The clients make and check
 //! every decision themselves, as on a local network. (Later the server runs the game and is
-//! the authority: `docs/TODO.md`.)
+//! the authority: not built.)
 //!
 //! The protocol, over a WebSocket (TLS is the reverse proxy's, `server/README.md`):
 //!

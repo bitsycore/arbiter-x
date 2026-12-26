@@ -23,9 +23,7 @@ decides what is legal. A4, American English.
 
 ## Not built
 
-What the plan still holds. The work queue and its order are `docs/TODO.md` ("Graphical
-client"); this list keeps the detail of the smaller items, as the plan listed them: check
-the code before starting one.
+What the plan still holds, as the plan listed it: check the code before starting one.
 
 **The code**
 

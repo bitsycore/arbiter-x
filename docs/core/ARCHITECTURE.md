@@ -255,7 +255,5 @@ of it the license does not cover (its `data/` folder).
 
 ## Not built
 
-- The server as the authority of a game (each client sent only its own view): `docs/TODO.md`,
-  "The common server".
+- The server as the authority of a game (each client sent only its own view).
 - Bindings for other languages: none exists.
-- More in `docs/TODO.md`, by part of the project.

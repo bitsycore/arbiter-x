@@ -16,7 +16,6 @@ level. History is `git log`.
 
 ## The project
 
-- [TODO.md](TODO.md): what is left of the kernel, the client and the relay (open items only).
 - What players report: the repository's issues on GitHub (`CONTRIBUTING.md`, "Report a
   bug").
 

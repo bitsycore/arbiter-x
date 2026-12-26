@@ -78,7 +78,6 @@ Every document, by part: [docs/README.md](docs/README.md). To start:
   repository, its table, its packs
 - [GUI](docs/gui/GUI.md): the graphical client ([DESIGN](docs/gui/DESIGN.md),
   [CODE](docs/gui/CODE.md), [PLATFORMS](docs/gui/PLATFORMS.md))
-- [TODO](docs/TODO.md): what is left (what changed is the commit history)
 
 To contribute: [CONTRIBUTING.md](CONTRIBUTING.md) (setup, conventions, how a feature is built
 and verified, how to report a bug); the full working notes are [CLAUDE.md](CLAUDE.md). A
