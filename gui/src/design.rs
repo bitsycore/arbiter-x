@@ -41,6 +41,7 @@ pub const fn pages(size: f32) -> Canvas {
 		narrow: None,
 		size,
 		fit: None,
+		low: None,
 	}
 	.narrow(COMPACT_WIDTH, PHONE_WIDTH)
 	.short(SHORT_HEIGHT)

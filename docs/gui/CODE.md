@@ -179,7 +179,8 @@ Three crates, from the most general: `ax-kit` (any Skia client), `ax-kit-cards`
 `js-sys` / `web-sys` on wasm). What any Skia client needs:
 
 - `place`: the canvas a screen asks for (`Canvas`: its least and most size, an upright
-  layout under a width, the player's UI size, or the height it is scaled to fit), fitted
+  layout under a width, a low one under a height in density-independent pixels, the
+  player's UI size, or the height it is scaled to fit), fitted
   in a window (`fit`), and `place` with
   the window's insets (`Insets`, `Placement`: the canvas's size, scale, corner, the whole
   window and the safe band, in design units, and `zoom`); what a canvas is like, in three

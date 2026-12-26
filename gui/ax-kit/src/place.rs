@@ -135,6 +135,18 @@ pub struct Canvas {
 	/// A canvas scaled to fit: this many units fill the window's height, whatever the
 	/// screen's density and `size`, as far as the bounds allow.
 	pub fit: Option<f32>,
+	/// The low layout, when the screen has one.
+	pub low: Option<Low>,
+}
+
+/// A canvas's low layout (a phone on its side): a window lower than `below`
+/// density-independent pixels, and wide enough for it, gets a canvas `height` units tall
+/// and between `width`'s two ends wide, scaled to fit its height.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Low {
+	pub below: f32,
+	pub height: f32,
+	pub width: (f32, f32),
 }
 
 /// A canvas's upright layout: a canvas that would be narrower than `below` keeps its own
@@ -154,6 +166,7 @@ impl Canvas {
 			narrow: None,
 			size: 1.0,
 			fit: Some(height),
+			low: None,
 		}
 	}
 
@@ -167,7 +180,19 @@ impl Canvas {
 			narrow: None,
 			size: 1.0,
 			fit: Some(height.1),
+			low: None,
 		}
+	}
+
+	/// With a low layout, `height` units tall and `width` wide, for a window lower than
+	/// `below` density-independent pixels.
+	pub const fn low(mut self, below: f32, height: f32, width: (f32, f32)) -> Canvas {
+		self.low = Some(Low {
+			below,
+			height,
+			width,
+		});
+		self
 	}
 
 	/// With an upright layout for a canvas narrower than `below`, down to `least` wide and
@@ -212,6 +237,20 @@ impl Canvas {
 /// pixels.
 pub fn fit(width: f32, height: f32, density: f32, canvas: &Canvas) -> (f32, f32, f32, f32, f32) {
 	let (width, height) = (width.max(1.0), height.max(1.0));
+	if let Some(low) = canvas.low
+		&& height < low.below * density
+		&& width * low.height >= height * low.width.0
+	{
+		let scale = height / low.height;
+		let design = (width / scale).min(low.width.1);
+		return (
+			design,
+			low.height,
+			scale,
+			(width - design * scale) / 2.0,
+			0.0,
+		);
+	}
 	let unit = match canvas.fit {
 		Some(units) => height / units,
 		None => (density * canvas.size).max(0.01),
@@ -296,6 +335,7 @@ mod tests {
 		narrow: None,
 		size: 1.0,
 		fit: None,
+		low: None,
 	}
 	.narrow(1000.0, 400.0);
 
@@ -404,6 +444,29 @@ mod tests {
 				fit(width, height, 1.0, &PAGES)
 			);
 		}
+	}
+
+	#[test]
+	fn a_phone_on_its_side_gets_the_low_layout() {
+		let table = TABLE.low(520.0, 500.0, (900.0, 1500.0));
+		// 800 by 360 density-independent pixels, at two densities.
+		for density in [1.0, 3.0] {
+			let (design, tall, scale, x, y) =
+				fit(800.0 * density, 360.0 * density, density, &table);
+			assert_eq!((tall, scale), (500.0, 0.72 * density));
+			assert!((design - 1111.11).abs() < 0.01 && x.abs() < 0.01 && y == 0.0);
+		}
+		// A window as low on a desktop but too narrow for it, and taller ones: the table
+		// as it was.
+		for (width, height) in [(600.0, 400.0), (1600.0, 900.0), (800.0, 600.0)] {
+			assert_eq!(
+				fit(width, height, 1.0, &table),
+				fit(width, height, 1.0, &TABLE)
+			);
+		}
+		// A dense screen's window is not low for its pixels.
+		assert_eq!(fit(1600.0, 720.0, 2.0, &table).1, 500.0);
+		assert_eq!(fit(1600.0, 720.0, 1.0, &table).1, 900.0);
 	}
 
 	#[test]

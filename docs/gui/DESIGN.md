@@ -93,7 +93,10 @@ these, and lists its own decisions beside them.
   for one height (`design::TABLE`: 900 units, scaled to fit, as a table should), or says
   how much shorter and taller it can be laid out (`design::table(shortest, tallest)`): it
   then bends its height where a bar would stand, taller in a window narrower than its
-  least width, shorter (and so larger) in one wider than its most. A page (a menu, a list,
+  least width, shorter (and so larger) in one wider than its most. It may add a low
+  layout (`Canvas::low`) for a window lower than a number of density-independent pixels
+  (a phone on its side, whatever its resolution): a canvas of fewer units, so everything
+  on it is larger. A page (a menu, a list,
   a form) asks for a range (`design::pages(size)`): a unit is a density-independent pixel
   times the player's UI size, so a larger window shows more of the page and a short one
   (a phone on its side) less of it, down to 560 units, never a smaller page; no bar is

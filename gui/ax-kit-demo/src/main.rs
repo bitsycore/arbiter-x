@@ -31,6 +31,7 @@ const CANVAS: Canvas = Canvas {
 	max: (2400.0, 1600.0),
 	narrow: None,
 	fit: None,
+	low: None,
 	size: 1.0,
 };
 
