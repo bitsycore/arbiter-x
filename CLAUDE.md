@@ -36,7 +36,7 @@ the kernel by path with the version it was written for (`arbiter-x-core = { path
 "../../core", version = "0.7" }`): Cargo refuses another.
 
 - `core/`: the generic kernel (`arbiter-x-core`: `Engine`, `Ruleset`, `Pending`, journal,
-  undo, policies, table edits, `Sim`, `search`, the state revisions) and the card vocabulary
+  undo, policies, table edits, `Sim`, `search`, the state revisions, a kept hash: `Hashed`) and the card vocabulary
   every game shares (`core/src/vocab.rs`: `Side`, `Bounds`, `Logic<A>`). `core/src/bot.rs`
   holds the generic `Decider`, `RandomBot`, `play`, `play_checked`, `play_watched`,
   `play_until` (with `Waiting`: stops before a decision is asked) and the parallel runner

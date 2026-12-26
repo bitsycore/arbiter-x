@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-core"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "rand_chacha",
  "rand_core",

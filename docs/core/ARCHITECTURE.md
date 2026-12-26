@@ -135,7 +135,9 @@ game runner of self-play and tournaments.
 `vocab.rs` holds the card vocabulary every game shares: `Side` (any, friendly, enemy),
 `Bounds` ("N or more", "N or fewer") and `Logic<A>` (one check, or not / all / any of
 conditions). A game brings its own checks, targets, effects and keywords. `ids.rs`:
-`PlayerId`, `ObjectId`, `CardId`. `hash.rs`: `StableHasher`. `prof.rs`: scoped timers behind
+`PlayerId`, `ObjectId`, `CardId`. `hash.rs`: `StableHasher`, and `Hashed<T>`, a part of a state
+with its hash kept until it is changed (`change`): a search that keys every position it meets
+hashes only what its last answer changed. `prof.rs`: scoped timers behind
 the `prof` feature.
 
 ## 4. Decisions

@@ -43,7 +43,7 @@ pub use engine::{
 	ProposalKind, ProposalOutcome,
 };
 pub use error::{EngineError, RuleError};
-pub use hash::{QuickHasher, StableHasher};
+pub use hash::{Hashed, QuickHasher, StableHasher};
 pub use ids::{CardId, ObjectId, PlayerId, next_seat};
 pub use pending::Pending;
 pub use revision::{Kept, KeptAll, Revised, Revision, Tracked};
