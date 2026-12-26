@@ -1,0 +1,9 @@
+# One build folder for every workspace under this root (the kernel's, a game's in `games/`):
+# nothing is built twice. The clients have their own (`target/gui`, set in their folders).
+[build]
+target-dir = "target"
+
+# Debug builds of the engine have large frames: a whole game needs more than a test
+# thread's default 2 MB.
+[env]
+RUST_MIN_STACK = "8388608"

@@ -1,0 +1,14 @@
+/target
+# A game with a repository of its own is cloned into games/ (games/<id>).
+# Lantern Duel, the example, is this repository's.
+/games/*
+!/games/lantern/
+**/*.rs.bk
+*.rrs.snap.new
+.DS_Store
+__pycache__/
+# Agent worktrees and local settings (never committed)
+.claude/
+# Per-user IDE settings
+.openidea/
+.idea/

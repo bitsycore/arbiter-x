@@ -1,0 +1,122 @@
+# AxTable: design
+
+The rules every table of AxTable follows: the look, how a table lets a player act, what a
+frame may cost, sound. Keep them when adding anything. A game's own screens and the
+decisions taken while playing it are in that game's documents. How the client is built:
+[CODE.md](CODE.md); its platforms: [PLATFORMS.md](PLATFORMS.md). A4, American English.
+
+Contents:
+
+1. [The look](#1-the-look)
+2. [A table](#2-a-table)
+3. [Code decisions](#3-code-decisions)
+4. [Sound](#4-sound)
+
+## 1. The look
+
+The theme is "Midnight gold" (the owner's choice of 2026-12-23): surfaces of a deep night
+blue, ivory text, one gold accent, frames of a duller gold. Panels are plaques (`ui::panel`:
+a frame and a fainter line inside it), one choice among a few is a row of segments on a sunk
+track (`ui::segment`), a page's views are tabs on a rail (`ui::tab`), filters are chips.
+
+- One dark table, lit at its center, with a fine grain and darker corners.
+- Surfaces have depth, drawn in code, the light from above everywhere: a raised one
+  (`ui::raised`: panels, filled buttons, sheets) is lighter at its top and catches a line of
+  light inside its top edge, a shade inside its bottom one; a sunk one (`ui::well`) is shaded
+  under its top edge; a filled button stands on a lip and sinks onto it when pressed. What
+  floats over the table (accent panels, sheets) casts a shadow and wears the frame. The
+  values are the theme's "Materials". No glow but the accent's.
+- The frame's metal is a duller gold than the accent (`theme::FRAME`): it never says "you
+  can act here".
+- One gold accent (`theme::ACCENT`), only for "you can act here": a playable card's mark
+  (`ui::act_ring`: a gold line on the card's edge and a tight halo outside it), a legal drop
+  (dashed, solid under the pointer), the one primary button. What is picked takes the same
+  line in ivory (`ui::pick_ring`); a hovered card that can't be acted on gets a faint ivory
+  halo (`ui::hover_glow`). Selection is ivory; hover is `HOVER_FILL`.
+- Cards carry the color; the screens around them do not. Every card's edge is the same faint
+  ivory line.
+- No player colors: a filled dot is yours, an outline theirs or open.
+- Faces: Fraunces semibold for titles and card names, Inter for the rest; both built in
+  (`gui/kit/assets/fonts/`, OFL).
+- Colors and sizes come from a theme only: the kit's `theme.rs` for what any screen uses,
+  `cardkit::theme` and `cardkit::sizes` for what a card table adds, a game's own `theme.rs`
+  and `sizes.rs` for what only it has. Text sizes come from the type scale (`TEXT_XS` to
+  `TEXT_HERO`) and text is drawn with a named look (`theme::look`).
+- Shared elements come from the kit's `ui` (panels, wells, buttons, chips, text fields,
+  tooltips, banners, `sheet`, `section`, `rule`, `dashed`, `glass_chip`, `count_pill`,
+  `slider`, `act_ring`). A new element that two screens need goes there first; what any card
+  game would want on a table goes in the card layer; only what is one game's stays in its
+  client ([CODE.md](CODE.md), section 2).
+
+## 2. A table
+
+Asked or approved by the owner while playing, most of it on a phone. A game's table keeps
+these, and lists its own decisions beside them.
+
+- **Two ways to act, no more.** A card action is a drag onto the table; everything else is
+  a tap on a button. When more room is needed a dialog or a popup opens, never a new screen.
+- **Every legal choice can be reached.** The engine lists the legal answers; each one has a
+  place on the table or a button. The client never decides what is legal.
+- **Gold means "you can act here"** and nothing else. What only opens something to look at
+  glows ivory.
+- **Little text; icons and arrows first.** Questions are short, never the rules text.
+  Prompts, toasts and labels are a few words.
+- **Motion tells what happened.** A card that changes place glides or flies there
+  (`cardkit::moves`, `cardkit::fx`); nothing jumps.
+- **Every small card opens** to a large view.
+- **Nothing is lost.** A running game is saved after every change and taken up again at the
+  next start.
+- **No teaching** (2026-12-23): no tutorial, no first-game guide, no coach at the table.
+
+## 3. Code decisions
+
+- Nothing costly per frame: what is laid out, measured or filtered is kept until what it
+  depends on changes. Caches are bounded, smaller on a phone or tablet (`platform::PHONE`),
+  and emptied on the system's low memory event and when the app goes to the background.
+- Errors leave a trace on every build: `note` lines, errors and panics also go to
+  `AxTable.log` in the player's folder (past 512 KB it becomes `AxTable.log.1` and a new one
+  starts; not for `--shot`), and a fatal error or a panic shows a system message box when no
+  terminal shows stderr (the windowed Windows program, the macOS app opened from the Finder,
+  a phone) (`logfile.rs`).
+- Generic layout lives in the toolkit (`arbiter_x_kit::layout`).
+
+On the CPU path what costs is pixels touched per frame, not shapes. The rules:
+
+- A full-screen gradient is costly: draw it once per window size and keep it as a layer.
+- A picture that is drawn often is drawn once at its size on screen and kept
+  (`cache::ImageCache`).
+- A kept image that is not turned is copied at whole device pixels, one to one: one placed
+  between pixels is filtered at every pixel each frame.
+- No `save_layer` without bounds for one element: a layer is the size of what it fades
+  (`draw::fade` opens one, and none while the thing is fully shown). A blur that repeats is
+  kept as a picture (`ui::glow` does). Measure before and after (the gallery's
+  `frame_allocations` and the kit's `text_speed`: `cargo test --release ... -- --ignored
+  --nocapture`).
+- The window waits only for what is left of a 16 ms frame while something moves.
+
+## 4. Sound
+
+Our own or licensed sounds only: none of a publisher's.
+
+One sound, by the owner's decision of 2026-12-25 (more was too much): **the game calls
+you**. A game plays it when it starts waiting for its player, and the window's entry blinks
+while it is not in front (a browser: the page's title). The recording is HaelDB's, CC0,
+10 KB built in (`gui/assets/sounds/README.md`), chosen by ear.
+
+How it is made, for the next sound:
+
+- **The kit** (`kit/src/sound.rs`) plays nothing: a `Cue` is a number, `sound::play(cue)`
+  asks for it, and the host takes what was asked once a frame (`sound::take`). A frame
+  plays a cue once however many asked. `sound::set_level` is the player's volume (0:
+  nothing is asked). Its widgets ask for none.
+- **The program** (`src/sound.rs`) holds the bank: each cue's recording (`ASKED`) and its
+  level. On a desktop or a phone, `sound::Player` plays through SDL's audio (two streams
+  on the system's device, opened at the first sound). In a browser, the page plays with
+  WebAudio (`hear` in `main.js`): it asks the module what to play each frame
+  (`take_sounds`) and for a sound's samples once (`sound_samples`). A sound blinks what
+  is not in front (`alert::blink`, the page's `call`).
+- **The game** asks at its event, and keeps the player's settings for it (a volume, whether
+  it plays only while the window is not in front: each host asks `sound::heard` with whether
+  its window is in front).
+
+Sounds are few on purpose: ask the owner before adding one.

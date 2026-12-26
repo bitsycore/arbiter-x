@@ -1,0 +1,37 @@
+# The toolkit's demo: the gallery of every widget (`src/gallery.rs`) in a window of its own. It depends on the
+# toolkit, Skia and SDL3 only (no game, nothing of AxTable), and is the example of how a
+# program puts the toolkit in a window. The `cards` feature adds the card layer and a tab
+# for it.
+[package]
+name = "arbiter-x-kit-demo"
+description = "The toolkit's gallery in a window (SDL3 + Skia on the CPU): every widget of arbiter-x-kit on one screen."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "AxKit"
+path = "src/main.rs"
+doctest = false
+
+[features]
+# The card layer's gallery (`src/gallery/cards.rs`): its marks and its effects, on a tab
+# of their own. Off by default, so the program is the toolkit's alone.
+cards = ["dep:arbiter-x-cardkit"]
+
+[dependencies]
+arbiter-x-kit.workspace = true
+arbiter-x-cardkit = { workspace = true, optional = true }
+skia-safe.workspace = true
+sdl3 = { workspace = true, features = ["build-from-source"] }
+
+# SDL without what the client never opens (joysticks, haptics, sensors, cameras, SDL's own
+# GPU API, the tray): a smaller SDL3.dll. Windows only until each other system is built
+# and tried with them off.
+[target.'cfg(windows)'.dependencies]
+sdl3-sys = { workspace = true, features = ["no-sdl-joystick", "no-sdl-haptic", "no-sdl-hidapi", "no-sdl-sensor", "no-sdl-camera", "no-sdl-gpu", "no-sdl-tray"] }
+
+[lints]
+workspace = true

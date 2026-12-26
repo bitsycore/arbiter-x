@@ -1,0 +1,39 @@
+# Tools
+
+Everything outside cargo starts at one entry, `ax.py` at the repository's root
+(`python3 ax.py -h` lists every command). It only hands a command to its part:
+
+- here, the project's own commands: `ax.py setup`, `ax.py verify`, `ax.py selfplay`
+  (`setup.py`, `verify.py`, `selfplay.py`);
+- [../gui/scripts/](../gui/scripts/README.md): `ax.py gui ...`, building, packaging and
+  shipping the graphical client (`build.py`);
+- in a game's folder, when it has a command of its own: `ax.py COMMAND ...` runs the script
+  its `ax_game.py` names (`COMMAND`, `SCRIPT`), and `ax.py -h` shows its help.
+
+A part's own entry also runs by itself (`python3 gui/scripts/build.py desktop` is `python3
+ax.py gui desktop`); the docs name `ax.py` only.
+
+No script here names a game. The games are the folders of `games/` that hold an
+`ax_game.py` (read by `axgames.py`, which lists what the file may give): the game's command
+and its block of `ax.py -h`, its checks for `ax.py verify`, its long runs for `ax.py
+selfplay`, and what a client build takes from it (its client's crate, which the program is
+written with, its packs zipped into one file, its art pack, whether a public page holds
+it). `ax.py -h` ends with the games found. A new game adds that one file; Lantern Duel's is
+the least there is (`games/lantern/ax_game.py`). How a game is added:
+`docs/core/BUILD_YOUR_OWN_GAME.md`.
+
+Every script runs on Python 3.9 or later (`python3 ax.py verify`; `python` on Windows if
+`python3` is missing), in any terminal, PowerShell included. Every command runs from any
+directory: each part finds the repository from its own place. Python is the one tool to
+install by hand: macOS has it after `xcode-select --install` (3.9.6), Debian and Ubuntu have
+it, Windows: `scoop install python`.
+`ax.py gui icon` also needs Pillow; a game's scripts say what they need.
+
+| Command | What it does |
+|---|---|
+| `ax.py setup [--web] [--android] [--all] [--check]` | Sets up a machine: checks every tool the builds need and installs what is missing (Homebrew, apt or scoop): Rust 1.100+ with rustfmt and clippy, Python 3, CMake, Ninja, a commit identity set; with `--web` the wasm target, the WASI SDK and `wasm-bindgen-cli` at the client's version; with `--android` a JDK, the SDK (platform, build-tools, NDK; `sdkmanager` asks for the licenses), the Android Rust target and `cargo-ndk`. `--check` only reports. Ends with what is left to do by hand. |
+| `ax.py verify [--no-gui]` | Every check a commit needs: fmt, clippy, tests, release build of the root workspace, then each game's own (the same four in its workspace, then what only it has: its rules tests, a pack check), then the client in `gui/` (fmt, clippy, tests in release; `--no-gui` skips it). Cargo runs with `--locked`. |
+| `ax.py selfplay [SEED]` | Each game's long runs (games played by bots, each checked for crashes and for the rules: what a game runs is in its notes). All must report 0 errors; it exits 1 otherwise. Each run takes a random seed (printed first); `ax.py selfplay 17` replays a run, and a failing game prints its own seed. It also writes `target/runs/selfplay.log`, ending with `== done`, so a background shell can wait for it. |
+
+On Windows, a Python script that writes files must use `newline='\n'`: the repository is
+LF only.

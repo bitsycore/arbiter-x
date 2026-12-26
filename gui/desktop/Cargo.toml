@@ -1,0 +1,31 @@
+# The graphical client on Windows, macOS and Linux: the `AxTable` program, its command
+# line and its icon. Everything else is the client library (`gui`).
+[package]
+name = "axtable-desktop"
+description = "The graphical client's desktop program (Windows, macOS, Linux): starts AxTable from the command line."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "AxTable"
+path = "src/main.rs"
+test = false
+doctest = false
+
+[features]
+# No console window on Windows (the program prints nothing there then).
+windowed = []
+
+[dependencies]
+axtable.workspace = true
+axtable-lantern.workspace = true
+
+# The Windows executable's icon (`build.rs`, `../assets/icon/axtable.rc`).
+[build-dependencies]
+embed-resource = "3"
+
+[lints]
+workspace = true

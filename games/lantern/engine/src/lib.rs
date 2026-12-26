@@ -1,0 +1,689 @@
+//! # Lantern Duel
+//!
+//! A small two-player card game on the Arbiter X kernel: the example of how a game plugs in.
+//! It implements [`Ruleset`] and nothing else is needed: the kernel gives it strict play,
+//! undo, replay, hidden information and bots that search (`bot`). Its cards are written in
+//! Rust (`cards`): no pack, no data file.
+//!
+//! The rules. Each player has 12 life and the same 20-card deck, shuffled, and draws 4 cards.
+//! A turn: gain 1 Energy (6 at most) and refill it, draw a card (not the first player's first
+//! turn), then in any order play cards from hand, attack with units, and end the turn.
+//!
+//! - A unit costs Energy and stays on its player's field (5 at most). It attacks once a turn,
+//!   not the turn it was played (unless Swift): an enemy unit, or the other player.
+//! - A unit's strength is the damage it deals and the damage that kills it. Two units that
+//!   fight damage each other at once; damage stays.
+//! - While a player has a Guard, attacks on that side must aim at a Guard.
+//! - A spell does what it says and goes to the discard pile.
+//! - A player at 0 life loses, and so does a player who must draw from an empty deck.
+//!
+//! One question is ever asked, [`Decision::Turn`], and every legal answer is listed
+//! ([`Choice`]): a host only picks from the list.
+
+#![forbid(unsafe_code)]
+
+pub mod bot;
+pub mod cards;
+
+use arbiter_x_core::{
+	GameRng, Issue, ObjectId, Pending, PlayerId, Privacy, RuleError, RuleKey, Ruleset,
+	TABLETOP_RULE, TableOp, Viewer,
+};
+use serde::{Deserialize, Serialize};
+
+use cards::{DECK, Kind, Spell};
+
+/// Life each player starts with.
+pub const LIFE: i32 = 12;
+/// Cards in the opening hand.
+pub const OPENING_HAND: usize = 4;
+/// The most Energy a player has in a turn.
+pub const MAX_ENERGY: u8 = 6;
+/// The most units a player has on the field.
+pub const FIELD: usize = 5;
+
+/// The rules a decision is answered under.
+pub const TURN_RULE: RuleKey = RuleKey("turn.action");
+/// The rule a state is checked against.
+pub const CARDS_RULE: RuleKey = RuleKey("cards.count");
+
+// ==================
+// MARK: State
+// ==================
+
+/// One card of a deck, wherever it is. Its id is given once and stays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub struct Held {
+	pub id: ObjectId,
+	pub kind: Kind,
+}
+
+/// A unit on the field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+pub struct Unit {
+	pub card: Held,
+	pub damage: u8,
+	/// May attack this turn.
+	pub ready: bool,
+}
+
+/// One player's side.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct Seat {
+	pub life: i32,
+	pub energy: u8,
+	pub energy_max: u8,
+	/// The top of the deck is its last card.
+	pub deck: Vec<Held>,
+	pub hand: Vec<Held>,
+	pub field: Vec<Unit>,
+	pub discard: Vec<Held>,
+}
+
+/// How a game ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum End {
+	Life,
+	EmptyDeck,
+	Conceded,
+}
+
+/// The whole game.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct State {
+	pub seats: [Seat; 2],
+	/// Whose turn it is.
+	pub turn: PlayerId,
+	/// Turns started so far, both players' together.
+	pub number: u32,
+	/// The turn's start (Energy, the draw) is done.
+	started: bool,
+	/// Set once the game is over: who won.
+	pub over: Option<PlayerId>,
+}
+
+impl State {
+	pub fn seat(&self, player: PlayerId) -> &Seat {
+		&self.seats[player.index()]
+	}
+
+	fn seat_mut(&mut self, player: PlayerId) -> &mut Seat {
+		&mut self.seats[player.index()]
+	}
+}
+
+/// The other player.
+pub fn other(player: PlayerId) -> PlayerId {
+	PlayerId(1 - player.0)
+}
+
+// ==================
+// MARK: Decisions
+// ==================
+
+/// What a game is made from: nothing to choose, both players play the same deck.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Setup;
+
+/// The one question: what the turn's player does next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Decision {
+	Turn,
+}
+
+/// What an attack or a spell aims at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Target {
+	Player(PlayerId),
+	Unit(ObjectId),
+}
+
+/// An answer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "do", rename_all = "snake_case")]
+pub enum Choice {
+	/// Play a card from hand; a spell that deals damage names its target.
+	Play {
+		card: ObjectId,
+		target: Option<Target>,
+	},
+	/// Attack with a ready unit.
+	Attack {
+		unit: ObjectId,
+		target: Target,
+	},
+	EndTurn,
+}
+
+/// Something that happened.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum Event {
+	TurnStarted {
+		player: PlayerId,
+		number: u32,
+	},
+	/// The card is hidden from the other player.
+	Drew {
+		player: PlayerId,
+		card: Option<Held>,
+	},
+	Played {
+		player: PlayerId,
+		card: Held,
+		target: Option<Target>,
+	},
+	Attacked {
+		player: PlayerId,
+		unit: ObjectId,
+		target: Target,
+	},
+	Damaged {
+		target: Target,
+		amount: u8,
+	},
+	Died {
+		owner: PlayerId,
+		card: Held,
+	},
+	Won {
+		winner: PlayerId,
+		how: End,
+	},
+}
+
+// ==================
+// MARK: Views
+// ==================
+
+/// A card in a hand: its kind is hidden from the other player.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct HandView {
+	pub id: ObjectId,
+	pub kind: Option<Kind>,
+}
+
+/// One side, as a viewer sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SeatView {
+	pub life: i32,
+	pub energy: u8,
+	pub energy_max: u8,
+	/// Cards left in the deck (their order is hidden from everyone).
+	pub deck: usize,
+	pub hand: Vec<HandView>,
+	pub field: Vec<Unit>,
+	pub discard: Vec<Held>,
+}
+
+/// The game, as a viewer sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct View {
+	pub seats: [SeatView; 2],
+	pub turn: PlayerId,
+	pub number: u32,
+	pub over: Option<PlayerId>,
+}
+
+// ==================
+// MARK: Rules
+// ==================
+
+/// The rules of Lantern Duel.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct LanternDuel;
+
+impl LanternDuel {
+	fn finish(state: &mut State, winner: PlayerId, how: End, events: &mut Vec<Event>) {
+		if state.over.is_none() {
+			state.over = Some(winner);
+			events.push(Event::Won { winner, how });
+		}
+	}
+
+	/// The top card of `player`'s deck to its hand. A player who cannot draw loses.
+	fn draw(state: &mut State, player: PlayerId, events: &mut Vec<Event>) {
+		if state.over.is_some() {
+			return;
+		}
+		let seat = state.seat_mut(player);
+		match seat.deck.pop() {
+			Some(card) => {
+				seat.hand.push(card);
+				events.push(Event::Drew {
+					player,
+					card: Some(card),
+				});
+			}
+			None => Self::finish(state, other(player), End::EmptyDeck, events),
+		}
+	}
+
+	fn damage(state: &mut State, target: Target, amount: u8, events: &mut Vec<Event>) {
+		match target {
+			Target::Player(player) => state.seat_mut(player).life -= i32::from(amount),
+			Target::Unit(id) => {
+				for seat in &mut state.seats {
+					if let Some(unit) = seat.field.iter_mut().find(|unit| unit.card.id == id) {
+						unit.damage = unit.damage.saturating_add(amount);
+					}
+				}
+			}
+		}
+		events.push(Event::Damaged { target, amount });
+	}
+
+	/// Units with damage up to their strength die; a player at 0 life loses.
+	fn settle(state: &mut State, events: &mut Vec<Event>) {
+		for owner in [PlayerId(0), PlayerId(1)] {
+			let seat = state.seat_mut(owner);
+			let (dead, alive): (Vec<Unit>, Vec<Unit>) = seat
+				.field
+				.iter()
+				.partition(|unit| unit.damage >= unit.card.kind.card().strength);
+			seat.field = alive;
+			for unit in dead {
+				seat.discard.push(unit.card);
+				events.push(Event::Died {
+					owner,
+					card: unit.card,
+				});
+			}
+		}
+		// The player whose turn it is wins a game both would lose: only its own cards act.
+		let turn = state.turn;
+		for loser in [other(turn), turn] {
+			if state.seat(loser).life <= 0 {
+				Self::finish(state, other(loser), End::Life, events);
+			}
+		}
+	}
+
+	/// What `player`'s attacks may aim at: the other side's Guards when it has any, else its
+	/// units and the player.
+	fn attack_targets(state: &State, player: PlayerId) -> Vec<Target> {
+		let enemy = other(player);
+		let field = &state.seat(enemy).field;
+		let guards: Vec<Target> = field
+			.iter()
+			.filter(|unit| unit.card.kind.card().guard)
+			.map(|unit| Target::Unit(unit.card.id))
+			.collect();
+		if !guards.is_empty() {
+			return guards;
+		}
+		field
+			.iter()
+			.map(|unit| Target::Unit(unit.card.id))
+			.chain([Target::Player(enemy)])
+			.collect()
+	}
+
+	fn strength_of(state: &State, id: ObjectId) -> u8 {
+		state
+			.seats
+			.iter()
+			.flat_map(|seat| &seat.field)
+			.find(|unit| unit.card.id == id)
+			.map_or(0, |unit| unit.card.kind.card().strength)
+	}
+}
+
+impl Ruleset for LanternDuel {
+	type Setup = Setup;
+	type State = State;
+	type Decision = Decision;
+	type Choice = Choice;
+	type Event = Event;
+	type View = View;
+	type SetupError = std::convert::Infallible;
+
+	fn game_name(&self) -> &'static str {
+		"lantern-duel"
+	}
+
+	fn ruleset_id(&self) -> &str {
+		"lantern-duel-1"
+	}
+
+	fn setup(
+		&self,
+		_setup: Setup,
+		rng: &mut GameRng,
+		_events: &mut Vec<Event>,
+	) -> Result<State, Self::SetupError> {
+		let mut next = 0;
+		let mut seat = || {
+			let mut kinds: Vec<Kind> = DECK
+				.iter()
+				.flat_map(|(kind, copies)| std::iter::repeat_n(*kind, *copies))
+				.collect();
+			rng.shuffle(&mut kinds);
+			// Ids are given after the shuffle: an id says where a card was in its deck, never
+			// what it is.
+			let mut deck: Vec<Held> = kinds
+				.into_iter()
+				.map(|kind| {
+					next += 1;
+					Held {
+						id: ObjectId(next),
+						kind,
+					}
+				})
+				.collect();
+			let hand = deck.split_off(deck.len() - OPENING_HAND);
+			Seat {
+				life: LIFE,
+				energy: 0,
+				energy_max: 0,
+				deck,
+				hand,
+				field: Vec::new(),
+				discard: Vec::new(),
+			}
+		};
+		Ok(State {
+			seats: [seat(), seat()],
+			turn: PlayerId(0),
+			number: 0,
+			started: false,
+			over: None,
+		})
+	}
+
+	fn advance(
+		&self,
+		state: &mut State,
+		_rng: &mut GameRng,
+		events: &mut Vec<Event>,
+	) -> Pending<Decision> {
+		if state.over.is_none() && !state.started {
+			let player = state.turn;
+			state.started = true;
+			state.number += 1;
+			events.push(Event::TurnStarted {
+				player,
+				number: state.number,
+			});
+			let seat = state.seat_mut(player);
+			seat.energy_max = (seat.energy_max + 1).min(MAX_ENERGY);
+			seat.energy = seat.energy_max;
+			for unit in &mut seat.field {
+				unit.ready = true;
+			}
+			if state.number > 1 {
+				Self::draw(state, player, events);
+			}
+		}
+		match state.over {
+			Some(winner) => Pending::GameOver {
+				winner: Some(winner),
+			},
+			None => Pending::Awaiting {
+				player: state.turn,
+				decision: Decision::Turn,
+			},
+		}
+	}
+
+	fn legal_choices(&self, state: &State, player: PlayerId, _decision: &Decision) -> Vec<Choice> {
+		let seat = state.seat(player);
+		let enemy = other(player);
+		let mut choices = Vec::new();
+		for card in &seat.hand {
+			let printed = card.kind.card();
+			if printed.cost > seat.energy {
+				continue;
+			}
+			match printed.spell {
+				None if seat.field.len() < FIELD => choices.push(Choice::Play {
+					card: card.id,
+					target: None,
+				}),
+				None => {}
+				Some(Spell::Damage(_)) => {
+					let units = state
+						.seat(enemy)
+						.field
+						.iter()
+						.map(|unit| Target::Unit(unit.card.id));
+					for target in units.chain([Target::Player(enemy)]) {
+						choices.push(Choice::Play {
+							card: card.id,
+							target: Some(target),
+						});
+					}
+				}
+				Some(Spell::Draw(_)) => choices.push(Choice::Play {
+					card: card.id,
+					target: None,
+				}),
+			}
+		}
+		let targets = Self::attack_targets(state, player);
+		for unit in seat.field.iter().filter(|unit| unit.ready) {
+			for target in &targets {
+				choices.push(Choice::Attack {
+					unit: unit.card.id,
+					target: *target,
+				});
+			}
+		}
+		choices.push(Choice::EndTurn);
+		choices
+	}
+
+	fn rule_for(&self, _decision: &Decision) -> RuleKey {
+		TURN_RULE
+	}
+
+	fn apply_choice(
+		&self,
+		state: &mut State,
+		_rng: &mut GameRng,
+		player: PlayerId,
+		choice: Choice,
+		events: &mut Vec<Event>,
+	) {
+		match choice {
+			Choice::Play { card, target } => {
+				let seat = state.seat_mut(player);
+				let Some(position) = seat.hand.iter().position(|held| held.id == card) else {
+					return;
+				};
+				let held = seat.hand.remove(position);
+				let printed = held.kind.card();
+				seat.energy -= printed.cost;
+				events.push(Event::Played {
+					player,
+					card: held,
+					target,
+				});
+				match printed.spell {
+					None => seat.field.push(Unit {
+						card: held,
+						damage: 0,
+						ready: printed.swift,
+					}),
+					Some(spell) => {
+						seat.discard.push(held);
+						match (spell, target) {
+							(Spell::Damage(amount), Some(target)) => {
+								Self::damage(state, target, amount, events);
+							}
+							(Spell::Draw(count), _) => {
+								for _ in 0..count {
+									Self::draw(state, player, events);
+								}
+							}
+							(Spell::Damage(_), None) => {}
+						}
+					}
+				}
+			}
+			Choice::Attack { unit, target } => {
+				let strength = Self::strength_of(state, unit);
+				if let Some(attacker) = state
+					.seat_mut(player)
+					.field
+					.iter_mut()
+					.find(|held| held.card.id == unit)
+				{
+					attacker.ready = false;
+				}
+				events.push(Event::Attacked {
+					player,
+					unit,
+					target,
+				});
+				// Two units fight at once: the defender's strength is read before it is hurt.
+				let back = match target {
+					Target::Unit(defender) => Self::strength_of(state, defender),
+					Target::Player(_) => 0,
+				};
+				Self::damage(state, target, strength, events);
+				if back > 0 {
+					Self::damage(state, Target::Unit(unit), back, events);
+				}
+			}
+			Choice::EndTurn => {
+				state.turn = other(player);
+				state.started = false;
+			}
+		}
+		Self::settle(state, events);
+	}
+
+	fn concede(
+		&self,
+		state: &mut State,
+		_rng: &mut GameRng,
+		player: PlayerId,
+		events: &mut Vec<Event>,
+	) -> Result<(), RuleError> {
+		if state.over.is_some() {
+			return Err(RuleError::GameOver);
+		}
+		Self::finish(state, other(player), End::Conceded, events);
+		Ok(())
+	}
+
+	fn active_players(&self, _state: &State) -> Vec<PlayerId> {
+		vec![PlayerId(0), PlayerId(1)]
+	}
+
+	fn view(&self, state: &State, _pending: &Pending<Decision>, viewer: Viewer) -> View {
+		let sees = |player: PlayerId| viewer.sees(Privacy::Private(player), 0);
+		let seat = |player: PlayerId| {
+			let seat = state.seat(player);
+			SeatView {
+				life: seat.life,
+				energy: seat.energy,
+				energy_max: seat.energy_max,
+				deck: seat.deck.len(),
+				hand: seat
+					.hand
+					.iter()
+					.map(|card| HandView {
+						id: card.id,
+						kind: sees(player).then_some(card.kind),
+					})
+					.collect(),
+				field: seat.field.clone(),
+				discard: seat.discard.clone(),
+			}
+		};
+		View {
+			seats: [seat(PlayerId(0)), seat(PlayerId(1))],
+			turn: state.turn,
+			number: state.number,
+			over: state.over,
+		}
+	}
+
+	fn redact(&self, event: &Event, viewer: Viewer) -> Event {
+		match *event {
+			Event::Drew { player, .. } if !viewer.sees(Privacy::Private(player), 0) => {
+				Event::Drew { player, card: None }
+			}
+			event => event,
+		}
+	}
+
+	/// The cards `viewer` does not see are dealt again: the other player's hand and deck among
+	/// themselves, and the order of its own deck. Ids stay where they are.
+	fn imagine(&self, state: &State, viewer: PlayerId, seed: u64) -> Option<State> {
+		let mut rng = GameRng::from_seed(seed);
+		let mut imagined = state.clone();
+		for player in [PlayerId(0), PlayerId(1)] {
+			let seat = &mut imagined.seats[player.index()];
+			let hidden_hand = player != viewer;
+			let mut kinds: Vec<Kind> = seat.deck.iter().map(|card| card.kind).collect();
+			if hidden_hand {
+				kinds.extend(seat.hand.iter().map(|card| card.kind));
+			}
+			// What the viewer may know decides the deal, not where the cards really are.
+			let mut kinds = rng.deal_again(kinds).into_iter();
+			for card in &mut seat.deck {
+				card.kind = kinds.next()?;
+			}
+			if hidden_hand {
+				for card in &mut seat.hand {
+					card.kind = kinds.next()?;
+				}
+			}
+		}
+		Some(imagined)
+	}
+
+	fn apply_table_op(
+		&self,
+		_state: &mut State,
+		_rng: &mut GameRng,
+		_player: PlayerId,
+		_op: &TableOp,
+		_events: &mut Vec<Event>,
+	) -> Result<(), RuleError> {
+		Err(RuleError::Illegal {
+			rule: TABLETOP_RULE,
+			reason: "Lantern Duel has no table edits".into(),
+		})
+	}
+
+	/// Each player still has its 20 cards, each id once.
+	fn validate(&self, state: &State) -> Vec<Issue> {
+		let size: usize = DECK.iter().map(|(_, copies)| copies).sum();
+		let mut issues = Vec::new();
+		let mut ids = Vec::new();
+		for (index, seat) in state.seats.iter().enumerate() {
+			let cards: Vec<Held> = seat
+				.deck
+				.iter()
+				.chain(&seat.hand)
+				.chain(&seat.discard)
+				.copied()
+				.chain(seat.field.iter().map(|unit| unit.card))
+				.collect();
+			if cards.len() != size {
+				issues.push(Issue {
+					rule: CARDS_RULE,
+					message: format!("P{} has {} cards, not {size}", index + 1, cards.len()),
+				});
+			}
+			ids.extend(cards.iter().map(|card| card.id));
+		}
+		let count = ids.len();
+		ids.sort();
+		ids.dedup();
+		if ids.len() != count {
+			issues.push(Issue {
+				rule: CARDS_RULE,
+				message: "a card id is used twice".into(),
+			});
+		}
+		issues
+	}
+}

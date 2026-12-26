@@ -1,0 +1,58 @@
+"""The games this checkout holds: each folder of games/ with an ax_game.py.
+
+A game tells the project's scripts what it adds through that one file; nothing here or in
+ax.py, verify.py, selfplay.py or the client's build script names a game. Every name but ID and
+NAME may be left out:
+
+	ID, NAME        its folder's name, and the name people read
+	COMMAND, SCRIPT `ax.py COMMAND ...` runs SCRIPT (a path from the game's folder)
+	HELP            its block of `ax.py -h`, EXAMPLE one line for the examples, README its
+	                scripts' page (a path from the repository's root)
+	SETUP_NOTE      a line `ax.py setup` ends with
+	verify(step)    its checks, after the workspace's own (`step(title, *command, cwd=)`
+	                runs one, stops on a failure and returns the output)
+	verify_client(step, count)
+	                the checks of its client, after the shell's (skipped with --no-gui;
+	                `count(output)` prints how many tests passed)
+	CLIENT, CLIENT_CRATE
+	                its table in AxTable: the folder and the name of the crate that gives
+	                its `ENTRY`. `ax.py gui` writes the program that links the shell with
+	                every game found (AX_GAME=ID[,ID] names them instead). CLIENT_KINDS:
+	                the kinds of program that hold it beside other games (desktop, web,
+	                android, ios; all when left out). RANK: its place on the screen that
+	                chooses a game (lower first, 100 when left out)
+	selfplay(runs)  its long runs (`runs.say`, `runs.step(name, *command)`, `runs.seed`,
+	                `runs.folder`)
+	PACK            the file its packs are zipped into for a client build, with
+	                build_tools(run) and zip_packs(run, out)
+	ART, ART_BUILT, ART_LINKS
+	                the art pack's name in a build, and where the built one and the pack of
+	                image addresses are
+	HOSTED          a public page holds it, with art_links(run), art_static(run, out) and
+	                art_embedded(run, out)
+	ART_HOST        the one host a browser's page may fetch its card images from
+	                (`https://HOST/`), when its art pack can hold addresses
+	NOTICE          a sentence the browser's page shows under its own (whose the game and
+	                its cards are). ABOUT: what a public page's manifest says of it
+"""
+
+import importlib.util
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def found():
+	"""Every game here, by its folder's name."""
+	vGames = []
+	for vFile in sorted((ROOT / "games").glob("*/ax_game.py")):
+		vSpec = importlib.util.spec_from_file_location(f"ax_game_{vFile.parent.name}", vFile)
+		vGame = importlib.util.module_from_spec(vSpec)
+		vSpec.loader.exec_module(vGame)
+		vGames.append(vGame)
+	return vGames
+
+
+def having(name):
+	"""The games that give `name`."""
+	return [vGame for vGame in found() if hasattr(vGame, name)]

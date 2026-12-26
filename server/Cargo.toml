@@ -1,0 +1,27 @@
+[package]
+name = "arbiter-x-server"
+description = "AxServer: the common server players meet on by a code. Today a relay: it pairs two clients and passes their messages without reading them. No game in it."
+version = "0.6.1"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "axserver"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { version = "1.55", features = ["rt-multi-thread", "net", "time", "sync", "macros", "io-util"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+getrandom = "0.4"
+
+[dev-dependencies]
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake", "connect"] }
+tokio = { version = "1.55", features = ["io-util"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>AxTable</title>
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0c0f18">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AxTable">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- Asked for at once with the page, before main.js comes to them (the pack and the art
+     are asked by main.js, which knows whether the game needs them). -->
+<link rel="modulepreload" href="pkg/axtable.js">
+<link rel="preload" as="fetch" crossorigin href="pkg/axtable_bg.wasm">
+<style>
+	html, body { margin: 0; height: 100%; overflow: hidden; background: #15110d; }
+	/* A phone's browser makes no gesture of its own on the page: no flash over what was
+	   tapped, no selection or menu from a finger held still (it would take the pointer from
+	   a card being dragged), no pull to reload. */
+	html, body, canvas {
+		-webkit-tap-highlight-color: transparent;
+		-webkit-touch-callout: none;
+		-webkit-user-select: none; user-select: none;
+		overscroll-behavior: none;
+	}
+	/* The visible height: on a phone `100vh` counts what the browser's own bars cover, and
+	   the bottom of the table (your name, your hand) would be under them. */
+	canvas {
+		display: block; width: 100vw; height: 100vh; height: 100dvh;
+		touch-action: none; outline: none;
+	}
+	#panel {
+		position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+		font: 15px/1.5 system-ui, sans-serif; color: #efe7da; background: #15110d;
+	}
+	#panel div { max-width: 34em; padding: 2em; text-align: center; }
+	#panel button, #art button {
+		font: inherit; color: #1a130a; background: #f0b54a; border: 0; border-radius: 6px;
+		padding: 0.4em 1em; cursor: pointer; margin: 0.3em;
+	}
+	#art {
+		position: fixed; right: 12px; bottom: 12px; font: 13px system-ui, sans-serif;
+		color: #efe7da; background: #1c1712e0; border-radius: 8px; padding: 6px 10px;
+	}
+	#art button { padding: 0.2em 0.7em; }
+	#install {
+		position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); max-width: 22em;
+		font: 14px/1.4 system-ui, sans-serif; color: #efe7da; background: #151a28f0;
+		border: 1px solid #c8a45a; border-radius: 8px; padding: 10px 14px; text-align: center;
+	}
+	#install button {
+		font: inherit; color: #1a130a; background: #f0b54a; border: 0; border-radius: 6px;
+		padding: 0.2em 0.9em; margin-top: 0.5em; cursor: pointer;
+	}
+	#notice { font-size: 12px; color: #a89c8a; }
+	[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="table" tabindex="0"></canvas>
+<div id="panel"><div>
+	<p id="status">Loading…</p>
+	<p id="pick" hidden>
+		<button id="pick-pack">Open the card pack</button>
+		<button id="pick-art">Add card art</button>
+	</p>
+	<p id="notice">AxTable is a fan project, free and open source.<!-- notices --></p>
+</div></div>
+<div id="art" hidden>No card art. <button id="art-button">Add art…</button>
+	<button id="art-close" title="Hide">×</button></div>
+<div id="install" hidden>To install AxTable: open the browser's Share menu, then
+	"Add to Home Screen".<br><button id="install-close">OK</button></div>
+<input id="file" type="file" hidden>
+<input id="typing" type="text" autocomplete="off" autocapitalize="off" spellcheck="false"
+	style="position: fixed; left: -1000px; top: 0; opacity: 0;">
+<script type="module" src="main.js"></script>
+</body>
+</html>

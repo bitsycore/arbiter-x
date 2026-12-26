@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9 and later: the window runs under the camera cutout and behind transparent system
+     bars (edge to edge); the client keeps its controls out of them (App::set_frame). -->
+<resources>
+	<style name="AxTable" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+		<item name="android:windowBackground">#FF15110D</item>
+		<item name="android:colorBackground">#FF15110D</item>
+		<item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+		<item name="android:windowDrawsSystemBarBackgrounds">true</item>
+		<item name="android:statusBarColor">@android:color/transparent</item>
+		<item name="android:navigationBarColor">@android:color/transparent</item>
+	</style>
+</resources>

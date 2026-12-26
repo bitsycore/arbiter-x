@@ -1,0 +1,63 @@
+# The kernel's workspace: the engine every game runs on, the pack container, the relay, and
+# Lantern Duel, the example of a game. A game with a workspace of its own lives in its
+# folder of `games/` (`games/<id>`, a repository of its own) and is not named here, so this
+# workspace builds without it. The client is another one (`gui/`). Every crate here has
+# its own version.
+[workspace]
+resolver = "3"
+members = [
+	"core",
+	"pack",
+	"games/lantern/engine",
+	"server",
+]
+# A game's own workspace is not this one's. It must be said: Cargo, reading a crate another
+# workspace asks for by path, takes the first workspace root it has already read above that
+# crate, before the nearest one. A member named above stays one.
+exclude = ["games", "gui"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+arbiter-x-core = { path = "core" }
+arbiter-x-pack = { path = "pack", default-features = false }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+serde_norway = "0.9"
+rand_core = "0.6"
+rand_chacha = "0.3"
+thiserror = "2"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+# Modern idioms kept by clippy (on top of the default set): let-else, inline format arguments,
+# method paths instead of closures, nested or-patterns.
+[workspace.lints.clippy]
+manual_let_else = "warn"
+uninlined_format_args = "warn"
+redundant_closure_for_method_calls = "warn"
+unnested_or_patterns = "warn"
+implicit_clone = "warn"
+
+# The relay and the tests' games are built for speed; `dist` below for size.
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+
+# Distribution: smallest binary, no symbols.
+[profile.dist]
+inherits = "release"
+opt-level = "z"
+panic = "abort"
+strip = true
+
+# Tests run on optimized rules: they play whole games.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev.package.arbiter-x-core]
+opt-level = 2

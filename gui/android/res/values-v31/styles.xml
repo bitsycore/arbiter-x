@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later: as values-v28 (edge to edge, under the cutout), and the splash
+     screen in the table's color with the icon. -->
+<resources>
+	<style name="AxTable" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+		<item name="android:windowBackground">#FF15110D</item>
+		<item name="android:colorBackground">#FF15110D</item>
+		<item name="android:windowLayoutInDisplayCutoutMode">always</item>
+		<item name="android:windowDrawsSystemBarBackgrounds">true</item>
+		<item name="android:statusBarColor">@android:color/transparent</item>
+		<item name="android:navigationBarColor">@android:color/transparent</item>
+		<item name="android:windowSplashScreenBackground">#FF15110D</item>
+		<item name="android:windowSplashScreenIconBackgroundColor">#FF15110D</item>
+	</style>
+</resources>

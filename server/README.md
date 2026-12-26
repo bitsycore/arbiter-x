@@ -1,0 +1,200 @@
+# AxServer
+
+The common server two players meet on by a code, from anywhere (`arbiter-x-server`, program
+`axserver`). It knows no game: any client built on Arbiter X can use it.
+
+**Today it is a relay** (step 1 of 2). One client hosts and is given a code; the other joins
+with it; from then on the server passes each message of one to the other, unread. The two
+clients run the game and check each other, as on a local network. Step 2, the server running
+the game and being its authority, is in `docs/TODO.md`.
+
+## Run it
+
+```bash
+cargo run --release -p arbiter-x-server             # listens on 127.0.0.1:8765
+./target/release/axserver --listen 127.0.0.1:8765 --trust-proxy
+./target/release/axserver --help
+```
+
+It speaks plain WebSocket and listens on this machine only by default. **Put a reverse
+proxy with TLS in front of it**: clients refuse a server without encryption (`wss://`; plain
+`ws://` is accepted for `localhost` only, to try a server). With Caddy, which gets and renews
+the certificate itself:
+
+```
+ax.bitsycore.com {
+	handle /endpoints/GAME/* {
+		reverse_proxy 127.0.0.1:8765
+	}
+}
+```
+
+The server does not look at the path: the proxy chooses what goes where, so each game can
+have its own path on one host (and later its own server behind it).
+
+Behind a proxy, start it with `--trust-proxy`: the limits per address then use the address
+the proxy saw (the last entry of `X-Forwarded-For`). Never use that flag when clients reach
+the server directly: they could then claim any address. Keep the proxy's own limits on
+(connection counts, a request size limit); they come before the server's.
+
+Run it as a user of its own with no rights (systemd: `DynamicUser=yes`, `NoNewPrivileges=yes`,
+`ProtectSystem=strict`, `MemoryMax=`). It reads no file and writes none.
+
+### What is open now, for the machine's own panel
+
+`--status ADDRESS:PORT` opens a second listener that answers any HTTP request with what is
+open at that moment, as JSON:
+
+```
+{"server":"0.7.0","protocol":5,"up":86400,"connections":4,"addresses":3,
+ "open":1,"games":1,
+ "rooms":[{"name":"Friends only","locked":true,"age":42}],
+ "playing":[{"here":2,"age":613}]}
+```
+
+Ages and `up` are seconds; `rooms` are the hosts waiting (a name only if the room is
+listed) and `playing` the games going on (`here`: players connected, the other is away),
+the oldest first, 200 of each at most while the counts are whole. It never holds a code, a
+password, a player's id or an address, and nothing of the request is used. A room's name is
+a player's text: a page that shows it writes it as text, never as HTML.
+
+It is not for players: bind it to this machine or to a private network only
+(`--status 127.0.0.1:8766`), and put the panel that reads it behind a login. It is off
+unless the flag is given.
+
+The players' clients need its address. A game's client holds its default (one path per
+game, `wss://HOST/endpoints/GAME/`, so one host serves several). A player can name another
+in the game's settings, after a warning; one given as `https://…` is kept as `wss://…`.
+
+## The protocol (version 5)
+
+Text frames of JSON over one WebSocket.
+
+1. The client's first frame, within 10 seconds, at most 512 bytes:
+   `{"v":5,"host":true,"id":"…"}`, `{"v":5,"join":"ABCDEF","id":"…"}`,
+   `{"v":5,"back":"ABCDEF","id":"…"}` to come back to a game, or `{"v":5,"list":true}`
+   for the open rooms. The id is the player's: 32
+   lowercase hex digits the client drew once from a random source and keeps. Nothing else
+   is accepted: an unknown field, another type or an id of another shape is refused.
+   The version is read first, alone: a hello of another version, whatever else it holds,
+   is answered `{"error":"…","protocol":5}`, the sentence saying which of the two is
+   older and the number being this server's version, so the client can tell its player
+   which one to update.
+2. A host is answered `{"code":"ABCDEF"}` and waits (10 minutes at most). When a guest joins
+   with that code, both are sent `{"connected":true}`. A code is joined once.
+   **A room may have a name and a password.** A host that adds `"name":"…"` (24
+   characters at most, no control character, no direction mark, no space at its ends) is in
+   the list of open rooms until its guest comes or it leaves. One that adds `"pass":"…"`
+   (32 bytes at most) is joined only by a guest whose join carries the same `"pass"`;
+   another is answered "wrong password", which counts as a code tried and leaves the host
+   waiting. `{"v":5,"list":true}`, with nothing else, is answered
+   `{"rooms":[{"code":"ABCDEF","name":"…","locked":true}]}` (by name, 50 at most) and
+   closed. What the two do before a game (AxTable: a waiting room where they talk, until
+   the host starts) is theirs: to the server they are linked, as in a game.
+3. From then on each text frame is passed to the other player with one character before
+   it, `>`. The server does not read it. Its own notes (`away`, `back`, `connected`, an
+   error) come bare, so a player can never write one in the server's name.
+4. **A player whose connection ends is waited for, 5 minutes.** The other is sent
+   `{"away":true}`. The player comes back with the game's code and the id they gave
+   (`back`): they are answered `{"connected":true}` and the other is sent `{"back":true}`.
+   Only that id gets the seat; another is answered "no game with this code". What was sent
+   to an empty seat is not kept: the clients catch up between themselves
+   (a game's client does it). A player whose app closed comes
+   back the same way, from the game their client saved. After 5 minutes the one who stayed is told "the
+   other player left" and the game is forgotten. A player turned away (a frame too large
+   or not text, a flood) is not waited for: the other is told at once.
+5. **One frame is the server's to answer.** A client that sends `{"there":true}`, exactly
+   that text, is answered `{"here":true}`; the other player hears nothing of it. A client
+   asks when its line has been silent (AxTable: 10 seconds), and takes a line that does
+   not answer for dead: a browser cannot ping and is told late that a connection died.
+   The frame is compared whole, never read, and counts as any frame does (the rate).
+6. Anything refused is answered `{"error":"…"}` and the connection is closed. The text is
+   one of the server's own fixed sentences, never something a client sent. (A room's name
+   in a list is the one text of a client the server itself sends to another.)
+
+The id is a secret between a client and the server: the other player never sees it. It is
+kept in memory while the game lasts, never logged or stored.
+
+What a game holds, in memory and until it ends: its code, the two ids, the connection in
+each seat and the time it waits for an empty one. While a host waits, and no longer: its
+room's name and password, if it gave them (the password is compared in constant time and
+sent to nobody). Per address: its connections, the codes it tried and the lists it asked
+in the last minute. Nothing else, and nothing on disk.
+
+**The server pings every connection** (three times in the silence it allows), so a browser,
+which cannot ping, is kept as long as it answers: only a dead connection is silent. A
+client may ping too (AxTable on the desktop: every 10 seconds, to see a cut soon).
+
+## Limits
+
+All in `Limits` (`src/lib.rs`), with these defaults:
+
+| Limit | Default |
+| --- | --- |
+| Connections at once | 2,000 (`--connections`) |
+| Connections at once from one address | 8 (`--per-address`) |
+| Handshake and first frame | 10 seconds, 512 bytes |
+| A hosted code waits | 10 minutes |
+| Silence before a connection is closed | 120 seconds (the server pings every 40) |
+| A player who dropped is waited for | 5 minutes |
+| A game lasts | 8 hours |
+| A relayed frame | 64 KiB |
+| Frames from one player | 20 a second on average, 60 at once |
+| Frames waiting for a slow player | 256, then the game ends |
+| Codes one address may try (joining, a wrong password, or coming back with a wrong code or id) | 10 a minute |
+| A room's name, its password | 24 characters, 32 bytes |
+| Rooms in a list, lists one address may ask | 50, 30 a minute |
+| The status listener: connections at once, a request, rooms told | 8, 2 seconds and 2,048 bytes, 200 |
+
+A code is six letters of 23 (148 million codes), drawn from the system's random source,
+never reused while it waits. With 10 tries a minute an address, guessing one of 100 waiting
+games takes about 100 days on average. Taking another player's seat needs their id as
+well: 128 random bits, under the same limit on tries.
+
+## What keeps it safe
+
+- **Nothing a client sends is ever run, logged, written to disk, used as a file path or
+  given to a shell.** The server opens no file and starts no program. A room's name and
+  password are the only words of a client it keeps, in memory, while the host waits; a
+  name is sent on as a JSON string and a client must draw it as text only. The only text it reads is the
+  first frame, into a fixed shape (`serde`, unknown fields refused). The rest is passed on
+  as bytes.
+- **No `unsafe` code** (`#![forbid(unsafe_code)]`), in the server or in the client's
+  network code. Memory safety is the compiler's.
+- **Every size, time, rate and count has a limit** (above), so a client can't fill the
+  memory, hold connections open or flood the other player.
+- **It logs one line at its start and nothing after**: no address, no code, no message.
+- **Errors are fixed sentences**, so a client can't make the server say something to the
+  other player.
+- Tests (`tests/relay.rs`, 22; rooms: a list holds names and never a password, a locked room opens only with its password, passwords and lists are not tried at will, names and passwords out of shape are refused): two players meet and talk both ways; wrong, malformed and
+  used codes; an unreadable first frame in eleven shapes; another version told which of the two is older, with the server's version and nothing of what the hello held, a version that is no number refused as unreadable; frames too large and binary frames;
+  a flood; silence at each stage, and a quiet connection that answers pings kept; the limit
+  on tries, per address and in all; random bytes in place of the handshake, of the first
+  frame and of the game. Coming back: a player who dropped takes their seat again, more
+  than once, and both may drop; another id, another code, an id of another shape, a game's
+  code joined again are all refused and the other player hears nothing of it; a seat taken
+  again closes the connection that held it; a seat is not kept past its time, and each
+  drop is waited for from its own time; ids cannot be
+  guessed at will while coming back for real is never counted. The server goes on serving
+  after each.
+
+## What a relay does not protect
+
+- **A changed client can send the other player anything a client may say.** It cannot
+  word a frame the other takes for the server's (that a player is away, an error, "the
+  other player left"): since protocol 5 every frame passed from a player starts with a
+  mark the server's own words never have (`SAID`). It can still stop the game, as it
+  could by leaving.
+- **The server sees the game.** It could read or change what passes. Players are told so
+  before they name another server than the default.
+- **The other player's client is trusted as on a local network.** Both clients hold the
+  whole game, hidden cards included, and a changed client could read them. Each client does
+  check every choice it receives against the rules and the state hash, checks the game it
+  is offered (its own deck, nothing rigged), and reads messages with limits, so a changed
+  client can cheat by looking, not by breaking the other. Closing this is step 2: the
+  server holds the game and sends each player only their own view.
+- **Denial of service** by many addresses is the proxy's and the host's to absorb.
+
+Still to do before a public server: `cargo audit` and `cargo deny` on the dependencies
+(tokio, tokio-tungstenite, serde, getrandom; on the client tungstenite, rustls with ring,
+webpki-roots), and a first deployment to try TLS end to end.

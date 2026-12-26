@@ -1,0 +1,215 @@
+# Arbiter X: working notes (read first)
+
+A deterministic, decision-driven card-game rules engine in Rust (the kernel), its graphical
+client (AxTable) and a relay server, with the games built on them in `games/`. Open source
+under the MIT license (`LICENSE`; decided 2026-12-22). This file is the handoff for any agent
+or person who picks the work up: layout, conventions, how a change is verified, where things
+stand and what comes next.
+
+Each game has its own notes, to read before any work on it:
+
+- A game with a repository of its own is cloned into `games/<id>`, which this repository
+  ignores (every folder of `games/` but `games/lantern`): `ls games` says which are here.
+  Its notes: `games/<id>/CLAUDE.md` (how its engine works, how a feature is built, its
+  checks, its status). Nothing here needs its folder; with it, `ax.py` finds the game, its
+  checks and its table.
+- Lantern Duel, the example game, which stays here: `games/lantern/README.md`.
+
+This repository names no game but the example. How a game is added:
+`docs/core/BUILD_YOUR_OWN_GAME.md`.
+
+What each change did is its commit's message (`git log`): there is no changelog file. Setup
+on a new machine: `CONTRIBUTING.md` ("Setup"). Details live in `docs/` (index:
+`docs/README.md`): `TODO.md` (what is left), `core/ARCHITECTURE.md` (design), `gui/GUI.md` (the client's
+index). What players report is a GitHub issue of the repository it is about (this one, or
+a game's): there is no bug report file. A game's documents are in its folder (`games/<id>/docs/`).
+
+## Layout
+
+Two Cargo workspaces here, each with its lock file: the kernel's at the root (`core`,
+`pack`, `server`, Lantern Duel's rules) and the client's shell (`gui`). A game with a
+repository of its own adds two: its rules, bots and tools (`games/<id>`) and its table
+(`games/<id>/client`). The root names no game and builds without any. The kernel's and a
+game's rules build into `target`, the clients into `target/gui` (`.cargo/config.toml` at
+the root, in `gui` and in a table's folder). A cargo command for a game's crates runs in
+`games/<id>`, or from the root with `--manifest-path games/<id>/Cargo.toml`. A game names
+the kernel by path with the version it was written for (`arbiter-x-core = { path =
+"../../core", version = "0.7" }`): Cargo refuses another.
+
+- `core/`: the generic kernel (`arbiter-x-core`: `Engine`, `Ruleset`, `Pending`, journal,
+  undo, policies, table edits, `Sim`, `search`, the state revisions) and the card vocabulary
+  every game shares (`core/src/vocab.rs`: `Side`, `Bounds`, `Logic<A>`). `core/src/bot.rs`
+  holds the generic `Decider`, `RandomBot`, `play`, `play_checked`, `play_watched`,
+  `play_until` (with `Waiting`: stops before a decision is asked) and the parallel runner
+  `run_jobs`. What is generic goes there; a game keeps its own checks, targets, effects and
+  keywords.
+- `pack/`: the pack container every game shares (`arbiter-x-pack`: `Manifest<B>`, pack
+  folders and zipped `*.axpak`). What a pack's files mean is each game's.
+- `server/`: AxServer (`arbiter-x-server`, program `axserver`), a relay two players meet on
+  by a code; it passes their messages unread and keeps the seat of a player whose connection
+  ended. Built against hostile input: no `unsafe`, nothing received is run, stored or logged,
+  a limit on every size, time, rate and count (`server/README.md`). A change there keeps
+  `server/tests/relay.rs` passing and adds the hostile case of what it touches.
+  `--status ADDRESS:PORT` (off by default) answers what is open now as JSON, for the
+  machine's own panel and never a port players reach (`serve_with_status`).
+- `games/lantern/`: Lantern Duel (`arbiter-x-lantern`), six cards in code, no pack: how a
+  game plugs in (`games/lantern/README.md`). Its table: `games/lantern/client/`
+  (`axtable-lantern`, a member of the client's workspace).
+- `games/<id>/` (another repository, when one is cloned there): a game in two workspaces
+  of its own: its rules, bots and tools, and its table in AxTable (`client/`). Everything
+  about it: `games/<id>/CLAUDE.md`. `git status` here says nothing of it: a change there
+  is committed there.
+- `gui/` (`axtable`, SDL3 + Skia on the GPU, its own workspace): the shell, a library that
+  knows no game (the window hosts, the screen that chooses a game, the player's files, the
+  one sound), with `kit/` (`arbiter-x-kit`: the Skia toolkit, no game code), `cardkit/`
+  (`arbiter-x-cardkit`: what card games share on a table, no game code), `kit-demo/`
+  (program `AxKit`, the toolkit's gallery), `scripts/` (`ax.py gui`) and the page of the
+  browser build (`gui/web/page/`). A game's client is a crate in its game's folder
+  (`games/<id>/client`) that depends on the shell and gives one `axtable::games::Entry`;
+  the shell calls it only through that and `client.rs` (`trait Client`). The program that
+  links the shell with the games is written by the build, from the games found:
+  `ax.py gui ...` copies the shell's program of that platform (`gui/desktop`, `web`,
+  `android`, `ios`: a few lines, with Lantern Duel alone) into `target/gui-programs/` with
+  every game's `ENTRY` in its `axtable::games!(...)` (`build.py`, `program`; `AX_GAME=ID[,ID]`
+  names the games instead). No manifest in git names a game that may be missing. What is
+  plain UI goes in the kit, what any card game would want goes in the card layer, and only
+  what is one game's stays in its client (`docs/gui/CODE.md` section 2).
+- `ax.py`: the one entry for everything outside cargo (`python3 ax.py -h`): `ax.py setup`,
+  `verify`, `selfplay` (`tools/`), `ax.py gui ...` (`gui/scripts/build.py`), and a game's own
+  command when it has one (`ax.py -h` lists them). Every command runs from any directory. No
+  script names a game: each game says what it adds in `games/<id>/ax_game.py` (its command
+  and help, its checks, its long runs, its client's crate and what a build takes;
+  `tools/axgames.py`). That, the client's seam (the shell names no game) and a workspace
+  per game are what let a game be a repository of its own.
+
+The player's files (decks, settings, games, installed packs) are in the system's folder for
+the user's app data (`SDL_GetPrefPath`), not in the repo.
+
+## Conventions
+
+- **Names**: the project is **Arbiter X**; every library or tool crate is `arbiter-x-*`. A
+  program built on them carries an `Ax` name: the client is **AxTable** (crate `axtable`,
+  files the player sees `AxTable.*`, packs `.axpak`, environment variables `AX_*`). The org
+  (`bitsycore`) and the commit identity (Bitsy) are not the project's name and stay.
+- **Rust**: edition 2024, `rust-version` 1.100 (set once in each workspace's `Cargo.toml`),
+  resolver 3. Let-chains (`if let Some(x) = a && cond`) are the norm: clippy rejects the
+  nested form. Hard tabs (`rustfmt.toml`); `cargo fmt --all` before committing. Clippy clean:
+  `cargo clippy --workspace --all-targets -- -D warnings`; the extra lints are set once per
+  workspace (`[workspace.lints]` in `Cargo.toml` and `gui/Cargo.toml`, copied by a game's
+  two: let-else, inline format arguments, method paths, nested or-patterns, no implicit clone).
+- **Line endings**: `.gitattributes` keeps every text file LF and marks the binary types.
+  With CRLF, a game's snapshots report every outcome as changed. Python on Windows writes
+  CRLF in text mode: open files with `newline='\n'` (or as bytes).
+- **Docs**: Markdown, A4, American English. Short sentences; rule numbers in parentheses
+  ("rules 179-187"). They describe what exists.
+- **No backward compatibility while in development**: a renamed or merged block is changed
+  in every pack, scenario and test in place, with no alias for the old name.
+- **Commits**: one per feature; the message is a summary of what changed (a game adds what
+  its notes ask for). Commit with `git add -A` (`.claude/` is ignored: **never commit
+  it**), then push to `main`. A game's repository is committed and pushed the same way, in
+  its folder.
+- **Commit identity**: `Bitsy <bitsydoge@proton.me>` (check `git config user.email`). No
+  attribution lines of any kind (no co-author trailers, no "generated with"); naming the file
+  CLAUDE.md in a message is fine.
+- **Releases**: one annotated tag per component, component first: `gui-vX.Y.Z`,
+  `core-vX.Y.Z`, `server-relay-vX.Y.Z` (a game has its own, in its
+  repository). The versions live in `gui/Cargo.toml` (`[workspace.package]`: the shell and
+  its four programs), `core/Cargo.toml` and `server/Cargo.toml`. Cutting one: `cargo audit`
+  and `cargo deny check` in each workspace (`deny.toml`), the checks below, the version
+  set and committed, then `git tag -a gui-vX.Y.Z -m "..."` and the tag pushed; a tag a game
+  needs comes before the game's. An APK that is given away: `gui/android/VERSION_CODE`
+  raised by one first. There is no releases page: what a release holds is `git log`.
+- **Data policy**: a publisher's data is loaded at runtime from packs, never compiled in;
+  card art is never committed; a build that is given away never holds an art pack (asked
+  2026-12-16); win rates from bot games are never published. What it means for a game:
+  its notes.
+- **No teaching** (decided 2026-12-23): no tutorial, no first-game guide in the client.
+- **No CI** (off since 2026-12-17, its workflow removed 2026-12-26: unused, it would not
+  have stayed true): a release is checked locally (`ax.py verify`, `ax.py selfplay`,
+  `ax.py gui ship`).
+
+## How a change is built
+
+- **The kernel** (`core/`, `pack/`): what is generic goes there, a game keeps its own checks,
+  targets, effects and keywords. A change to `Ruleset` or to what a game calls is made with
+  the games that use it: this repository's commit first, then the game's in its own, which
+  raises the version it names beside the kernel's path when it needs the newer one. Both
+  are checked together before either is pushed (`ax.py verify` covers the games found).
+- **The client** follows `docs/gui/DESIGN.md`: plain UI in the kit, what any card game would
+  want in the card layer, only what is one game's in its client.
+- **The server** keeps `server/tests/relay.rs` passing and adds the hostile case of what it
+  touches.
+- **A game** follows its own notes (`games/<id>/CLAUDE.md`).
+- **Docs** describe what exists; an item leaves `docs/TODO.md` (or the game's) once done.
+
+## Verification (all must be clean before a commit)
+
+```bash
+python3 ax.py verify     # fmt, clippy -D warnings, tests, release build of the root
+                         # workspace, then each game's own checks, then the client
+                         # (--no-gui skips it)
+python3 ax.py selfplay   # engine or bot changes: each game's long runs (thousands of
+                         # bot games with rule checks, 0 errors: minutes)
+```
+
+Each selfplay run takes a random seed (printed first; `ax.py selfplay 17` replays it), and a
+failing game prints its own seed. Both run in any terminal and from any directory. Each
+command of `ax.py verify` can also be run alone (`tools/verify.py`).
+
+- **The client**: `cd gui && cargo test` (the shell, the toolkit, the card layer, the
+  gallery and Lantern Duel's table: 97 tests and two doc tests) and `cargo test` in a
+  game's `client` (its table's);
+  in both, `cargo fmt --all` and clippy (`--workspace --all-targets`); the program with
+  every game and the wasm code are compiled by `ax.py gui desktop` and `ax.py gui web`
+  only; screenshots (`AxTable --game ID --shot FILE.png`; the gallery: `cargo run -p
+  arbiter-x-kit-demo`, `--shot` too).
+
+## Status (numbers of 2026-12-26)
+
+- Latest tags: `gui-v0.15.8`, `core-v0.7.1`, `server-relay-v0.6.1` (a game's: its notes).
+- **Games**: Lantern Duel, the example, and the games cloned into `games/`. AxTable holds
+  every game found and asks which at its start when there are several; `--game ID` opens
+  one, and a build can hold some only (`AX_GAME=ID[,ID] python3 ax.py gui desktop`; `cd gui
+  && cargo run -p axtable-desktop` is AxTable with Lantern Duel alone, the only one cargo
+  builds without the script).
+- **Graphical client**: read `docs/gui/DESIGN.md` before a GUI change (section 1 the look's
+  rules, section 2 what every table keeps, section 3 the code decisions, section 4 sound;
+  a game's table has its own design page beside its notes) and `docs/gui/GUI.md` ("Not built") for what comes next. In
+  short: colors and sizes only from a theme (the kit's `theme.rs` for what any screen uses,
+  `cardkit::sizes` and `cardkit::theme` for a card table's, a game's own `theme.rs` and
+  `sizes.rs` for what only it has); shared elements only from the kit's `ui` (a new one
+  goes there first); one gold accent for "you can act here"; card actions by drag
+  and drop only; Inter and Fraunces built in (`gui/kit/assets/fonts/`, OFL). One sound only
+  (2026-12-25, the owner's call: more was too much): the game calls you, and the window
+  blinks if it is not in front. Apple systems draw with Metal (`gui/src/metal.rs`; `AX_GL=1`
+  for OpenGL), the others with OpenGL. Building, packaging and each platform:
+  `docs/gui/PLATFORMS.md`, `gui/scripts/README.md`, `gui/web/README.md`.
+- **Hosts**: the graphical client (the same in a browser: `python3 ax.py gui web --serve`,
+  local only); the agent protocol and MCP server were removed (2026-12-16, too early).
+
+## Next steps
+
+The work queue, in order, is `docs/TODO.md` (open items only: remove one once it is done):
+what players report comes first, then the server's redeploy and the online game tried end to
+end, the size and speed queue (the goal is small programs, little memory and a cheap frame),
+the client's toolkit, the kernel. A game's own queue (its table, its bots, its engine) is
+`games/<id>/docs/TODO.md`.
+
+## Working in this repo with an agent
+
+- Write edit scripts with a file tool, not a shell heredoc (heredocs can lose the tabs);
+  `cargo fmt` may reflow code afterward.
+- Long runs (fuzz, real decks, long builds, a game's long tool) go in a visible terminal
+  tab, so the user sees the progress. A tab gives no signal when it ends: `ax.py selfplay` also writes
+  `target/runs/selfplay.log`, ending with `== done`; wait for that line in a background
+  shell (`until grep -q "== done" target/runs/selfplay.log; do sleep 3; done`), then read
+  the results there.
+- After each finished feature: verify (`ax.py verify`, and what its game's notes ask for) and commit as
+  Bitsy. Long runs come once many features have accumulated, not per card (asked
+  2026-12-13); after a clean long run, push to `main`.
+- After each finished feature (committed and pushed), refresh the play folder and say so:
+  `python3 ax.py gui ship` on a Mac (`--install` puts the APK on the phone `AX_PHONE` names
+  and the app on a connected iPad or iPhone; asked 2026-12-15), `python3 ax.py gui desktop`
+  elsewhere (default `~/Desktop/AxTable/AxTable-VERSION-SYSTEM`, the build version in its
+  name). A graphical client change is shipped the same way (asked 2026-12-14 and 15). The
+  play folder holds the art pack: it is not a release.

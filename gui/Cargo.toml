@@ -1,0 +1,184 @@
+[package]
+name = "axtable"
+description = "The graphical client's shell as a library (SDL3 + Skia): the window hosts, the screen that chooses a game and what every game's client is given. It holds no game: each game's client is a crate of its game (games/<id>/client), linked by a program per platform (desktop/, android/, ios/, web/ here: AxTable with Lantern Duel)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+# Its own workspace, so the main workspace's checks do not build SDL and Skia: the shell, its
+# toolkit, Lantern Duel's table (`games/lantern/client`, the example of a game's client) and
+# one thin program crate per platform, which hold Lantern Duel alone. The program with every
+# game found in `games/` is a copy of those, written by `ax.py gui` into
+# `target/gui-programs/` (`scripts/build.py`, `program`): no manifest here names a game that
+# may be missing. `cargo build`, `test` and `run` here mean the
+# desktop program; the others are built by their scripts (ax.py gui apk,
+# ax.py gui ios, ax.py gui web).
+[workspace]
+members = [".", "kit", "kit-demo", "cardkit", "../games/lantern/client", "desktop", "android", "ios", "web"]
+default-members = [".", "kit", "kit-demo", "cardkit", "../games/lantern/client", "desktop"]
+
+# Written once for every crate here. The version is the client's (tagged `gui-vX.Y.Z`,
+# read here by `scripts/build.py`): the client and its four wrappers carry it; the kit, the
+# card layer and the gallery have their own.
+[workspace.package]
+version = "0.15.8"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+
+# What more than one manifest asks for: the version here, each crate's features where it
+# asks.
+[workspace.dependencies]
+axtable = { path = "." }
+axtable-lantern = { path = "../games/lantern/client" }
+arbiter-x-core = { path = "../core" }
+arbiter-x-kit = { path = "kit" }
+arbiter-x-cardkit = { path = "cardkit" }
+skia-safe = { version = "0.159", features = ["textlayout"] }
+sdl3 = "0.23"
+sdl3-sys = "0.7"
+js-sys = "0.3.107"
+web-sys = "0.3.107"
+
+[workspace.lints.clippy]
+manual_let_else = "warn"
+uninlined_format_args = "warn"
+redundant_closure_for_method_calls = "warn"
+unnested_or_patterns = "warn"
+implicit_clone = "warn"
+
+[lib]
+name = "axtable"
+path = "src/lib.rs"
+
+[dependencies]
+# The reusable UI layer on Skia (`kit/`): placement, image cache, hits, scrolling, motion.
+arbiter-x-kit.workspace = true
+skia-safe.workspace = true
+
+# The desktop host: an SDL3 window.
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "ios")))'.dependencies]
+sdl3 = { workspace = true, features = ["build-from-source"] }
+# An iPad or iPhone (`ax.py gui ios`): SDL inside the program, no library beside it.
+[target.'cfg(target_os = "ios")'.dependencies]
+sdl3 = { workspace = true, features = ["build-from-source-static"] }
+# SDL without what the client never opens (joysticks, haptics, sensors, cameras, SDL's own
+# GPU API, the tray, the battery's state): a smaller SDL3.dll. What stays is
+# what the client calls: video, render (drawing on the CPU), audio (`src/sound.rs`, the chime),
+# file dialogs (adding a pack)
+# and events. Windows only until each other system is built and tried with them off.
+[target.'cfg(windows)'.dependencies]
+sdl3-sys = { workspace = true, features = ["no-sdl-joystick", "no-sdl-haptic", "no-sdl-hidapi", "no-sdl-sensor", "no-sdl-camera", "no-sdl-gpu", "no-sdl-tray", "no-sdl-power"] }
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Drawing on the GPU through OpenGL (`src/gl.rs`; prebuilt Skia binaries exist with it).
+skia-safe = { workspace = true, features = ["gl"] }
+# The player's id for online games (`platform::secret`): the system's random source.
+getrandom = "0.4"
+
+# Apple systems draw with Metal (`src/metal.rs`): Skia's backend, and the few Metal and
+# Core Animation calls that make a device, a queue and each frame's drawable.
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
+skia-safe = { workspace = true, features = ["gl", "metal"] }
+objc2 = { version = "0.6", default-features = false, features = ["std"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes"] }
+objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice", "MTLCommandBuffer", "MTLCommandQueue", "MTLDrawable", "MTLPixelFormat", "MTLAllocation", "MTLResource", "MTLTexture"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-metal", "CALayer", "CAMetalLayer"] }
+
+# The browser host (`ax.py gui web`): a canvas driven from `web/main.js`.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4"
+js-sys.workspace = true
+web-sys = { workspace = true, features = ["Window", "Performance", "Storage", "Document", "HtmlDocument", "HtmlElement", "HtmlTextAreaElement", "Navigator", "Clipboard", "HtmlCanvasElement", "Location", "Crypto"] }
+# GPU drawing: Skia's Graphite on a wgpu device (WebGPU, else WebGL2), built from source.
+skia-safe = { workspace = true, features = ["wgpu"] }
+wgpu = { version = "31", default-features = false, features = ["webgpu", "webgl", "wgsl"] }
+# For the Graphite context's options that skia-safe has no setter for (`gpu.rs`).
+skia-bindings = { version = "0.159", default-features = false }
+
+[lints]
+workspace = true
+
+# Tests run on optimized rules and bots (the searching bot looks at thousands of positions
+# for one answer); the client's own code stays plain.
+[profile.dev.package.arbiter-x-core]
+opt-level = 2
+
+[profile.dev.package.arbiter-x-lantern]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+
+# The shipped build: whole-program optimization, one code unit, no symbols (smaller and a little
+# faster than release; slower to build).
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# ---- dist: size first outside the hot code (remove down to the matching end line to undo) ----
+# Every dependency for size; the crates below, where a frame or a bot's answer is spent,
+# stay at 3 (a named package wins over "*"). The workspace's own crates (the client, the
+# kit, the card layer, the wrappers) are not under "*": they keep the profile's 3.
+# Build scripts and macros fall under "*" too: a first build is a little slower.
+[profile.dist.package."*"]
+opt-level = "s"
+
+[profile.dist.package.arbiter-x-core]
+opt-level = 3
+
+[profile.dist.package.arbiter-x-lantern]
+opt-level = 3
+
+[profile.dist.package.rand_chacha]
+opt-level = 3
+
+[profile.dist.package.skia-safe]
+opt-level = 3
+
+[profile.dist.package.skia-bindings]
+opt-level = 3
+
+[profile.dist.package.skia-wgpu]
+opt-level = 3
+
+# What opens a pack at the start (JSON, unzipping) and what hands a frame to the GPU in a
+# browser.
+[profile.dist.package.serde]
+opt-level = 3
+
+[profile.dist.package.serde_json]
+opt-level = 3
+
+[profile.dist.package.miniz_oxide]
+opt-level = 3
+
+[profile.dist.package.flate2]
+opt-level = 3
+
+[profile.dist.package.zlib-rs]
+opt-level = 3
+
+[profile.dist.package.memchr]
+opt-level = 3
+
+[profile.dist.package.crc32fast]
+opt-level = 3
+
+[profile.dist.package.simd-adler32]
+opt-level = 3
+
+[profile.dist.package.wgpu]
+opt-level = 3
+
+[profile.dist.package.wgpu-core]
+opt-level = 3
+
+[profile.dist.package.wgpu-hal]
+opt-level = 3
+# ---- end of dist: size first ----

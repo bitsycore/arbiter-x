@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window Android shows before the client draws its first frame: the table's color
+     (theme::TABLE), not black. -->
+<resources>
+	<style name="AxTable" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+		<item name="android:windowBackground">#FF15110D</item>
+		<item name="android:colorBackground">#FF15110D</item>
+	</style>
+</resources>

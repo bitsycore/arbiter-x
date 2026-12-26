@@ -1,0 +1,27 @@
+[package]
+name = "arbiter-x-pack"
+description = "The pack container every Arbiter X game shares: a folder or a zipped *.axpak with a manifest and a game's data files (cards, deck lists, art, bot knowledge). Reads, lists and zips packs; what the files mean is each game's."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Pack folders: reading their YAML and zipping them into built packs. Without it only built
+# packs (JSON inside a zipped *.axpak) are read, and no YAML reader is held.
+yaml = ["dep:serde_norway"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+serde_norway = { workspace = true, optional = true }
+zip.workspace = true
+
+# Its own tests read pack folders: they need the YAML side, which no other crate of this
+# workspace turns on (the games that do are workspaces of their own).
+[dev-dependencies]
+arbiter-x-pack = { workspace = true, features = ["yaml"] }
+
+[lints]
+workspace = true
