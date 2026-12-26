@@ -842,8 +842,8 @@ def apk(install):
 		vText = vFile.read_text(encoding="utf-8")
 		if "<!-- packs -->" not in vText:
 			fail(f"{vRules} has no <!-- packs --> to write on")
-		with open(vFile, "w", encoding="utf-8", newline="\n") as vRules:
-			vRules.write(vText.replace("<!-- packs -->", vKept))
+		with open(vFile, "w", encoding="utf-8", newline="\n") as vWritten:
+			vWritten.write(vText.replace("<!-- packs -->", vKept))
 
 	# ============
 	#  Package, align, sign
