@@ -14,15 +14,19 @@ pub fn button_radius(rect: Rect) -> f32 {
 /// A button's fill (none for a ghost), its line and its label's ink.
 fn button_colors(style: Style) -> (Option<Color>, Option<Color>, Color) {
 	match style {
-		Style::Primary => (Some(theme::ACCENT), None, theme::ON_ACCENT),
-		Style::Normal => (Some(theme::CARD_BODY), Some(theme::LINE_BUTTON), theme::INK),
-		Style::Danger => (
-			Some(theme::CARD_BODY),
-			Some(theme::LINE_BUTTON),
-			theme::DANGER_INK,
+		Style::Primary => (Some(theme::accent()), None, theme::on_accent()),
+		Style::Normal => (
+			Some(theme::card_body()),
+			Some(theme::line_button()),
+			theme::ink(),
 		),
-		Style::Ghost => (None, Some(theme::LINE_SOFT), theme::INK),
-		Style::Stop => (Some(theme::DAMAGE), None, theme::ON_DAMAGE),
+		Style::Danger => (
+			Some(theme::card_body()),
+			Some(theme::line_button()),
+			theme::danger_ink(),
+		),
+		Style::Ghost => (None, Some(theme::line_soft()), theme::ink()),
+		Style::Stop => (Some(theme::damage()), None, theme::on_damage()),
 	}
 }
 
@@ -49,7 +53,7 @@ pub fn button_sink(rect: Rect, style: Style, state: State) -> f32 {
 /// The ink of a button's label, for what a screen draws on it.
 pub fn button_ink(style: Style, state: State) -> Color {
 	if state.disabled {
-		theme::INK_DISABLED
+		theme::ink_disabled()
 	} else {
 		button_colors(style).2
 	}
@@ -73,7 +77,10 @@ pub fn button(
 	};
 	let shape = paint::rounded(rect, radius);
 	if state.disabled {
-		canvas.draw_rrect(shape, &paint::stroke(theme::LINE_HAIR, theme::LINE_HAIR_W));
+		canvas.draw_rrect(
+			shape,
+			&paint::stroke(theme::line_hair(), theme::LINE_HAIR_W),
+		);
 	} else {
 		match base {
 			Some(base) => {
@@ -93,10 +100,10 @@ pub fn button(
 				raised(canvas, rect, radius, face);
 			}
 			None if state.pressed => {
-				canvas.draw_rrect(shape, &paint::fill(theme::PRESS_FILL));
+				canvas.draw_rrect(shape, &paint::fill(theme::press_fill()));
 			}
 			None if state.hover => {
-				canvas.draw_rrect(shape, &paint::fill(theme::HOVER_FILL));
+				canvas.draw_rrect(shape, &paint::fill(theme::hover_fill()));
 			}
 			None => {}
 		}
@@ -131,22 +138,26 @@ pub fn chip(
 ) {
 	let radius = rect.height() / 2.0;
 	let shape = paint::rounded(rect, radius);
-	let ink = if selected { theme::TABLE } else { theme::INK };
+	let ink = if selected {
+		theme::table()
+	} else {
+		theme::ink()
+	};
 	if selected {
 		selected_face(canvas, rect, radius);
 	} else {
 		canvas.draw_rrect(
 			shape,
 			&paint::fill(if hover {
-				theme::HOVER_FILL
+				theme::hover_fill()
 			} else {
-				theme::CHIP_FILL
+				theme::chip_fill()
 			}),
 		);
 		canvas.draw_rrect(
 			shape,
 			&paint::stroke(
-				color.map_or(theme::LINE_SOFT, |color| paint::with_alpha(color, 0.8)),
+				color.map_or(theme::line_soft(), |color| paint::with_alpha(color, 0.8)),
 				1.0,
 			),
 		);
@@ -167,11 +178,11 @@ pub(crate) fn selected_face(canvas: &Canvas, rect: Rect, radius: f32) {
 	let shape = paint::rounded(rect, radius);
 	canvas.draw_rrect(
 		shape.with_offset((0.0, 1.5)),
-		&paint::fill(theme::SHADE_KNOB),
+		&paint::fill(theme::shade_knob()),
 	);
 	canvas.draw_rrect(
 		shape,
-		&paint::vertical(rect, theme::INK, darker(theme::INK, 0.14)),
+		&paint::vertical(rect, theme::ink(), darker(theme::ink(), 0.14)),
 	);
 }
 
@@ -179,17 +190,20 @@ pub(crate) fn selected_face(canvas: &Canvas, rect: Rect, radius: f32) {
 pub fn segment_track(canvas: &Canvas, rect: Rect) {
 	let radius = (rect.height() / 2.0).min(theme::RADIUS_BUTTON + 2.0);
 	let shape = paint::rounded(rect, radius);
-	canvas.draw_rrect(shape, &paint::fill(theme::RAIL));
+	canvas.draw_rrect(shape, &paint::fill(theme::rail()));
 	let reach = (rect.height() * 0.4).min(9.0);
 	let shade = Rect::from_ltrb(rect.left, rect.top, rect.right, rect.top + reach);
 	canvas.save();
 	canvas.clip_rrect(shape, None, true);
 	canvas.draw_rect(
 		shade,
-		&paint::vertical(shade, theme::EDGE_SHADE, theme::EDGE_SHADE.with_a(0)),
+		&paint::vertical(shade, theme::edge_shade(), theme::edge_shade().with_a(0)),
 	);
 	canvas.restore();
-	canvas.draw_rrect(shape, &paint::stroke(theme::LINE_SOFT, theme::LINE_HAIR_W));
+	canvas.draw_rrect(
+		shape,
+		&paint::stroke(theme::line_soft(), theme::LINE_HAIR_W),
+	);
 }
 
 /// One segment in its cell of a `segment_track`: the raised ivory face when selected, its
@@ -209,7 +223,7 @@ pub fn segment(
 	} else if hover {
 		canvas.draw_rrect(
 			paint::rounded(face, radius),
-			&paint::fill(theme::HOVER_FILL),
+			&paint::fill(theme::hover_fill()),
 		);
 	}
 	painter.draw(
@@ -219,11 +233,11 @@ pub fn segment(
 		Look::new(
 			(cell.height() * 0.38).min(14.0),
 			if selected {
-				theme::TABLE
+				theme::table()
 			} else if hover {
-				theme::INK
+				theme::ink()
 			} else {
-				theme::INK_CARD
+				theme::ink_card()
 			},
 		)
 		.bold()
@@ -236,7 +250,7 @@ pub fn tab(painter: &Text, canvas: &Canvas, rect: Rect, label: &str, selected: b
 	if hover && !selected {
 		canvas.draw_rrect(
 			paint::rounded(rect.with_inset((2.0, 4.0)), theme::RADIUS_BUTTON_SMALL),
-			&paint::fill(theme::HOVER_FILL),
+			&paint::fill(theme::hover_fill()),
 		);
 	}
 	painter.draw(
@@ -246,9 +260,9 @@ pub fn tab(painter: &Text, canvas: &Canvas, rect: Rect, label: &str, selected: b
 		Look::new(
 			(rect.height() * 0.4).min(16.0),
 			if selected || hover {
-				theme::INK
+				theme::ink()
 			} else {
-				theme::INK_MUTED
+				theme::ink_muted()
 			},
 		)
 		.bold()
@@ -263,7 +277,7 @@ pub fn tab(painter: &Text, canvas: &Canvas, rect: Rect, label: &str, selected: b
 		);
 		canvas.draw_rrect(
 			paint::rounded(bar, 1.5),
-			&paint::fill(theme::FRAME.with_a(255)),
+			&paint::fill(theme::frame().with_a(255)),
 		);
 	}
 }
@@ -273,7 +287,7 @@ pub fn tab_rail(canvas: &Canvas, rect: Rect) {
 	canvas.draw_line(
 		(rect.left, rect.bottom - 0.5),
 		(rect.right, rect.bottom - 0.5),
-		&paint::stroke(theme::LINE_SOFT, theme::LINE_HAIR_W),
+		&paint::stroke(theme::line_soft(), theme::LINE_HAIR_W),
 	);
 }
 
@@ -295,7 +309,7 @@ pub fn glass_chip(
 	let pill = Rect::from_xywh(left, at.y, width, 20.0 * scale);
 	canvas.draw_rrect(
 		paint::rounded(pill, 10.0 * scale),
-		&paint::fill(theme::GLASS),
+		&paint::fill(theme::glass()),
 	);
 	painter.label(
 		canvas,
@@ -315,11 +329,11 @@ pub fn glass_chip_width(painter: &Text, text: &str, scale: f32) -> f32 {
 
 /// A count on dark glass ("3" copies in a deck list), centered in `rect`.
 pub fn count_pill(painter: &Text, canvas: &Canvas, rect: Rect, text: &str) {
-	canvas.draw_rrect(paint::rounded(rect, 5.0), &paint::fill(theme::GLASS));
+	canvas.draw_rrect(paint::rounded(rect, 5.0), &paint::fill(theme::glass()));
 	painter.draw(
 		canvas,
 		text,
 		rect,
-		Look::new(theme::TEXT_BODY, theme::INK).bold().center(),
+		Look::new(theme::TEXT_BODY, theme::ink()).bold().center(),
 	);
 }

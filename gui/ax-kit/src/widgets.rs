@@ -206,12 +206,12 @@ pub struct Entry<'e> {
 }
 
 impl<'e> Entry<'e> {
-	pub const fn new(title: &'e str, detail: &'e str) -> Entry<'e> {
+	pub fn new(title: &'e str, detail: &'e str) -> Entry<'e> {
 		Entry {
 			title,
 			detail,
 			mark: ("", ""),
-			bar: theme::LINE_SOFT,
+			bar: theme::line_soft(),
 			lit: false,
 			until: None,
 		}
@@ -347,12 +347,12 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			return;
 		}
 		if let Some((at, seconds)) = self.host.ripple(hit) {
-			anim::ripple(self.canvas, shape, self.local(at), seconds, theme::RIPPLE);
+			anim::ripple(self.canvas, shape, self.local(at), seconds, theme::ripple());
 		}
 		if self.host.focused(hit) {
 			self.canvas.draw_rrect(
 				shape.with_outset((3.0, 3.0)),
-				&paint::stroke(theme::INK, 1.5),
+				&paint::stroke(theme::ink(), 1.5),
 			);
 		}
 	}
@@ -397,20 +397,20 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		let center = Point::new(rect.center_x(), rect.center_y());
 		let radius = rect.width().min(rect.height()) / 2.0 - 3.0;
 		self.canvas
-			.draw_circle(center, radius, &paint::fill(theme::GLASS));
+			.draw_circle(center, radius, &paint::fill(theme::glass()));
 		if state.pressed {
 			self.canvas
-				.draw_circle(center, radius, &paint::fill(theme::PRESS_FILL));
+				.draw_circle(center, radius, &paint::fill(theme::press_fill()));
 		} else if state.hover {
 			self.canvas
-				.draw_circle(center, radius, &paint::fill(theme::HOVER_FILL));
+				.draw_circle(center, radius, &paint::fill(theme::hover_fill()));
 		}
 		self.canvas
-			.draw_circle(center, radius, &paint::stroke(theme::LINE_SOFT, 1.0));
+			.draw_circle(center, radius, &paint::stroke(theme::line_soft(), 1.0));
 		let ink = if state.disabled {
-			theme::INK_DISABLED
+			theme::ink_disabled()
 		} else {
-			theme::INK
+			theme::ink()
 		};
 		ui::cross_icon(self.canvas, center, radius * 0.84, ink);
 		let disc = Rect::from_xywh(
@@ -492,9 +492,9 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			Look::new(
 				theme::TEXT_BODY,
 				if state.disabled {
-					theme::INK_DISABLED
+					theme::ink_disabled()
 				} else {
-					theme::INK
+					theme::ink()
 				},
 			),
 		);
@@ -532,7 +532,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			self.canvas.draw_circle(
 				Point::new(x, rect.center_y()),
 				13.0,
-				&paint::stroke(theme::INK, 1.5),
+				&paint::stroke(theme::ink(), 1.5),
 			);
 		}
 		self.add(rect.with_outset((4.0, 6.0)), Some(hit), Kind::Slider);
@@ -546,18 +546,18 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		let shape = paint::rounded(rect, theme::RADIUS_BUTTON_SMALL);
 		if selected {
 			self.canvas
-				.draw_rrect(shape, &paint::fill(theme::CONTROL_FILL));
+				.draw_rrect(shape, &paint::fill(theme::control_fill()));
 			self.canvas.draw_rrect(
 				paint::rounded(rect.left_strip(3.0).pad_xy(0.0, 6.0), 1.5),
 				&paint::fill(if state.disabled {
-					theme::INK_DISABLED
+					theme::ink_disabled()
 				} else {
-					theme::INK
+					theme::ink()
 				}),
 			);
 		} else if state.hover {
 			self.canvas
-				.draw_rrect(shape, &paint::fill(theme::HOVER_FILL));
+				.draw_rrect(shape, &paint::fill(theme::hover_fill()));
 		}
 		self.touch(shape, &hit);
 		self.add(rect, Some(hit), Kind::Row);
@@ -663,7 +663,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			rect.left,
 			rect.center_y() + size * 0.36,
 			size,
-			theme::INK_LABEL,
+			theme::ink_label(),
 		);
 	}
 
@@ -686,7 +686,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		let sink = ui::button_sink(button, Style::Normal, state);
 		let ink = ui::button_ink(Style::Normal, state);
 		self.button(button, "", Style::Normal, back);
-		let label_w = self.text.look_width("Back", look::STRONG);
+		let label_w = self.text.look_width("Back", look::strong());
 		let left = button.center_x() - (label_w + 18.0) / 2.0;
 		ui::chevron_left(
 			self.canvas,
@@ -702,7 +702,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 				button.height(),
 			),
 			"Back",
-			look::STRONG.color(ink),
+			look::strong().color(ink),
 		);
 		ui::title(
 			self.text,
@@ -729,12 +729,12 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			title,
 			row.left,
 			row.top + 20.0,
-			Look::new(theme::TEXT_HEADING, theme::INK).bold(),
+			Look::new(theme::TEXT_HEADING, theme::ink()).bold(),
 		);
 		// At least one size, so short choices ("On", "Off") line up down the page.
 		let cell = choices
 			.iter()
-			.map(|(label, _, _)| self.text.look_width(label.as_ref(), look::STRONG) + 30.0)
+			.map(|(label, _, _)| self.text.look_width(label.as_ref(), look::strong()) + 30.0)
 			.fold(92.0, f32::max);
 		let segments = Rect::from_xywh(row.left, row.top + 5.0, row.width(), 38.0)
 			.right_strip(cell * choices.len() as f32);
@@ -748,7 +748,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 				row.top + 48.0,
 			),
 			help,
-			look::BODY.color(theme::INK_MUTED),
+			look::body().color(theme::ink_muted()),
 		);
 		ui::rule(
 			self.canvas,
@@ -767,7 +767,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		help: &str,
 		choices: Vec<(L, bool, H)>,
 	) -> f32 {
-		let lines = if self.text.look_width(help, look::HELP) > row.width() {
+		let lines = if self.text.look_width(help, look::help()) > row.width() {
 			2.0
 		} else {
 			1.0
@@ -777,12 +777,12 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			title,
 			row.left,
 			row.top + 18.0,
-			Look::new(theme::TEXT_SUBHEAD, theme::INK).bold(),
+			Look::new(theme::TEXT_SUBHEAD, theme::ink()).bold(),
 		);
 		self.wrap(
 			Rect::from_xywh(row.left, row.top + 23.0, row.width(), 15.0 * lines + 2.0),
 			help,
-			&Set::new(theme::TEXT_HELP, theme::INK_MUTED),
+			&Set::new(theme::TEXT_HELP, theme::ink_muted()),
 		);
 		let chips = Rect::from_xywh(row.left, row.top + 30.0 + 15.0 * lines, row.width(), 32.0);
 		let chip = (row.width() / choices.len().max(1) as f32).min(112.0);
@@ -797,13 +797,15 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 	pub fn entry(&self, rect: Rect, entry: Entry) {
 		let shape = paint::rounded(rect, theme::RADIUS_BUTTON_SMALL);
 		let ground = if entry.lit {
-			theme::HOVER_FILL
+			theme::hover_fill()
 		} else {
-			theme::RAIL
+			theme::rail()
 		};
 		self.canvas.draw_rrect(shape, &paint::fill(ground));
-		self.canvas
-			.draw_rrect(shape, &paint::stroke(theme::LINE_HAIR, theme::LINE_HAIR_W));
+		self.canvas.draw_rrect(
+			shape,
+			&paint::stroke(theme::line_hair(), theme::LINE_HAIR_W),
+		);
 		self.canvas.save();
 		self.canvas.clip_rrect(shape, None, true);
 		self.canvas
@@ -812,11 +814,13 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		let [_, mark, words] =
 			crate::cols!(rect.pad_xy(0.0, 8.0), 12.0; 6.0, 120.0, crate::layout::FILL);
 		let [word, under] = crate::rows!(mark.top_strip(46.0), 2.0; 26.0, 18.0);
-		self.text(word, entry.mark.0, look::HEADING.size(theme::TYPE_TITLE));
+		self.text(word, entry.mark.0, look::heading().size(theme::TYPE_TITLE));
 		self.text(
 			under,
 			entry.mark.1,
-			look::STRONG.size(theme::TYPE_BODY).color(theme::INK_MUTED),
+			look::strong()
+				.size(theme::TYPE_BODY)
+				.color(theme::ink_muted()),
 		);
 		let right = entry.until.unwrap_or(rect.right - 12.0);
 		let words = Rect::from_ltrb(words.left, rect.top + 10.0, right, rect.bottom);
@@ -824,9 +828,9 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		self.text(
 			title,
 			entry.title,
-			look::STRONG.size(theme::TYPE_BODY + 2.0),
+			look::strong().size(theme::TYPE_BODY + 2.0),
 		);
-		self.text(detail, entry.detail, look::SMALL);
+		self.text(detail, entry.detail, look::small());
 	}
 
 	/// What a list with nothing in it says, in the middle of `area`: a title, a line, and
@@ -836,8 +840,8 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			.place((area.width(), 130.0), Anchor::Middle, Anchor::Middle)
 			.with_offset((0.0, 5.0));
 		let [head, line, _, act] = crate::rows!(middle, 4.0; 36.0, 24.0, 14.0, 44.0);
-		self.text(head, title, look::TITLE.center());
-		self.text(line, text, look::NOTE.center());
+		self.text(head, title, look::title().center());
+		self.text(line, text, look::note().center());
 		if let Some((label, hit)) = button {
 			self.button(
 				act.place((200.0, 44.0), Anchor::Middle, Anchor::Start),
@@ -856,7 +860,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			label,
 			area.left,
 			area.top + 14.0,
-			Look::new(theme::TYPE_LABEL, theme::INK_MUTED).bold(),
+			Look::new(theme::TYPE_LABEL, theme::ink_muted()).bold(),
 		);
 		area.trim(0.0, depth, 0.0, 0.0)
 	}
@@ -877,7 +881,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			if focused && index == code.chars().count() {
 				self.canvas.draw_rrect(
 					paint::rounded(cell, theme::RADIUS_BUTTON_SMALL),
-					&paint::stroke(paint::with_alpha(theme::INK, 0.6), 1.0),
+					&paint::stroke(paint::with_alpha(theme::ink(), 0.6), 1.0),
 				);
 			}
 			if let Some(letter) = typed.next() {
@@ -885,7 +889,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 				self.text(
 					cell,
 					letter.encode_utf8(&mut buffer),
-					look::DISPLAY.center(),
+					look::display().center(),
 				);
 			}
 		}
@@ -906,12 +910,12 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 				wide - 4.0,
 				20.0,
 			);
-			let cap = self.text.look_width(key, look::HELP.bold()) + 14.0;
+			let cap = self.text.look_width(key, look::help().bold()) + 14.0;
 			let [cap, what_at] = crate::cols!(row, 8.0; cap, crate::layout::FILL);
 			self.canvas
-				.draw_rrect(paint::rounded(cap, 4.0), &paint::fill(theme::HOVER_FILL));
-			self.text(cap, key, look::HELP.bold().color(theme::INK).center());
-			self.text(what_at, what, look::NOTE);
+				.draw_rrect(paint::rounded(cap, 4.0), &paint::fill(theme::hover_fill()));
+			self.text(cap, key, look::help().bold().color(theme::ink()).center());
+			self.text(what_at, what, look::note());
 		}
 		STEP * deep as f32
 	}
@@ -933,7 +937,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 	pub fn read(&self, rect: Rect, text: &str, set: &Set, hit: H) -> f32 {
 		let off = self.off.get();
 		let dimmed = Set {
-			color: theme::INK_DISABLED,
+			color: theme::ink_disabled(),
 			..*set
 		};
 		let para = self
@@ -963,7 +967,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			for part in para.boxes(edit.range()) {
 				self.canvas.draw_rect(
 					part.with_offset(origin),
-					&paint::fill(theme::ACCENT.with_a(90)),
+					&paint::fill(theme::accent().with_a(90)),
 				);
 			}
 		}
@@ -1110,7 +1114,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 				content.max(viewport.height()),
 			));
 			self.shift.set(around);
-			scroll.end(self.canvas, viewport.right - 7.0, &theme::SCROLL);
+			scroll.end(self.canvas, viewport.right - 7.0, &theme::scroll());
 			// The wheel and a drag find it where it is on screen.
 			if let Some(outer) = around {
 				scroll.set_extent(viewport.with_offset((0.0, -outer.by)), content);
@@ -1137,9 +1141,9 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		let open = !state.disabled && !labels.is_empty() && self.host.open(&hit).is_some();
 		ui::field_frame(self.canvas, rect, open || state.hover);
 		let ink = if state.disabled {
-			theme::INK_DISABLED
+			theme::ink_disabled()
 		} else {
-			theme::INK
+			theme::ink()
 		};
 		self.text.draw(
 			self.canvas,
@@ -1192,7 +1196,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		let pad = theme::PAD_SHEET;
 		let width = dialog.width.min(self.bounds.width() - 32.0);
 		let inner = width - pad * 2.0;
-		let set = Set::new(theme::TEXT_STRONG, theme::INK);
+		let set = Set::new(theme::TEXT_STRONG, theme::ink());
 		let text = (!dialog.text.is_empty()).then(|| self.text.wrapped(dialog.text, inner, &set));
 		let text_h = text
 			.as_ref()
@@ -1224,7 +1228,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		self.text(
 			column.take(36.0),
 			dialog.title,
-			Look::new(theme::TEXT_HEADING_PLUS, theme::INK).display(),
+			Look::new(theme::TEXT_HEADING_PLUS, theme::ink()).display(),
 		);
 		if let Some(text) = text {
 			let rect = column.take(text.height());
@@ -1291,9 +1295,9 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		self.host.add(self.bounds, None, Kind::Block, true);
 		let shape = paint::rounded(panel, theme::RADIUS_BUTTON);
 		paint::shadow(self.canvas, shape, 14.0, 6.0, 0.5);
-		self.canvas.draw_rrect(shape, &paint::fill(theme::PANEL));
+		self.canvas.draw_rrect(shape, &paint::fill(theme::panel()));
 		self.canvas
-			.draw_rrect(shape, &paint::stroke(theme::LINE_BUTTON, 1.0));
+			.draw_rrect(shape, &paint::stroke(theme::line_button(), 1.0));
 		self.canvas.save();
 		self.canvas.clip_rrect(shape, None, true);
 		let mut column = Cut::column(panel.pad_xy(4.0, 4.0), 0.0);
@@ -1308,7 +1312,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			let top = track.top + (track.height() - thumb) * first as f32 / (rows - shown) as f32;
 			self.canvas.draw_rrect(
 				paint::rounded(Rect::from_xywh(panel.right - 5.0, top, 3.0, thumb), 1.5),
-				&paint::fill(theme::LINE_BUTTON),
+				&paint::fill(theme::line_button()),
 			);
 		}
 		let listed = popup.items.into_iter().enumerate().skip(first).take(shown);
@@ -1318,14 +1322,14 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			if state.hover || self.host.chosen(index) {
 				self.canvas.draw_rrect(
 					paint::rounded(rect, theme::RADIUS_BUTTON_SMALL),
-					&paint::fill(theme::CONTROL_FILL),
+					&paint::fill(theme::control_fill()),
 				);
 			}
 			if selected {
 				self.canvas.draw_circle(
 					Point::new(rect.left + 12.0, rect.center_y()),
 					3.0,
-					&paint::fill(theme::INK),
+					&paint::fill(theme::ink()),
 				);
 			}
 			let inset = if popup.free { 12.0 } else { 24.0 };
@@ -1333,7 +1337,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 				self.canvas,
 				&label,
 				Rect::from_ltrb(rect.left + inset, rect.top, rect.right - 10.0, rect.bottom),
-				Look::new(theme::TEXT_BODY, theme::INK).weight(selected),
+				Look::new(theme::TEXT_BODY, theme::ink()).weight(selected),
 			);
 			self.host.add(rect, Some(hit), Kind::Button, true);
 		}

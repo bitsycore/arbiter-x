@@ -245,7 +245,7 @@ fn draw_frame(host: &mut Host, stand: &Stand, lift: f32) -> Result<(), String> {
 		Screen::Gl(gl, window) => {
 			let drawn = std::cell::Cell::new(std::time::Duration::ZERO);
 			gl.frame(window, pixel_w as i32, pixel_h as i32, |frame| {
-				frame.clear(theme::TABLE);
+				frame.clear(theme::table());
 				frame.save();
 				frame.translate((offset_x, offset_y));
 				frame.scale((scale, scale));
@@ -260,7 +260,7 @@ fn draw_frame(host: &mut Host, stand: &Stand, lift: f32) -> Result<(), String> {
 		Screen::Metal(metal, _) => {
 			let drawn = std::cell::Cell::new(std::time::Duration::ZERO);
 			metal.frame(|frame| {
-				frame.clear(theme::TABLE);
+				frame.clear(theme::table());
 				frame.save();
 				frame.translate((offset_x, offset_y));
 				frame.scale((scale, scale));
@@ -297,7 +297,7 @@ fn draw_frame(host: &mut Host, stand: &Stand, lift: f32) -> Result<(), String> {
 		return Ok(());
 	};
 	let frame = skia.canvas();
-	frame.clear(theme::TABLE);
+	frame.clear(theme::table());
 	frame.save();
 	frame.translate((offset_x * render, offset_y * render));
 	frame.scale((scale * render, scale * render));

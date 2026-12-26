@@ -14,8 +14,12 @@ Contents:
 
 ## 1. The look
 
-The theme is "Midnight gold" (the owner's choice of 2026-12-23): surfaces of a deep night
-blue, ivory text, one gold accent, frames of a duller gold. Panels are plaques (`ui::panel`:
+The default theme is "Midnight gold" (the owner's choice of 2026-12-23): surfaces of a deep
+night blue, ivory text, one gold accent, frames of a duller gold. A game may have its own
+(`Entry::theme`): a `ax_kit::theme::Theme`, a constant of its crate that names what differs
+(`..MIDNIGHT_GOLD` for the rest), set as the game opens. Lantern Duel's is "Lantern dusk"
+(a pine-dark table, copper frames, one amber accent). The rules below hold for every theme:
+one accent, a duller frame, ivory ink. Panels are plaques (`ui::panel`:
 a frame and a fainter line inside it), one choice among a few is a row of segments on a sunk
 track (`ui::segment`), a page's views are tabs on a rail (`ui::tab`), filters are chips.
 
@@ -26,9 +30,9 @@ track (`ui::segment`), a page's views are tabs on a rail (`ui::tab`), filters ar
   under its top edge; a filled button stands on a lip and sinks onto it when pressed. What
   floats over the table (accent panels, sheets) casts a shadow and wears the frame. The
   values are the theme's "Materials". No glow but the accent's.
-- The frame's metal is a duller gold than the accent (`theme::FRAME`): it never says "you
+- The frame's metal is a duller gold than the accent (`theme::frame()`): it never says "you
   can act here".
-- One gold accent (`theme::ACCENT`), only for "you can act here": a playable card's mark
+- One gold accent (`theme::accent()`), only for "you can act here": a playable card's mark
   (`ui::act_ring`: a gold line on the card's edge and a tight halo outside it), a legal drop
   (dashed, solid under the pointer), the one primary button. What is picked takes the same
   line in ivory (`ui::pick_ring`); a hovered card that can't be acted on gets a faint ivory
@@ -38,7 +42,8 @@ track (`ui::segment`), a page's views are tabs on a rail (`ui::tab`), filters ar
 - No player colors: a filled dot is yours, an outline theirs or open.
 - Faces: Fraunces semibold for titles and card names, Inter for the rest; both built in
   (`gui/ax-kit/assets/fonts/`, OFL).
-- Colors and sizes come from a theme only: the kit's `theme.rs` for what any screen uses,
+- Colors and sizes come from a theme only: the kit's `theme.rs` for what any screen uses
+  (its colors are read from the theme in use, `theme::ink()`; its sizes are constants),
   `ax_kit_cards::theme` and `ax_kit_cards::sizes` for what a card table adds, a game's own `theme.rs`
   and `sizes.rs` for what only it has. Text sizes come from the type scale (`TEXT_XS` to
   `TEXT_HERO`) and text is drawn with a named look (`theme::look`).
@@ -79,6 +84,11 @@ these, and lists its own decisions beside them.
   terminal shows stderr (the windowed Windows program, the macOS app opened from the Finder,
   a phone) (`logfile.rs`).
 - Generic layout lives in the toolkit (`ax_kit::layout`).
+- One UI code for every theme (decided 2026-12-26): the toolkit is compiled once and reads
+  its colors from the theme in use, a `&'static Theme` kept per thread. Each theme is a
+  constant, so nothing is built or looked up by name at run time; a read is one load. A
+  toolkit generic over its theme would be compiled once a game, against small programs,
+  for a cost no frame shows.
 - A screen asks for its canvas (`Client::canvas`, asked before every frame). A table asks
   for one height (`design::TABLE`: 900 units, scaled to fit, as a table should). A page (a
   menu, a list, a form) asks for a range (`design::pages(size)`): a unit is a

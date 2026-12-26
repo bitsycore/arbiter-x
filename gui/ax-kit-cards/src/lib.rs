@@ -40,20 +40,30 @@ pub mod sizes;
 pub mod stage;
 pub mod theme;
 
-/// The looks of the table's words, settled when the program is built (`kit::text::Look`): an
-/// effect changes only the size as it pops.
+/// The looks of the table's words, in the theme in use (`kit::text::Look`): an effect
+/// changes only the size as it pops.
 pub mod looks {
 	use ax_kit::text::Look;
 	use ax_kit::theme;
 
 	/// "−3" on its red pill.
-	pub const DAMAGE: Look = Look::new(22.0, theme::ON_DAMAGE).bold().center();
+	pub fn damage() -> Look {
+		Look::new(22.0, theme::on_damage()).bold().center()
+	}
 	/// "+1 POINT" on its accent pill.
-	pub const GAIN: Look = Look::new(20.0, theme::ON_ACCENT).bold().center();
+	pub fn gain() -> Look {
+		Look::new(20.0, theme::on_accent()).bold().center()
+	}
 	/// A word stamped across a place.
-	pub const STAMP: Look = Look::new(34.0, theme::ACCENT).display().center();
+	pub fn stamp() -> Look {
+		Look::new(34.0, theme::accent()).display().center()
+	}
 	/// What the drop under a held card does.
-	pub const DROP: Look = Look::new(theme::TEXT_BODY, theme::INK).bold().center();
+	pub fn drop() -> Look {
+		Look::new(theme::TEXT_BODY, theme::ink()).bold().center()
+	}
 	/// Why a place refuses a held card.
-	pub const REFUSAL: Look = DROP.color(theme::DANGER_INK);
+	pub fn refusal() -> Look {
+		drop().color(theme::danger_ink())
+	}
 }

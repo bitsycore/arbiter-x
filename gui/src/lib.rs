@@ -165,7 +165,7 @@ pub fn shot_draw(
 	);
 	settle(client, &placed);
 	let canvas = surface.canvas();
-	canvas.clear(theme::TABLE);
+	canvas.clear(theme::table());
 	canvas.save();
 	canvas.translate((placed.x, placed.y));
 	canvas.scale((placed.scale, placed.scale));

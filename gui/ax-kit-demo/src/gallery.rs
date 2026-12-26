@@ -231,7 +231,7 @@ impl Gallery {
 		ui.text(
 			page.take(40.0),
 			"The kit",
-			Look::new(theme::TEXT_DISPLAY, theme::INK).display(),
+			Look::new(theme::TEXT_DISPLAY, theme::ink()).display(),
 		);
 		// Where the tabs would be too narrow for their names, they stand on two rows.
 		let rows = if page.rest().width() >= PAGES.len() as f32 * 96.0 {
@@ -378,7 +378,7 @@ impl Gallery {
 		ui.text(
 			off.pad_xy(56.0, 0.0),
 			"Disable this panel",
-			Look::new(theme::TEXT_BODY, theme::INK),
+			Look::new(theme::TEXT_BODY, theme::ink()),
 		);
 	}
 
@@ -392,7 +392,7 @@ impl Gallery {
 		ui.text(
 			row.pad_xy(56.0, 0.0),
 			if self.switch { "On" } else { "Off" },
-			Look::new(theme::TEXT_BODY, theme::INK),
+			Look::new(theme::TEXT_BODY, theme::ink()),
 		);
 		let mut slide = Cut::row(column.take(30.0), theme::GAP_M);
 		let percent = slide.take_end(44.0);
@@ -401,7 +401,7 @@ impl Gallery {
 		ui.text(
 			percent,
 			&format!("{:.0}%", self.volume * 100.0),
-			Look::new(theme::TEXT_BODY, theme::INK).bold().right(),
+			Look::new(theme::TEXT_BODY, theme::ink()).bold().right(),
 		);
 		ui.progress(column.take(10.0), Some(self.volume));
 		ui.progress(column.take(10.0), None);
@@ -411,7 +411,7 @@ impl Gallery {
 		ui.text(
 			wait.pad_xy(38.0, 0.0),
 			"Waiting for something",
-			Look::new(theme::TEXT_BODY, theme::INK_MUTED),
+			Look::new(theme::TEXT_BODY, theme::ink_muted()),
 		);
 	}
 
@@ -436,7 +436,7 @@ impl Gallery {
 		ui.text(
 			column.take(26.0),
 			"A heading",
-			Look::new(theme::TEXT_HEADING, theme::INK).display(),
+			Look::new(theme::TEXT_HEADING, theme::ink()).display(),
 		);
 		let set = Set::body();
 		let rich = ui.rich(
@@ -445,9 +445,9 @@ impl Gallery {
 				Run::plain("Runs of one paragraph: "),
 				Run::bold("bold"),
 				Run::plain(", "),
-				Run::plain("muted").colored(theme::INK_MUTED),
+				Run::plain("muted").colored(theme::ink_muted()),
 				Run::plain(" and "),
-				Run::bold("a warning").colored(theme::WARNING),
+				Run::bold("a warning").colored(theme::warning()),
 				Run::plain(", wrapped together and measured before they are drawn."),
 			],
 			&set,
@@ -458,7 +458,7 @@ impl Gallery {
 		ui.wrap(
 			column.rest(),
 			READ,
-			&Set::new(theme::TEXT_NOTE, theme::INK_MUTED).lines(2),
+			&Set::new(theme::TEXT_NOTE, theme::ink_muted()).lines(2),
 		);
 	}
 
@@ -477,7 +477,7 @@ impl Gallery {
 				ui.text(
 					rect.pad_xy(14.0, 0.0),
 					&format!("Row {}", index + 1),
-					Look::new(theme::TEXT_BODY, theme::INK),
+					Look::new(theme::TEXT_BODY, theme::ink()),
 				);
 			}
 		});
@@ -499,7 +499,7 @@ impl Gallery {
 		);
 		for (index, (rect, (word, bar))) in [first, second]
 			.into_iter()
-			.zip([("Won", theme::GOOD), ("Unfinished", theme::ACCENT)])
+			.zip([("Won", theme::good()), ("Unfinished", theme::accent())])
 			.enumerate()
 		{
 			let state = ui.spot(rect, Pick::Entry(index));
@@ -515,7 +515,7 @@ impl Gallery {
 			ui.button(open, "Open", Style::Ghost, Pick::Open(index));
 		}
 		let [title, caps] = rows!(keys, 0.0; 30.0, FILL);
-		ui.text(title, "Keys", look::STRONG);
+		ui.text(title, "Keys", look::strong());
 		ui.keys(caps, 2, &KEYS);
 	}
 
@@ -525,10 +525,10 @@ impl Gallery {
 		ui.empty(
 			empty,
 			"No game yet",
-			"A text look by name: look::NOTE.center()",
+			"A text look by name: look::note().center()",
 			Some(("Play a game", Pick::Start)),
 		);
-		ui.text(label, "A code, letter by letter", look::NOTE.center());
+		ui.text(label, "A code, letter by letter", look::note().center());
 		let focused = self.input.focus() == Some(&Pick::Code);
 		let row = ui.code(code, 4, &self.code, focused);
 		ui.spot_text(row, Pick::Code);
@@ -563,7 +563,7 @@ impl Gallery {
 			column.rest(),
 			"Rest the pointer on a button for its tooltip. Tab goes from one widget to the \
 			 next, Space presses the one that has the keyboard, Escape leaves it.",
-			&Set::new(theme::TEXT_NOTE, theme::INK_MUTED),
+			&Set::new(theme::TEXT_NOTE, theme::ink_muted()),
 		);
 	}
 
@@ -784,7 +784,7 @@ impl Gallery {
 /// A sample's name at the left of its `row`; returns the room for the sample.
 fn named(ui: &Ui<Pick>, row: Rect, name: &str) -> Rect {
 	let [label, sample] = cols!(row, theme::GAP_M; 120.0, FILL);
-	ui.text(label, name, look::NOTE);
+	ui.text(label, name, look::note());
 	sample
 }
 

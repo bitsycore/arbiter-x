@@ -472,7 +472,7 @@ impl WebApp {
 		} = self.placed();
 		let app = &self.app;
 		let draw = |canvas: &skia_safe::Canvas| {
-			canvas.clear(theme::TABLE);
+			canvas.clear(theme::table());
 			canvas.save();
 			canvas.translate((offset_x, offset_y));
 			canvas.scale((scale, scale));

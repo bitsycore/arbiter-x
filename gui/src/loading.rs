@@ -15,7 +15,7 @@ use crate::{design, theme, ui};
 pub fn draw(canvas: &Canvas, width: f32, height: f32) {
 	let painter = Text::new();
 	let placed = crate::place(width, height, (0.0, 0.0, 0.0, 0.0), 1.0, &design::TABLE);
-	canvas.clear(theme::TABLE);
+	canvas.clear(theme::table());
 	canvas.save();
 	canvas.translate((placed.x, placed.y));
 	canvas.scale((placed.scale, placed.scale));
@@ -32,16 +32,16 @@ pub fn scene(painter: &Text, canvas: &Canvas, frame: Rect, design: f32) {
 		canvas,
 		"AxTable",
 		Rect::from_xywh(0.0, middle - 60.0, design, 56.0),
-		Look::new(theme::TEXT_HERO, theme::INK).display().center(),
+		Look::new(theme::TEXT_HERO, theme::ink()).display().center(),
 	);
 	canvas.draw_rect(
 		Rect::from_xywh(design / 2.0 - 24.0, middle + 6.0, 48.0, 3.0),
-		&fill(theme::ACCENT),
+		&fill(theme::accent()),
 	);
 	painter.draw(
 		canvas,
 		"Loading the cards…",
 		Rect::from_xywh(0.0, middle + 22.0, design, 24.0),
-		Look::new(theme::TEXT_STRONG, theme::INK_MUTED).center(),
+		Look::new(theme::TEXT_STRONG, theme::ink_muted()).center(),
 	);
 }

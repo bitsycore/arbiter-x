@@ -50,12 +50,14 @@ pub(super) const BUTTONS: [(&str, usize); 5] = [
 	("Chat", 4),
 ];
 const SIZES: [f32; 4] = [14.0, 20.0, 28.0, 40.0];
-const INKS: [Color; 4] = [
-	theme::INK_MUTED,
-	theme::INK,
-	theme::ACCENT,
-	theme::DANGER_INK,
-];
+fn ink_list() -> [Color; 4] {
+	[
+		theme::ink_muted(),
+		theme::ink(),
+		theme::accent(),
+		theme::danger_ink(),
+	]
+}
 
 impl Gallery {
 	pub(super) fn icons(&self, ui: &Ui<Pick>, area: Rect) {
@@ -63,8 +65,8 @@ impl Gallery {
 		for (index, (name, icon)) in ICONS.iter().enumerate() {
 			let cell = grid.cell(index);
 			let [drawn, label] = rows!(cell, 0.0; FILL, 22.0);
-			icon(ui.canvas, drawn.center(), 24.0, theme::INK);
-			ui.text(label, name, look::SMALL.center());
+			icon(ui.canvas, drawn.center(), 24.0, theme::ink());
+			ui.text(label, name, look::small().center());
 		}
 	}
 
@@ -85,11 +87,11 @@ impl Gallery {
 		let clock = ICONS[7].1;
 		let cells = split_row(named(ui, sizes, "By size"), 6, theme::GAP_S);
 		for (cell, size) in cells.zip(SIZES) {
-			clock(ui.canvas, cell.center(), size, theme::INK);
+			clock(ui.canvas, cell.center(), size, theme::ink());
 		}
 		let eye = ICONS[5].1;
 		let cells = split_row(named(ui, inks, "In any ink"), 6, theme::GAP_S);
-		for (cell, ink) in cells.zip(INKS) {
+		for (cell, ink) in cells.zip(ink_list()) {
 			eye(ui.canvas, cell.center(), 24.0, ink);
 		}
 	}

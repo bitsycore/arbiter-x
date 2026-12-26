@@ -89,16 +89,16 @@ fn spots(stage: Rect) -> Spots {
 /// A plain card: a raised body with its letter.
 fn face(canvas: &Canvas, text: &Text, rect: Rect, letter: &str) {
 	let radius = sizes::RADIUS_CARD_SMALL * rect.width() / sizes::CARD_SMALL_W;
-	ui::raised(canvas, rect, radius, theme::CARD_BODY);
+	ui::raised(canvas, rect, radius, theme::card_body());
 	canvas.draw_rrect(
 		rounded(rect, radius),
-		&stroke(theme::LINE_BUTTON, sizes::CARD_EDGE_W),
+		&stroke(theme::line_button(), sizes::CARD_EDGE_W),
 	);
 	text.draw(
 		canvas,
 		letter,
 		rect,
-		Look::new(rect.height() * 0.36, theme::INK_CARD)
+		Look::new(rect.height() * 0.36, theme::ink_card())
 			.display()
 			.center(),
 	);
@@ -173,9 +173,9 @@ impl Gallery {
 				36.0,
 				face,
 				if face % 2 == 0 {
-					theme::FRAME_DEEP
+					theme::frame_deep()
 				} else {
-					theme::DAMAGE
+					theme::damage()
 				},
 				at * 7.0 - 14.0,
 			);
@@ -193,13 +193,13 @@ impl Gallery {
 		}
 
 		let row = named(ui, swords, "crossed_swords");
-		for (at, ink) in [theme::INK, theme::ACCENT].into_iter().enumerate() {
+		for (at, ink) in [theme::ink(), theme::accent()].into_iter().enumerate() {
 			marks::crossed_swords(
 				canvas,
 				Point::new(row.left + 22.0 + at as f32 * 56.0, row.center_y()),
 				40.0,
 				ink,
-				theme::PANEL,
+				theme::panel(),
 			);
 		}
 
@@ -247,12 +247,12 @@ impl Gallery {
 		self.cards.stage.set(stage);
 		let spots = spots(stage);
 		let (canvas, text) = (ui.canvas, ui.text);
-		let name = look::SMALL.center();
+		let name = look::small().center();
 		let under = |rect: Rect| Rect::from_xywh(rect.left, rect.bottom + 20.0, rect.width(), 18.0);
 
 		// ============
 		//  The plate
-		ui::raised(canvas, spots.plate, 10.0, theme::PANEL);
+		ui::raised(canvas, spots.plate, 10.0, theme::panel());
 		let plate = spots.plate;
 		marks::medallion(
 			text,
@@ -293,7 +293,7 @@ impl Gallery {
 			words,
 			"A tray holds the cards. A game adds each effect from its events (fx::Effects) \
 			 and draws its own faces; here a button plays one.",
-			&Set::new(theme::TEXT_NOTE, theme::INK_MUTED),
+			&Set::new(theme::TEXT_NOTE, theme::ink_muted()),
 		);
 		self.cards.effects.draw(
 			text,

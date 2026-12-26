@@ -25,6 +25,12 @@ pub struct Game {
 pub trait Entry: Sync {
 	fn game(&self) -> &'static Game;
 
+	/// Its look: the theme every screen reads while this game is open (the colors and the
+	/// decoration, a constant of its crate). Left out: Midnight gold.
+	fn theme(&self) -> &'static ax_kit::theme::Theme {
+		&ax_kit::theme::MIDNIGHT_GOLD
+	}
+
 	/// The file its packs are shipped in beside the program (an Android app copies it out
 	/// of its APK), and its art pack's.
 	fn pack_file(&self) -> Option<&'static str> {
@@ -170,7 +176,10 @@ pub fn desktop(mut args: Vec<String>) -> Result<(), String> {
 		None => None,
 	};
 	match chosen {
-		Some(entry) => entry.desktop_main(args),
+		Some(entry) => {
+			ax_kit::theme::set(entry.theme());
+			entry.desktop_main(args)
+		}
 		None => choose_on_desktop(args),
 	}
 }
@@ -191,7 +200,10 @@ fn choose_on_desktop(args: Vec<String>) -> Result<(), String> {
 		.iter()
 		.map(|entry| {
 			let args = args.clone();
-			let open: Open = Box::new(move || entry.desktop_open(args.clone()));
+			let open: Open = Box::new(move || {
+				ax_kit::theme::set(entry.theme());
+				entry.desktop_open(args.clone())
+			});
 			(entry.game(), open)
 		})
 		.collect();
@@ -249,6 +261,7 @@ pub fn phone(
 			.map(|entry| {
 				let (files, shipped) = (files.clone(), shipped.clone());
 				let open: Open = Box::new(move || {
+					ax_kit::theme::set(entry.theme());
 					entry.phone_open(&files, &mut || {
 						let asked = shipped.borrow_mut().take();
 						asked.ok_or("close the app and open it again")?()
@@ -290,7 +303,10 @@ pub fn web(pack: Vec<u8>, seed: u32, asked: &str) -> Result<Box<dyn Client>, Str
 			.filter(|entry| only.is_none_or(|id| entry.game().id == id))
 			.map(|entry| {
 				let pack = pack.clone();
-				let open: Open = Box::new(move || entry.web_open(pack.clone(), seed));
+				let open: Open = Box::new(move || {
+					ax_kit::theme::set(entry.theme());
+					entry.web_open(pack.clone(), seed)
+				});
 				(entry.game(), open)
 			})
 			.collect(),

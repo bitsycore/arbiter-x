@@ -28,7 +28,7 @@ const STACKED: [(&str, &str, &[&str]); 2] = [
 const RINGS: [&str; 4] = ["act_ring", "act_ring, strong", "pick_ring", "hover_glow"];
 
 fn note() -> Set {
-	Set::new(theme::TEXT_NOTE, theme::INK_MUTED)
+	Set::new(theme::TEXT_NOTE, theme::ink_muted())
 }
 
 impl Gallery {
@@ -81,7 +81,7 @@ impl Gallery {
 		ui.text(
 			words,
 			"A small upper-case label over what it names",
-			look::NOTE,
+			look::note(),
 		);
 	}
 
@@ -152,9 +152,9 @@ impl Gallery {
 		let tile = tile.pad(4.0);
 		let state = ui.spot(tile, Pick::Tile);
 		let shape = rounded(tile, theme::RADIUS_PANEL);
-		ui::raised(ui.canvas, tile, theme::RADIUS_PANEL, theme::CARD_BODY);
+		ui::raised(ui.canvas, tile, theme::RADIUS_PANEL, theme::card_body());
 		if state.hover {
-			ui.canvas.draw_rrect(shape, &fill(theme::HOVER_FILL));
+			ui.canvas.draw_rrect(shape, &fill(theme::hover_fill()));
 		}
 		if self.tile {
 			ui::pick_ring(ui.canvas, shape);
@@ -162,7 +162,7 @@ impl Gallery {
 		ui.text(
 			tile,
 			if self.tile { "Picked" } else { "A tile" },
-			look::STRONG.center(),
+			look::strong().center(),
 		);
 		ui.pressed(shape, &Pick::Tile);
 		ui.wrap(
@@ -225,7 +225,7 @@ impl Gallery {
 		ui.text(
 			title,
 			"A sheet",
-			Look::new(theme::TEXT_HEADING_PLUS, theme::INK).display(),
+			Look::new(theme::TEXT_HEADING_PLUS, theme::ink()).display(),
 		);
 		ui.close(shut, Pick::Lift);
 		ui.caption(label, "Laid out by the screen");
@@ -254,7 +254,7 @@ impl Gallery {
 			area, theme::GAP_S;
 			96.0, 20.0, 28.0, 20.0, 60.0, 20.0
 		);
-		let name = look::NOTE.center();
+		let name = look::note().center();
 		let cells = split_row(tiles, RINGS.len(), theme::GAP_L);
 		for (index, (cell, label)) in cells
 			.zip(split_row(names, RINGS.len(), theme::GAP_L))
@@ -262,7 +262,7 @@ impl Gallery {
 		{
 			let tile = cell.pad(theme::ACT_GLOW + 4.0);
 			let shape = rounded(tile, theme::RADIUS_PANEL);
-			ui::raised(ui.canvas, tile, theme::RADIUS_PANEL, theme::CARD_BODY);
+			ui::raised(ui.canvas, tile, theme::RADIUS_PANEL, theme::card_body());
 			match index {
 				0 => ui::act_ring(ui.canvas, shape, false),
 				1 => ui::act_ring(ui.canvas, shape, true),
@@ -301,9 +301,13 @@ impl Gallery {
 		canvas.clip_path(&ui::art_outline(tile), None, true);
 		canvas.draw_rect(
 			tile,
-			&ui::vertical(tile, ui::lighter(theme::TABLE_LIGHT, 0.3), theme::TABLE_MID),
+			&ui::vertical(
+				tile,
+				ui::lighter(theme::table_light(), 0.3),
+				theme::table_mid(),
+			),
 		);
-		ui::embers(canvas, tile, self.input.seconds(), theme::EMBERS);
+		ui::embers(canvas, tile, self.input.seconds(), theme::embers());
 		canvas.restore();
 		ui::art_frame(canvas, tile);
 		let inset = theme::ART_FRAME_CUT + theme::ART_FRAME_BAND;
@@ -313,7 +317,7 @@ impl Gallery {
 			"A label",
 			Point::new(tile.left + inset, tile.top + inset),
 			false,
-			theme::INK,
+			theme::ink(),
 			1.0,
 		);
 		ui::glass_chip(
@@ -322,7 +326,7 @@ impl Gallery {
 			"From the right",
 			Point::new(tile.right - inset, tile.top + inset),
 			true,
-			theme::ACCENT,
+			theme::accent(),
 			1.0,
 		);
 		ui::count_pill(

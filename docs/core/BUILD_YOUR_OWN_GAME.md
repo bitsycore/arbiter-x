@@ -143,8 +143,9 @@ the kit and the card layer:
 
 1. A type that implements `axtable::client::Client` (draw, pointer, keys, time): the shell's
    window hosts call nothing else.
-2. One `pub const ENTRY` (`axtable::games::Entry`): its id and name, its files, and how it
-   opens on a desktop, a phone and a page. `games/lantern/client/src/lib.rs` is both in one
+2. One `pub const ENTRY` (`axtable::games::Entry`): its id and name, its files, its theme if
+   it has one (`Entry::theme`, a constant `ax_kit::theme::Theme`), and how it opens on a
+   desktop, a phone and a page. `games/lantern/client/src/lib.rs` is both in one
    file.
 3. `#[cfg(test)] axtable::games!(ENTRY);` in the library, so its tests link.
 4. `CLIENT` and `CLIENT_CRATE` in `ax_game.py`.

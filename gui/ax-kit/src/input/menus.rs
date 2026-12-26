@@ -182,9 +182,9 @@ impl<H: Clone + PartialEq> Input<H> {
 		self.hits.each(|rect, hit| {
 			let seen = drawn.seen.iter().find(|seen| seen.at == at);
 			let color = match (hit, seen) {
-				(None, _) => theme::INK_MUTED,
-				(Some(_), Some(seen)) if !seen.enabled => theme::DAMAGE,
-				(Some(_), _) => theme::GOOD,
+				(None, _) => theme::ink_muted(),
+				(Some(_), Some(seen)) if !seen.enabled => theme::damage(),
+				(Some(_), _) => theme::good(),
 			};
 			canvas.draw_rect(rect, &paint::stroke(paint::with_alpha(color, 0.7), 1.0));
 			at += 1;
@@ -192,7 +192,7 @@ impl<H: Clone + PartialEq> Input<H> {
 		let hover = self.hover().and_then(|hit| self.rect_of(hit));
 		let note = match hover {
 			Some(rect) => {
-				canvas.draw_rect(rect, &paint::stroke(theme::INK, 2.0));
+				canvas.draw_rect(rect, &paint::stroke(theme::ink(), 2.0));
 				format!(
 					"{} hits   {:.0} x {:.0} at {:.0}, {:.0}",
 					self.hits.len(),
@@ -211,12 +211,12 @@ impl<H: Clone + PartialEq> Input<H> {
 		};
 		let width = text.width(&note, theme::TEXT_S, crate::text::Face::Bold) + 20.0;
 		let plate = Rect::from_xywh(bounds.left + 8.0, bounds.bottom - 32.0, width, 24.0);
-		canvas.draw_rrect(paint::rounded(plate, 5.0), &paint::fill(theme::GLASS));
+		canvas.draw_rrect(paint::rounded(plate, 5.0), &paint::fill(theme::glass()));
 		text.draw(
 			canvas,
 			&note,
 			plate,
-			Look::new(theme::TEXT_S, theme::INK).bold().center(),
+			Look::new(theme::TEXT_S, theme::ink()).bold().center(),
 		);
 	}
 }

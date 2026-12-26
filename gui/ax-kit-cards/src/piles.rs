@@ -27,7 +27,7 @@ pub fn stack(
 
 /// The place of a pile that holds nothing: a dashed outline.
 pub fn empty(canvas: &Canvas, rect: Rect, radius: f32) {
-	canvas.draw_rrect(rounded(rect, radius), &dashed(theme::LINE_SOFT, 1.0));
+	canvas.draw_rrect(rounded(rect, radius), &dashed(theme::line_soft(), 1.0));
 }
 
 /// How much of a back's width always shows in `overlapped`, and the widest step between two.

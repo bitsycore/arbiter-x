@@ -127,7 +127,7 @@ How it is made (no Gradle, no Android Studio project):
   log stay behind.
 - **Start without black**: the window theme (`gui/android/res/values*/styles.xml`, `AxTable`)
   gives the window and Android 12's splash screen a dark color (`#15110D`; the table's own,
-  `theme::TABLE`, is `#0C0F18`). `AxTableActivity` keeps the splash up (a pre-draw listener that
+  `theme::table()` in Midnight gold, is `#0C0F18`). `AxTableActivity` keeps the splash up (a pre-draw listener that
   cancels the window's drawing) until the client says its first frame, the loading screen
   (`loading.rs`), is on screen: `desktop::run_window` draws it, then sends
   `SDL_SendAndroidMessage(0x8000, 0)`, which reaches `onUnhandledMessage` as `COMMAND_USER`. The

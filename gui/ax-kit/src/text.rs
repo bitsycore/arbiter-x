@@ -41,7 +41,7 @@ impl Face {
 
 /// How a line of text looks: its size, color, face and where it sits in its box. Built at
 /// compile time (`const`), so a screen names a look and changes one thing of it, and nothing
-/// is worked out while drawing: `ui.text(rect, "Decks", look::HEAD.center())`. The theme's
+/// is worked out while drawing: `ui.text(rect, "Decks", look::head().center())`. The theme's
 /// looks by name: `theme::look`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {
@@ -540,13 +540,16 @@ mod tests {
 	use super::*;
 
 	#[test]
-	fn a_look_is_settled_at_build_time_and_a_count_is_grouped() {
-		const TITLE: Look = theme::look::BODY.size(20.0).display().center();
+	fn a_look_is_built_from_another_and_a_count_is_grouped() {
+		const TITLE: Look = Look::new(theme::TEXT_BODY, theme::MIDNIGHT_GOLD.ink)
+			.size(20.0)
+			.display()
+			.center();
 		assert_eq!(
 			(TITLE.size, TITLE.face, TITLE.align, TITLE.color),
-			(20.0, Face::Display, Align::Center, theme::INK)
+			(20.0, Face::Display, Align::Center, theme::ink())
 		);
-		assert_eq!(theme::look::NOTE.right().bold().face, Face::Bold);
+		assert_eq!(theme::look::note().right().bold().face, Face::Bold);
 		assert_eq!(
 			[grouped(0), grouped(999), grouped(1098), grouped(1_234_567)],
 			["0", "999", "1,098", "1,234,567"]

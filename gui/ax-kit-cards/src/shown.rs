@@ -86,7 +86,7 @@ impl Strip {
 				self.panel.width() - 40.0,
 				28.0,
 			),
-			Look::new(theme::TEXT_HEADING, theme::INK)
+			Look::new(theme::TEXT_HEADING, theme::ink())
 				.display()
 				.center(),
 		);
@@ -98,7 +98,7 @@ impl Strip {
 			canvas,
 			&caption.to_uppercase(),
 			Rect::from_xywh(rect.left - 4.0, rect.bottom + 6.0, rect.width() + 8.0, 18.0),
-			Look::new(theme::TEXT_S, theme::ACCENT).bold().center(),
+			Look::new(theme::TEXT_S, theme::accent()).bold().center(),
 		);
 	}
 }
@@ -188,21 +188,21 @@ impl Opened {
 	pub fn draw(&self, painter: &Text, canvas: &Canvas, title: &str) {
 		canvas.draw_rect(
 			Rect::from_xywh(-2000.0, -2000.0, 6000.0, 6000.0),
-			&draw::fill(theme::SCRIM),
+			&draw::fill(theme::scrim()),
 		);
 		ui::panel(canvas, self.panel, true);
 		painter.draw(
 			canvas,
 			title,
 			self.title,
-			Look::new(theme::TEXT_HEADING, theme::INK).display(),
+			Look::new(theme::TEXT_HEADING, theme::ink()).display(),
 		);
 		for (rect, text, _) in &self.sections {
 			painter.draw(
 				canvas,
 				text,
 				*rect,
-				Look::new(theme::TYPE_BODY, theme::INK_MUTED).bold(),
+				Look::new(theme::TYPE_BODY, theme::ink_muted()).bold(),
 			);
 		}
 	}

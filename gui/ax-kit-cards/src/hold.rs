@@ -200,19 +200,19 @@ impl<T> Hold<T> {
 				crate::sizes::RADIUS_MAT,
 			);
 			if hovered {
-				canvas.draw_rrect(shape, &fill(with_alpha(theme::ACCENT, 0.08)));
-				canvas.draw_rrect(shape, &stroke(theme::ACCENT, 2.5));
+				canvas.draw_rrect(shape, &fill(with_alpha(theme::accent(), 0.08)));
+				canvas.draw_rrect(shape, &stroke(theme::accent(), 2.5));
 			} else {
-				canvas.draw_rrect(shape, &ui::dashed(theme::ACCENT, 1.5));
+				canvas.draw_rrect(shape, &ui::dashed(theme::accent(), 1.5));
 			}
 		}
 		for (rect, _) in &self.refused {
 			let shape = rounded(rect.with_outset((3.0, 3.0)), crate::sizes::RADIUS_MAT);
 			if refusing && rect.contains(self.at) {
-				canvas.draw_rrect(shape, &fill(with_alpha(theme::DAMAGE, 0.10)));
-				canvas.draw_rrect(shape, &stroke(theme::DAMAGE, 2.5));
+				canvas.draw_rrect(shape, &fill(with_alpha(theme::damage(), 0.10)));
+				canvas.draw_rrect(shape, &stroke(theme::damage(), 2.5));
 			} else {
-				canvas.draw_rrect(shape, &ui::dashed(theme::DAMAGE, 1.5));
+				canvas.draw_rrect(shape, &ui::dashed(theme::damage(), 1.5));
 			}
 		}
 	}
@@ -231,7 +231,7 @@ impl<T> Hold<T> {
 				ghost.with_outset((3.0, 3.0)),
 				crate::sizes::RADIUS_CARD_SMALL + 3.0,
 			),
-			&ui::dashed(theme::ACCENT, 2.0),
+			&ui::dashed(theme::accent(), 2.0),
 		);
 	}
 
@@ -243,16 +243,16 @@ impl<T> Hold<T> {
 		if self.aiming() {
 			let from = Point::new(card.center_x(), card.top + 6.0);
 			let color = if over.is_some() {
-				theme::ACCENT
+				theme::accent()
 			} else {
-				with_alpha(theme::ACCENT, 0.7)
+				with_alpha(theme::accent(), 0.7)
 			};
 			arrow(canvas, from, self.at, color);
 			if let Some(target) = over {
 				let center = target.rect.center();
 				let radius = target.rect.width().min(target.rect.height()) * 0.32;
-				canvas.draw_circle(center, radius, &stroke(theme::ACCENT, 2.5));
-				canvas.draw_circle(center, radius * 0.25, &fill(theme::ACCENT));
+				canvas.draw_circle(center, radius, &stroke(theme::accent(), 2.5));
+				canvas.draw_circle(center, radius * 0.25, &fill(theme::accent()));
 			}
 		}
 		canvas.draw_rrect(
@@ -282,7 +282,7 @@ impl<T> Hold<T> {
 			(None, None) => return,
 		};
 		let card = self.rect();
-		let chip = text.look_width(words, looks::DROP.size(theme::TEXT_STRONG)) + 24.0;
+		let chip = text.look_width(words, looks::drop().size(theme::TEXT_STRONG)) + 24.0;
 		let (anchor, top) = match over.filter(|_| self.aiming()) {
 			Some(target) => (target.rect.center_x(), target.rect.top - 36.0),
 			None => (card.center_x(), card.top - 36.0),
@@ -291,9 +291,9 @@ impl<T> Hold<T> {
 		let left = (anchor - chip / 2.0).min(width - chip - 8.0).max(8.0);
 		let at = Rect::from_xywh(left, top.max(4.0), chip, 28.0);
 		let look = if over.is_some() {
-			looks::DROP
+			looks::drop()
 		} else {
-			looks::REFUSAL
+			looks::refusal()
 		};
 		ui::label_box(text, canvas, at, words, look);
 	}

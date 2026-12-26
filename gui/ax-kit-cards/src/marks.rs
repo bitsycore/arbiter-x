@@ -19,7 +19,7 @@ pub fn tray(canvas: &Canvas, rect: Rect) {
 	canvas.clip_rrect(shape, None, true);
 	canvas.draw_rect(
 		shade,
-		&paint::vertical(shade, theme::EDGE_SHADE, theme::EDGE_SHADE.with_a(0)),
+		&paint::vertical(shade, theme::edge_shade(), theme::edge_shade().with_a(0)),
 	);
 	canvas.restore();
 	canvas.draw_rrect(
@@ -66,7 +66,7 @@ pub fn die(canvas: &Canvas, center: Point, size: f32, face: u8, color: Color, an
 		canvas.draw_circle(
 			Point::new(center.x + x * step, center.y + y * step),
 			size * 0.085,
-			&paint::fill(theme::INK),
+			&paint::fill(theme::ink()),
 		);
 	}
 	canvas.restore();
@@ -86,19 +86,19 @@ pub fn medallion(painter: &Text, canvas: &Canvas, center: Point, radius: f32, te
 		radius * 2.0,
 		radius * 2.0,
 	);
-	let mut face = paint::vertical(disc, lighter(theme::RAIL, 0.1), theme::RAIL);
+	let mut face = paint::vertical(disc, lighter(theme::rail(), 0.1), theme::rail());
 	face.set_anti_alias(true);
 	canvas.draw_circle(center, radius, &face);
 	canvas.draw_circle(
 		center,
 		radius - 0.75,
-		&paint::stroke(theme::FRAME.with_a(255), 1.5),
+		&paint::stroke(theme::frame().with_a(255), 1.5),
 	);
 	canvas.draw_circle(
 		center,
 		radius - 4.0,
 		&paint::stroke(
-			with_alpha(theme::FRAME, theme::PLAQUE_LINE),
+			with_alpha(theme::frame(), theme::PLAQUE_LINE),
 			theme::LINE_HAIR_W,
 		),
 	);
@@ -106,7 +106,7 @@ pub fn medallion(painter: &Text, canvas: &Canvas, center: Point, radius: f32, te
 		canvas,
 		text,
 		disc,
-		Look::new(radius * 1.05, theme::INK).display().center(),
+		Look::new(radius * 1.05, theme::ink()).display().center(),
 	);
 }
 
@@ -124,7 +124,7 @@ pub fn picked_chip(painter: &Text, canvas: &Canvas, text: &str, top: Point, scal
 	let pill = Rect::from_xywh(top.x - width / 2.0, top.y, width, 19.0 * scale);
 	let shape = paint::rounded(pill, pill.height() / 2.0);
 	shadow(canvas, shape, 6.0, 2.0, 0.5);
-	canvas.draw_rrect(shape, &paint::fill(theme::INK));
+	canvas.draw_rrect(shape, &paint::fill(theme::ink()));
 	let c = Point::new(pill.left + 8.0 * scale + icon / 2.0, pill.center_y());
 	let check = skia_safe::Path::polygon(
 		&[
@@ -136,7 +136,7 @@ pub fn picked_chip(painter: &Text, canvas: &Canvas, text: &str, top: Point, scal
 		None,
 		None,
 	);
-	let mut stroke = paint::stroke(theme::INK_ON_IVORY, 1.8 * scale);
+	let mut stroke = paint::stroke(theme::ink_on_ivory(), 1.8 * scale);
 	stroke.set_stroke_cap(skia_safe::paint::Cap::Round);
 	stroke.set_stroke_join(skia_safe::paint::Join::Round);
 	canvas.draw_path(&check, &stroke);
@@ -149,7 +149,7 @@ pub fn picked_chip(painter: &Text, canvas: &Canvas, text: &str, top: Point, scal
 			pill.right - 6.0 * scale,
 			pill.bottom,
 		),
-		Look::new(size, theme::INK_ON_IVORY).bold().center(),
+		Look::new(size, theme::ink_on_ivory()).bold().center(),
 	);
 	pill
 }
@@ -364,9 +364,16 @@ pub fn ask_badge(canvas: &Canvas, icon: AskIcon, center: Point, radius: f32) {
 		radius + 1.0,
 		&paint::fill(crate::theme::SHADOW_HOVER),
 	);
-	canvas.draw_circle(center, radius, &paint::fill(theme::PANEL));
-	canvas.draw_circle(center, radius - 0.75, &paint::stroke(theme::INK, 1.5));
-	ask_icon(canvas, icon, center, radius * 1.3, theme::INK, theme::PANEL);
+	canvas.draw_circle(center, radius, &paint::fill(theme::panel()));
+	canvas.draw_circle(center, radius - 0.75, &paint::stroke(theme::ink(), 1.5));
+	ask_icon(
+		canvas,
+		icon,
+		center,
+		radius * 1.3,
+		theme::ink(),
+		theme::panel(),
+	);
 }
 
 /// The score as a row of diamonds from `left` around `center_y`, one per point to win (at
@@ -395,8 +402,8 @@ pub fn points_track(
 		None,
 	);
 	let (full, empty) = (
-		paint::fill(theme::INK),
-		paint::stroke(with_alpha(theme::INK, 0.35), 1.2),
+		paint::fill(theme::ink()),
+		paint::stroke(with_alpha(theme::ink(), 0.35), 1.2),
 	);
 	for index in 0..count {
 		let cx = left + half + index as f32 * (size + gap);

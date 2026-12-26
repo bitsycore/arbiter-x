@@ -32,9 +32,10 @@ use ax_kit_cards::fx::{Effect, Lanes};
 use ax_kit_cards::hand::{self, Hand, Pose};
 use ax_kit_cards::hold::{Drop, Hold};
 use ax_kit_cards::stage::Stage;
-use skia_safe::{Canvas, Point, Rect};
+use skia_safe::{Canvas, Color, Point, Rect};
 
 use ax_kit::text::{Look, Text};
+use ax_kit::theme::Theme;
 use ax_kit::{theme, ui};
 use axtable::client::{Client, Key};
 use axtable::design::{HEIGHT, is_compact};
@@ -131,9 +132,40 @@ static GAME: Game = Game {
 	line: "A small duel of units, spells and Shields: the example game. It needs no pack.",
 };
 
+/// Lantern Duel's look: a pine-dark table lit by paper lanterns, copper frames, one amber
+/// accent. Only what differs from Midnight gold is written; all of it is a constant.
+pub const LANTERN_DUSK: Theme = Theme {
+	name: "Lantern dusk",
+	table: Color::from_rgb(9, 19, 18),
+	table_light: Color::from_rgb(24, 52, 46),
+	table_mid: Color::from_rgb(12, 28, 26),
+	rail: Color::from_rgb(7, 15, 14),
+	panel: Color::from_rgb(13, 27, 25),
+	card_body: Color::from_rgb(17, 35, 32),
+	glass: Color::from_argb(235, 9, 19, 18),
+	strip: Color::from_argb(225, 7, 15, 14),
+	scrim: Color::from_argb(175, 3, 9, 8),
+	ink_on_ivory: Color::from_rgb(9, 19, 18),
+	table_vignette: Color::from_argb(150, 2, 7, 6),
+	accent: Color::from_rgb(240, 146, 72),
+	on_accent: Color::from_rgb(36, 16, 6),
+	frame: Color::from_argb(150, 196, 124, 84),
+	frame_light: Color::from_rgb(255, 208, 160),
+	frame_deep: Color::from_rgb(124, 70, 44),
+	ink_label: Color::from_rgb(214, 160, 122),
+	ember_gold: Color::from_rgb(255, 176, 96),
+	ember_fire: Color::from_rgb(255, 112, 64),
+	embers: 52,
+	..theme::MIDNIGHT_GOLD
+};
+
 impl Entry for Duel {
 	fn game(&self) -> &'static Game {
 		&GAME
+	}
+
+	fn theme(&self) -> &'static Theme {
+		&LANTERN_DUSK
 	}
 
 	#[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
@@ -880,7 +912,7 @@ impl Table {
 		} else if look.hover {
 			ui::hover_glow(canvas, shape);
 		}
-		canvas.draw_rrect(shape, &fill(theme::CARD_BODY));
+		canvas.draw_rrect(shape, &fill(theme::card_body()));
 		// The picture's place: the strength for a unit, the effect for a spell.
 		let art = Rect::from_xywh(
 			rect.left + 8.0 * scale,
@@ -905,14 +937,14 @@ impl Table {
 			canvas,
 			&big,
 			art,
-			Look::new(theme::TEXT_HERO * scale, theme::INK)
+			Look::new(theme::TEXT_HERO * scale, theme::ink())
 				.display()
 				.center(),
 		);
 		// The cost, top left, and the name beside it.
 		let disc = Point::new(rect.left + 18.0 * scale, rect.top + 18.0 * scale);
-		canvas.draw_circle(disc, 11.0 * scale, &fill(theme::TABLE));
-		canvas.draw_circle(disc, 11.0 * scale, &stroke(theme::LINE_BUTTON, 1.0));
+		canvas.draw_circle(disc, 11.0 * scale, &fill(theme::table()));
+		canvas.draw_circle(disc, 11.0 * scale, &stroke(theme::line_button(), 1.0));
 		self.text.draw(
 			canvas,
 			&card.cost.to_string(),
@@ -922,7 +954,7 @@ impl Table {
 				22.0 * scale,
 				22.0 * scale,
 			),
-			Look::new(theme::TYPE_STAT * scale, theme::INK)
+			Look::new(theme::TYPE_STAT * scale, theme::ink())
 				.bold()
 				.center(),
 		);
@@ -935,11 +967,15 @@ impl Table {
 				rect.width() - 40.0 * scale,
 				22.0 * scale,
 			),
-			Look::new(ax_kit_cards::sizes::TYPE_CARD_NAME_HAND * scale, theme::INK).display(),
+			Look::new(
+				ax_kit_cards::sizes::TYPE_CARD_NAME_HAND * scale,
+				theme::ink(),
+			)
+			.display(),
 		);
 		// What it is, in a word; a hurt unit says how much instead.
 		let (word, ink) = if look.damage > 0 {
-			(format!("{} damage", look.damage), theme::DANGER_INK)
+			(format!("{} damage", look.damage), theme::danger_ink())
 		} else {
 			(Self::word(kind), ax_kit_cards::theme::INK_TAG)
 		};
@@ -968,13 +1004,13 @@ impl Table {
 			),
 			Look::new(
 				ax_kit_cards::sizes::TYPE_CARD_TEXT * scale,
-				theme::INK_MUTED,
+				theme::ink_muted(),
 			)
 			.center(),
 		);
 		canvas.draw_rrect(
 			shape,
-			&stroke(theme::LINE_BUTTON, ax_kit_cards::sizes::CARD_EDGE_W),
+			&stroke(theme::line_button(), ax_kit_cards::sizes::CARD_EDGE_W),
 		);
 	}
 
@@ -1007,8 +1043,8 @@ impl Table {
 				rect.left + 18.0 * scale,
 				rect.top + (42.0 + 19.0 * f32::from(index)) * scale,
 			);
-			canvas.draw_circle(disc, radius + 1.5 * scale, &fill(theme::TABLE));
-			canvas.draw_circle(disc, radius, &fill(theme::DANGER_INK));
+			canvas.draw_circle(disc, radius + 1.5 * scale, &fill(theme::table()));
+			canvas.draw_circle(disc, radius, &fill(theme::danger_ink()));
 			let at = |x: f32, y: f32| Point::new(disc.x + x * radius, disc.y + y * radius);
 			let crack = skia_safe::Path::polygon(
 				&[
@@ -1021,7 +1057,7 @@ impl Table {
 				None,
 				None,
 			);
-			canvas.draw_path(&crack, &stroke(theme::TABLE, 2.0 * scale));
+			canvas.draw_path(&crack, &stroke(theme::table(), 2.0 * scale));
 		}
 	}
 
@@ -1035,18 +1071,18 @@ impl Table {
 		let inner = rect.with_inset((7.0 * scale, 7.0 * scale));
 		canvas.draw_rrect(
 			rounded(inner, radius * 0.6),
-			&stroke(theme::LINE_BUTTON, theme::LINE_HAIR_W),
+			&stroke(theme::line_button(), theme::LINE_HAIR_W),
 		);
 		// The lantern: a light in its ring.
 		canvas.draw_circle(
 			rect.center(),
 			16.0 * scale,
-			&stroke(theme::LINE_BUTTON, theme::LINE_HAIR_W),
+			&stroke(theme::line_button(), theme::LINE_HAIR_W),
 		);
-		canvas.draw_circle(rect.center(), 5.0 * scale, &fill(theme::INK_MUTED));
+		canvas.draw_circle(rect.center(), 5.0 * scale, &fill(theme::ink_muted()));
 		canvas.draw_rrect(
 			shape,
-			&stroke(theme::LINE_BUTTON, ax_kit_cards::sizes::CARD_EDGE_W),
+			&stroke(theme::line_button(), ax_kit_cards::sizes::CARD_EDGE_W),
 		);
 	}
 
@@ -1135,7 +1171,11 @@ impl Table {
 				rect.left + 14.0,
 				rect.center_y() + 4.0,
 				theme::TYPE_LABEL * 1.2,
-				if turn { theme::INK } else { theme::INK_MUTED },
+				if turn {
+					theme::ink()
+				} else {
+					theme::ink_muted()
+				},
 			);
 			left += 40.0;
 		}
@@ -1144,7 +1184,7 @@ impl Table {
 		if seat.shielded {
 			canvas.draw_path(
 				&Self::shield(life.with_inset((3.0, 4.0))),
-				&stroke(theme::GOOD, 1.5),
+				&stroke(theme::good(), 1.5),
 			);
 		}
 		self.text.draw(
@@ -1154,9 +1194,9 @@ impl Table {
 			Look::new(
 				theme::TEXT_DISPLAY,
 				if turn || compact {
-					theme::INK
+					theme::ink()
 				} else {
-					theme::INK_CARD
+					theme::ink_card()
 				},
 			)
 			.display()
@@ -1166,9 +1206,9 @@ impl Table {
 		for index in 0..SHIELDS {
 			let pip = Self::shield(Rect::from_xywh(left, rect.center_y() - 9.0, 14.0, 18.0));
 			if index < seat.shields {
-				canvas.draw_path(&pip, &fill(theme::INK_CARD));
+				canvas.draw_path(&pip, &fill(theme::ink_card()));
 			} else {
-				canvas.draw_path(&pip, &stroke(theme::LINE_BUTTON, theme::LINE_HAIR_W));
+				canvas.draw_path(&pip, &stroke(theme::line_button(), theme::LINE_HAIR_W));
 			}
 			left += 18.0;
 		}
@@ -1191,7 +1231,7 @@ impl Table {
 				} else {
 					theme::TEXT_BODY
 				},
-				theme::INK_CARD,
+				theme::ink_card(),
 			),
 		);
 	}
@@ -1209,7 +1249,7 @@ impl Table {
 				canvas,
 				name,
 				rect,
-				Look::new(theme::TEXT_XS, theme::INK_DISABLED).center(),
+				Look::new(theme::TEXT_XS, theme::ink_disabled()).center(),
 			);
 		}
 		let count = |rect: Rect, cards: usize| {
@@ -1281,7 +1321,9 @@ impl Table {
 				"The bot wins"
 			},
 			Rect::from_xywh(rect.left, rect.top + 28.0, width, 60.0),
-			Look::new(theme::TEXT_RESULT, theme::INK).display().center(),
+			Look::new(theme::TEXT_RESULT, theme::ink())
+				.display()
+				.center(),
 		);
 		let loser = if winner == ME { "The bot" } else { "You" };
 		let why = match self.ended {
@@ -1293,7 +1335,7 @@ impl Table {
 			canvas,
 			&why,
 			Rect::from_xywh(rect.left + 12.0, rect.top + 100.0, width - 24.0, 24.0),
-			Look::new(theme::TEXT_LEAD, theme::INK_MUTED).center(),
+			Look::new(theme::TEXT_LEAD, theme::ink_muted()).center(),
 		);
 		let half = (width - 3.0 * 20.0) / 2.0;
 		let buttons = [
@@ -1423,7 +1465,11 @@ impl Table {
 				),
 				Look::new(
 					theme::TEXT_BODY,
-					if last { theme::INK } else { theme::INK_MUTED },
+					if last {
+						theme::ink()
+					} else {
+						theme::ink_muted()
+					},
 				)
 				.weight(last),
 			);
@@ -1435,7 +1481,7 @@ impl Table {
 			canvas,
 			&self.hint(),
 			Rect::from_xywh(MARGIN, hint, self.width - 2.0 * MARGIN, hint_h),
-			Look::new(theme::TEXT_BODY, theme::INK_CARD).center(),
+			Look::new(theme::TEXT_BODY, theme::ink_card()).center(),
 		);
 		let legal = self.legal();
 		let cards = &view.seats[ME.index()].hand;

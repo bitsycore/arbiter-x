@@ -191,13 +191,13 @@ impl Client for Chooser {
 				canvas,
 				"AxTable",
 				Rect::from_xywh(0.0, top - 150.0, self.width, 56.0),
-				Look::new(theme::TEXT_HERO, theme::INK).display().center(),
+				Look::new(theme::TEXT_HERO, theme::ink()).display().center(),
 			);
 			self.text.draw(
 				canvas,
 				"Choose a game",
 				Rect::from_xywh(0.0, top - 84.0, self.width, 24.0),
-				Look::new(theme::TEXT_LEAD, theme::INK_MUTED).center(),
+				Look::new(theme::TEXT_LEAD, theme::ink_muted()).center(),
 			);
 		});
 		for (index, ((game, _), rect)) in self.games.iter().zip(panels.iter()).enumerate() {
@@ -213,7 +213,7 @@ impl Client for Chooser {
 				canvas,
 				game.name,
 				Rect::from_xywh(inner.left, rect.top + 28.0, inner.width(), 40.0),
-				Look::new(theme::TEXT_DISPLAY, theme::INK).display(),
+				Look::new(theme::TEXT_DISPLAY, theme::ink()).display(),
 			);
 			// The line in two halves where it is too long for the panel.
 			let words: Vec<&str> = game.line.split(' ').collect();
@@ -243,7 +243,7 @@ impl Client for Chooser {
 						inner.width(),
 						22.0,
 					),
-					Look::new(theme::TEXT_BODY, theme::INK_MUTED),
+					Look::new(theme::TEXT_BODY, theme::ink_muted()),
 				);
 			}
 		}
@@ -256,7 +256,7 @@ impl Client for Chooser {
 				canvas,
 				&format!("Opening {}…", self.games[index].0.name),
 				note,
-				Look::new(theme::TEXT_LEAD, theme::INK).center(),
+				Look::new(theme::TEXT_LEAD, theme::ink()).center(),
 			);
 			self.said.set(true);
 		} else if let Some(error) = &self.error {
@@ -264,7 +264,7 @@ impl Client for Chooser {
 				canvas,
 				error,
 				note,
-				Look::new(theme::TEXT_BODY, theme::DANGER_INK).center(),
+				Look::new(theme::TEXT_BODY, theme::danger_ink()).center(),
 			);
 		}
 	}

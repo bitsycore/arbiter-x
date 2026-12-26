@@ -20,12 +20,12 @@ pub fn act_ring(canvas: &Canvas, shape: RRect, strong: bool) {
 	glow(
 		canvas,
 		shape,
-		paint::with_alpha(theme::ACCENT, if strong { 0.7 } else { 0.45 }),
+		paint::with_alpha(theme::accent(), if strong { 0.7 } else { 0.45 }),
 		theme::ACT_GLOW * if strong { 1.0 } else { 0.67 },
 	);
 	canvas.draw_rrect(
 		shape.with_outset((1.0, 1.0)),
-		&paint::stroke(theme::ACCENT, if strong { 3.0 } else { 2.0 }),
+		&paint::stroke(theme::accent(), if strong { 3.0 } else { 2.0 }),
 	);
 }
 
@@ -34,12 +34,12 @@ pub fn pick_ring(canvas: &Canvas, shape: RRect) {
 	glow(
 		canvas,
 		shape,
-		paint::with_alpha(theme::INK, 0.45),
+		paint::with_alpha(theme::ink(), 0.45),
 		theme::ACT_GLOW * 0.67,
 	);
 	canvas.draw_rrect(
 		shape.with_outset((1.5, 1.5)),
-		&paint::stroke(theme::INK, 3.0),
+		&paint::stroke(theme::ink(), 3.0),
 	);
 }
 
@@ -49,7 +49,7 @@ pub fn hover_glow(canvas: &Canvas, shape: RRect) {
 	glow(
 		canvas,
 		shape,
-		paint::with_alpha(theme::INK, 0.28),
+		paint::with_alpha(theme::ink(), 0.28),
 		theme::ACT_GLOW * 0.9,
 	);
 }
@@ -144,13 +144,13 @@ pub fn table(painter: &Text, canvas: &Canvas, area: Rect, light: Rect) {
 }
 
 pub(super) fn lit_table(canvas: &Canvas, area: Rect, light: Rect) {
-	canvas.draw_rect(area, &paint::fill(theme::TABLE));
+	canvas.draw_rect(area, &paint::fill(theme::table()));
 	let mut paint = Paint::default();
 	paint.set_anti_alias(true);
 	if let Some(shader) = crate::draw::radial(
 		Point::new(light.center_x(), light.center_y()),
 		light.width().max(light.height()) * 0.62,
-		&[theme::TABLE_LIGHT, theme::TABLE_MID, theme::TABLE],
+		&[theme::table_light(), theme::table_mid(), theme::table()],
 		Some(&[0.0, 0.6, 1.0]),
 	) {
 		paint.set_shader(shader);
@@ -176,7 +176,7 @@ pub(super) fn lit_table(canvas: &Canvas, area: Rect, light: Rect) {
 	if let Some(shader) = crate::draw::radial(
 		Point::new(light.center_x(), light.center_y()),
 		(light.width().powi(2) + light.height().powi(2)).sqrt() * 0.62,
-		&[theme::CLEAR, theme::CLEAR, theme::TABLE_VIGNETTE],
+		&[theme::clear(), theme::clear(), theme::table_vignette()],
 		Some(&[0.0, 0.62, 1.0]),
 	) {
 		corners.set_shader(shader);
@@ -220,7 +220,7 @@ pub fn bevel(canvas: &Canvas, rect: Rect, radius: f32) {
 		&edge(
 			rect.top,
 			rect.top + reach,
-			[theme::EDGE_LIGHT, theme::EDGE_LIGHT.with_a(0)],
+			[theme::edge_light(), theme::edge_light().with_a(0)],
 		),
 	);
 	canvas.draw_rrect(
@@ -228,7 +228,7 @@ pub fn bevel(canvas: &Canvas, rect: Rect, radius: f32) {
 		&edge(
 			rect.bottom - reach,
 			rect.bottom,
-			[theme::EDGE_SHADE.with_a(0), theme::EDGE_SHADE],
+			[theme::edge_shade().with_a(0), theme::edge_shade()],
 		),
 	);
 }
@@ -237,24 +237,24 @@ pub fn bevel(canvas: &Canvas, rect: Rect, radius: f32) {
 pub fn frame(canvas: &Canvas, shape: RRect) {
 	canvas.draw_rrect(
 		shape.with_outset((1.0, 1.0)),
-		&paint::stroke(theme::FRAME_UNDER, 1.5),
+		&paint::stroke(theme::frame_under(), 1.5),
 	);
-	canvas.draw_rrect(shape, &paint::stroke(theme::FRAME, theme::LINE_HAIR_W));
+	canvas.draw_rrect(shape, &paint::stroke(theme::frame(), theme::LINE_HAIR_W));
 }
 
 /// A stroke of the frame's metal with a sheen across `rect`: light at one corner, deep past
 /// the middle, light again.
 pub(super) fn sheen(rect: Rect, width: f32, strength: f32) -> Paint {
-	let mut line = paint::stroke(theme::FRAME, width);
+	let mut line = paint::stroke(theme::frame(), width);
 	let tone = |color: Color| with_alpha(color, strength);
 	if let Some(shader) = paint::linear(
 		Point::new(rect.left, rect.top),
 		Point::new(rect.right, rect.bottom),
 		&[
-			tone(theme::FRAME_LIGHT),
-			tone(theme::FRAME.with_a(255)),
-			tone(theme::FRAME_DEEP),
-			tone(theme::FRAME_LIGHT),
+			tone(theme::frame_light()),
+			tone(theme::frame().with_a(255)),
+			tone(theme::frame_deep()),
+			tone(theme::frame_light()),
 		],
 		Some(&[0.0, 0.35, 0.7, 1.0]),
 	) {
@@ -296,9 +296,9 @@ pub(super) fn chamfered(rect: Rect, cut: f32) -> skia_safe::Path {
 pub(super) fn lit(x: f32, y: f32) -> Color {
 	let light = -(x * 0.45 + y * 0.9) / (x * x + y * y).sqrt().max(0.001);
 	let (from, to, share) = if light < 0.0 {
-		(theme::FRAME.with_a(255), theme::FRAME_DEEP, -light)
+		(theme::frame().with_a(255), theme::frame_deep(), -light)
 	} else {
-		(theme::FRAME.with_a(255), theme::FRAME_LIGHT, light)
+		(theme::frame().with_a(255), theme::frame_light(), light)
 	};
 	let mix = |a: u8, b: u8| crate::anim::lerp(f32::from(a), f32::from(b), share) as u8;
 	Color::from_rgb(
@@ -340,12 +340,12 @@ pub(super) fn gem(canvas: &Canvas, x: f32, y: f32, size: f32) {
 	let reach = size * std::f32::consts::FRAC_1_SQRT_2;
 	let (top, right) = ((x, y - reach), (x + reach, y));
 	let (bottom, left) = ((x, y + reach), (x - reach, y));
-	let mid = theme::FRAME.with_a(255);
+	let mid = theme::frame().with_a(255);
 	for (from, to, color) in [
-		(left, top, theme::FRAME_LIGHT),
+		(left, top, theme::frame_light()),
 		(top, right, mid),
 		(bottom, left, mid),
-		(right, bottom, theme::FRAME_DEEP),
+		(right, bottom, theme::frame_deep()),
 	] {
 		let mut face = skia_safe::PathBuilder::new();
 		face.move_to((x, y));
@@ -376,7 +376,7 @@ pub fn art_frame(canvas: &Canvas, rect: Rect) {
 	// The band: dark at the outer line, fading out toward the inner one.
 	canvas.save();
 	canvas.clip_path(&mat.detach(), None, true);
-	let mut shade = paint::stroke(theme::ART_FRAME_MAT, band * 2.0);
+	let mut shade = paint::stroke(theme::art_frame_mat(), band * 2.0);
 	shade.set_mask_filter(skia_safe::MaskFilter::blur(
 		skia_safe::BlurStyle::Normal,
 		band * 0.45,
@@ -386,7 +386,7 @@ pub fn art_frame(canvas: &Canvas, rect: Rect) {
 	canvas.restore();
 	canvas.draw_path(
 		&chamfered(rect.with_outset((1.0, 1.0)), cut),
-		&paint::stroke(theme::FRAME_UNDER, 3.0),
+		&paint::stroke(theme::frame_under(), 3.0),
 	);
 	ridge(canvas, rect, cut, theme::ART_FRAME_LINE);
 	canvas.draw_path(&chamfered(inner, cut - 2.0), &sheen(rect, 1.0, 0.6));
@@ -412,10 +412,10 @@ pub fn panel(canvas: &Canvas, rect: Rect, accent: bool) {
 		// It stands on the table: a thin dark under its bottom edge, no blur.
 		canvas.draw_rrect(
 			shape.with_offset((0.0, 1.5)),
-			&paint::fill(theme::FRAME_UNDER),
+			&paint::fill(theme::frame_under()),
 		);
 	}
-	raised(canvas, rect, theme::RADIUS_PANEL, theme::PANEL);
+	raised(canvas, rect, theme::RADIUS_PANEL, theme::panel());
 	plaque(
 		canvas,
 		rect,
@@ -430,11 +430,11 @@ pub fn plaque(canvas: &Canvas, rect: Rect, radius: f32, strength: f32) {
 	let shape = paint::rounded(rect, radius);
 	canvas.draw_rrect(
 		shape.with_outset((1.0, 1.0)),
-		&paint::stroke(theme::FRAME_UNDER, 1.5),
+		&paint::stroke(theme::frame_under(), 1.5),
 	);
 	canvas.draw_rrect(
 		shape,
-		&paint::stroke(with_alpha(theme::FRAME, strength), theme::LINE_HAIR_W),
+		&paint::stroke(with_alpha(theme::frame(), strength), theme::LINE_HAIR_W),
 	);
 	if rect.height() < 96.0 || rect.width() < 96.0 {
 		return;
@@ -443,7 +443,7 @@ pub fn plaque(canvas: &Canvas, rect: Rect, radius: f32, strength: f32) {
 	canvas.draw_rrect(
 		paint::rounded(rect.with_inset((inset, inset)), (radius - inset).max(1.0)),
 		&paint::stroke(
-			with_alpha(theme::FRAME, strength * theme::PLAQUE_LINE),
+			with_alpha(theme::frame(), strength * theme::PLAQUE_LINE),
 			theme::LINE_HAIR_W,
 		),
 	);
@@ -452,7 +452,7 @@ pub fn plaque(canvas: &Canvas, rect: Rect, radius: f32, strength: f32) {
 /// A rule with a small diamond of the frame's metal at its middle, `width` wide around
 /// `(x, y)`: under a panel's title, between two parts of a page.
 pub fn ornament(canvas: &Canvas, x: f32, y: f32, width: f32) {
-	let metal = with_alpha(theme::FRAME, 0.9);
+	let metal = with_alpha(theme::frame(), 0.9);
 	let half = width / 2.0;
 	for (from, to) in [(x - half, x - 9.0), (x + 9.0, x + half)] {
 		let mut line = paint::stroke(metal, theme::LINE_HAIR_W);
@@ -469,7 +469,7 @@ pub fn ornament(canvas: &Canvas, x: f32, y: f32, width: f32) {
 		}
 		canvas.draw_line((from, y), (to, y), &line);
 	}
-	let mut gem = paint::fill(theme::FRAME.with_a(255));
+	let mut gem = paint::fill(theme::frame().with_a(255));
 	gem.set_anti_alias(true);
 	canvas.save();
 	canvas.rotate(45.0, Some(Point::new(x, y)));
@@ -481,17 +481,20 @@ pub fn ornament(canvas: &Canvas, x: f32, y: f32, width: f32) {
 /// hairline.
 pub fn well(canvas: &Canvas, rect: Rect) {
 	let shape = paint::rounded(rect, theme::RADIUS_BUTTON_SMALL);
-	canvas.draw_rrect(shape, &paint::fill(theme::RAIL));
+	canvas.draw_rrect(shape, &paint::fill(theme::rail()));
 	let reach = (rect.height() * 0.4).min(9.0);
 	let shade = Rect::from_ltrb(rect.left, rect.top, rect.right, rect.top + reach);
 	canvas.save();
 	canvas.clip_rrect(shape, None, true);
 	canvas.draw_rect(
 		shade,
-		&paint::vertical(shade, theme::EDGE_SHADE, theme::EDGE_SHADE.with_a(0)),
+		&paint::vertical(shade, theme::edge_shade(), theme::edge_shade().with_a(0)),
 	);
 	canvas.restore();
-	canvas.draw_rrect(shape, &paint::stroke(theme::LINE_HAIR, theme::LINE_HAIR_W));
+	canvas.draw_rrect(
+		shape,
+		&paint::stroke(theme::line_hair(), theme::LINE_HAIR_W),
+	);
 }
 
 /// Embers rising over `area`, `seconds` into their life: `count` small sparks that drift up,
@@ -527,7 +530,11 @@ pub fn embers(canvas: &Canvas, area: Rect, seconds: f32, count: usize) {
 			continue;
 		}
 		let radius = 0.8 + 1.5 * chance(index, 11.0);
-		let (gold, fire, toward) = (theme::EMBER_GOLD, theme::EMBER_FIRE, chance(index, 12.0));
+		let (gold, fire, toward) = (
+			theme::ember_gold(),
+			theme::ember_fire(),
+			chance(index, 12.0),
+		);
 		let mix = |from: u8, to: u8| (from as f32 + (to as f32 - from as f32) * toward) as u8;
 		let color = Color::from_rgb(
 			mix(gold.r(), fire.r()),
@@ -544,10 +551,10 @@ pub fn embers(canvas: &Canvas, area: Rect, seconds: f32, count: usize) {
 /// A modal sheet: the page under it dimmed (`SCRIM`), then a floating panel (the card sheet,
 /// the game's end). Returns the panel's shape, for clipping its contents.
 pub fn sheet(canvas: &Canvas, screen: Rect, rect: Rect) -> RRect {
-	canvas.draw_rect(screen, &paint::fill(theme::SCRIM));
+	canvas.draw_rect(screen, &paint::fill(theme::scrim()));
 	let shape = paint::rounded(rect, theme::RADIUS_PANEL * 1.4);
 	shadow(canvas, shape, 24.0, 12.0, 0.6);
-	raised(canvas, rect, theme::RADIUS_PANEL * 1.4, theme::PANEL);
+	raised(canvas, rect, theme::RADIUS_PANEL * 1.4, theme::panel());
 	plaque(canvas, rect, theme::RADIUS_PANEL * 1.4, 1.0);
 	shape
 }
@@ -557,7 +564,7 @@ pub fn hairline(canvas: &Canvas, from: (f32, f32), to: (f32, f32)) {
 	canvas.draw_line(
 		from,
 		to,
-		&paint::stroke(theme::LINE_HAIR, theme::LINE_HAIR_W),
+		&paint::stroke(theme::line_hair(), theme::LINE_HAIR_W),
 	);
 }
 

@@ -66,19 +66,19 @@ pub fn draw(
 		BAND_H,
 	);
 	canvas.save_layer_alpha_f(band.with_outset((8.0, 8.0)), alpha);
-	canvas.draw_rect(band, &fill(with_alpha(theme::PANEL, 0.94)));
+	canvas.draw_rect(band, &fill(with_alpha(theme::panel(), 0.94)));
 	for y in [band.top, band.bottom] {
 		canvas.draw_line(
 			(band.left, y),
 			(band.right, y),
-			&stroke(theme::LINE_SOFT, theme::LINE_HAIR_W),
+			&stroke(theme::line_soft(), theme::LINE_HAIR_W),
 		);
 	}
 	painter.draw(
 		canvas,
 		text,
 		band,
-		Look::new(theme::TYPE_DISPLAY * 1.2, theme::INK)
+		Look::new(theme::TYPE_DISPLAY * 1.2, theme::ink())
 			.display()
 			.center(),
 	);

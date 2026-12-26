@@ -9,7 +9,9 @@ pub fn panel_title(painter: &Text, canvas: &Canvas, rect: Rect, title: &str) -> 
 		canvas,
 		title,
 		Rect::from_xywh(rect.left, rect.top + 16.0, rect.width(), 30.0),
-		Look::new(theme::TEXT_TITLE, theme::INK).display().center(),
+		Look::new(theme::TEXT_TITLE, theme::ink())
+			.display()
+			.center(),
 	);
 	ornament(
 		canvas,
@@ -29,10 +31,10 @@ pub fn section(painter: &Text, canvas: &Canvas, x: f32, y: f32, width: f32, titl
 		x,
 		y + 14.0,
 		theme::TYPE_LABEL + 2.0,
-		theme::INK_LABEL,
+		theme::ink_label(),
 	);
 	// The rule is the frame's metal, fading toward its end.
-	let metal = with_alpha(theme::FRAME, 0.8);
+	let metal = with_alpha(theme::frame(), 0.8);
 	let mut line = paint::stroke(metal, theme::LINE_HAIR_W);
 	if let Some(shader) = crate::draw::linear(
 		Point::new(x, y),
@@ -51,8 +53,8 @@ pub fn section(painter: &Text, canvas: &Canvas, x: f32, y: f32, width: f32, titl
 pub fn label_box(painter: &Text, canvas: &Canvas, rect: Rect, text: &str, look: Look) {
 	let shape = paint::rounded(rect, theme::RADIUS_BUTTON_SMALL);
 	shadow(canvas, shape, 8.0, 4.0, 0.4);
-	canvas.draw_rrect(shape, &paint::fill(theme::PANEL));
-	canvas.draw_rrect(shape, &paint::stroke(theme::LINE_SOFT, 1.0));
+	canvas.draw_rrect(shape, &paint::fill(theme::panel()));
+	canvas.draw_rrect(shape, &paint::stroke(theme::line_soft(), 1.0));
 	painter.draw(canvas, text, rect, look);
 }
 
@@ -71,7 +73,7 @@ pub fn tooltip(painter: &Text, canvas: &Canvas, at: Point, text: &str, bounds: R
 		canvas,
 		rect,
 		text,
-		Look::new(size, theme::INK).bold().center(),
+		Look::new(size, theme::ink()).bold().center(),
 	);
 }
 
@@ -97,20 +99,20 @@ pub fn tip(painter: &Text, canvas: &Canvas, anchor: Rect, text: &str, bounds: Re
 
 /// A large title in the display face.
 pub fn title(painter: &Text, canvas: &Canvas, text: &str, x: f32, y: f32, size: f32) {
-	painter.draw_at(canvas, text, x, y, Look::new(size, theme::INK).display());
+	painter.draw_at(canvas, text, x, y, Look::new(size, theme::ink()).display());
 }
 
 /// A banner across a rect: a floating panel with centered text in the display face.
 pub fn banner(painter: &Text, canvas: &Canvas, rect: Rect, text: &str, size: f32) {
 	let shape = paint::rounded(rect, theme::RADIUS_BUTTON_SMALL);
 	shadow(canvas, shape, 10.0, 5.0, 0.45);
-	canvas.draw_rrect(shape, &paint::fill(theme::PANEL));
-	canvas.draw_rrect(shape, &paint::stroke(theme::LINE_SOFT, 1.0));
+	canvas.draw_rrect(shape, &paint::fill(theme::panel()));
+	canvas.draw_rrect(shape, &paint::stroke(theme::line_soft(), 1.0));
 	painter.draw(
 		canvas,
 		text,
 		rect.with_inset((12.0, 0.0)),
-		Look::new(size, theme::INK).bold().center(),
+		Look::new(size, theme::ink()).bold().center(),
 	);
 }
 

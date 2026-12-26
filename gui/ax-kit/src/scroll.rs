@@ -55,7 +55,7 @@ pub struct ScrollStyle {
 
 impl Default for ScrollStyle {
 	fn default() -> Self {
-		crate::theme::SCROLL
+		crate::theme::scroll()
 	}
 }
 

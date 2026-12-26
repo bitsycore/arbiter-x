@@ -164,7 +164,7 @@ failing game prints its own seed. Both run in any terminal and from any director
 command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 - **The client**: `cd gui && cargo test` (the shell, the toolkit, the card layer, the
-  gallery and Lantern Duel's table: 104 tests and two doc tests) and `cargo test` in a
+  gallery and Lantern Duel's table: 110 tests and two doc tests) and `cargo test` in a
   game's `client` (its table's);
   in both, `cargo fmt --all` and clippy (`--workspace --all-targets`); the program with
   every game and the wasm code are compiled by `ax.py gui desktop` and `ax.py gui web`
@@ -182,7 +182,8 @@ command of `ax.py verify` can also be run alone (`tools/verify.py`).
 - **Graphical client**: read `docs/gui/DESIGN.md` before a GUI change (section 1 the look's
   rules, section 2 what every table keeps, section 3 the code decisions, section 4 sound;
   a game's table has its own design page beside its notes) and `docs/gui/GUI.md` ("Not built") for what comes next. In
-  short: colors and sizes only from a theme (the kit's `theme.rs` for what any screen uses,
+  short: colors and sizes only from a theme (the kit's `theme.rs` for what any screen uses:
+  a `Theme` each game may replace with its own constant, `Entry::theme`;
   `ax_kit_cards::sizes` and `ax_kit_cards::theme` for a card table's, a game's own `theme.rs` and
   `sizes.rs` for what only it has); shared elements only from the kit's `ui` (a new one
   goes there first); one gold accent for "you can act here"; card actions by drag

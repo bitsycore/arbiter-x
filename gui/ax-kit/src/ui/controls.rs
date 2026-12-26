@@ -9,7 +9,7 @@ use crate::layout::Area;
 
 /// The wash over what is disabled, on its `shape`.
 pub fn wash(canvas: &Canvas, shape: RRect) {
-	canvas.draw_rrect(shape, &paint::fill(with_alpha(theme::TABLE, 0.55)));
+	canvas.draw_rrect(shape, &paint::fill(with_alpha(theme::table(), 0.55)));
 }
 
 thread_local! {
@@ -25,7 +25,7 @@ pub fn checkbox(canvas: &Canvas, rect: Rect, on: bool, state: State) {
 	let shape = paint::rounded(rect, 5.0);
 	if on {
 		selected_face(canvas, rect, 5.0);
-		let mut check = paint::stroke(theme::INK_ON_IVORY, 2.2);
+		let mut check = paint::stroke(theme::ink_on_ivory(), 2.2);
 		check.set_stroke_cap(skia_safe::PaintCap::Round);
 		check.set_stroke_join(skia_safe::PaintJoin::Round);
 		let (w, h) = (rect.width(), rect.height());
@@ -48,11 +48,11 @@ pub fn checkbox(canvas: &Canvas, rect: Rect, on: bool, state: State) {
 			*kept = Some((size, path));
 		});
 	} else {
-		canvas.draw_rrect(shape, &paint::fill(theme::RAIL));
+		canvas.draw_rrect(shape, &paint::fill(theme::rail()));
 		let line = if state.hover {
-			theme::FRAME.with_a(255)
+			theme::frame().with_a(255)
 		} else {
-			theme::LINE_BUTTON
+			theme::line_button()
 		};
 		canvas.draw_rrect(shape, &paint::stroke(line, 1.2));
 	}
@@ -65,15 +65,15 @@ pub fn checkbox(canvas: &Canvas, rect: Rect, on: bool, state: State) {
 pub fn switch(canvas: &Canvas, rect: Rect, t: f32, state: State) {
 	let t = t.clamp(0.0, 1.0);
 	let shape = paint::rounded(rect, rect.height() / 2.0);
-	canvas.draw_rrect(shape, &paint::fill(theme::RAIL));
+	canvas.draw_rrect(shape, &paint::fill(theme::rail()));
 	canvas.draw_rrect(
 		shape,
-		&paint::fill(paint::with_alpha(theme::FRAME.with_a(255), 0.75 * t)),
+		&paint::fill(paint::with_alpha(theme::frame().with_a(255), 0.75 * t)),
 	);
 	let line = if state.hover {
-		theme::FRAME.with_a(255)
+		theme::frame().with_a(255)
 	} else {
-		theme::LINE_BUTTON
+		theme::line_button()
 	};
 	canvas.draw_rrect(shape, &paint::stroke(line, 1.0));
 	let radius = rect.height() / 2.0 - 3.0;
@@ -82,14 +82,14 @@ pub fn switch(canvas: &Canvas, rect: Rect, t: f32, state: State) {
 	canvas.draw_circle(
 		Point::new(x, center.y + 1.5),
 		radius + 0.5,
-		&paint::fill(theme::SHADE_KNOB),
+		&paint::fill(theme::shade_knob()),
 	);
 	let knob = Rect::from_xywh(x - radius, center.y - radius, radius * 2.0, radius * 2.0);
 	let ink = anim::lerp(0.72, 1.0, t);
 	let face = Color::from_rgb(
-		(theme::INK.r() as f32 * ink) as u8,
-		(theme::INK.g() as f32 * ink) as u8,
-		(theme::INK.b() as f32 * ink) as u8,
+		(theme::ink().r() as f32 * ink) as u8,
+		(theme::ink().g() as f32 * ink) as u8,
+		(theme::ink().b() as f32 * ink) as u8,
 	);
 	let mut fill = paint::vertical(knob, face, darker(face, 0.18));
 	fill.set_anti_alias(true);
@@ -106,29 +106,29 @@ pub fn slider(canvas: &Canvas, rect: Rect, t: f32, active: bool, disabled: bool)
 	let track = Rect::from_ltrb(rect.left + 9.0, cy - 1.5, rect.right - 9.0, cy + 1.5);
 	let x = track.left + t.clamp(0.0, 1.0) * track.width();
 	let groove = track.with_outset((1.0, 1.5));
-	canvas.draw_rrect(paint::rounded(groove, 3.0), &paint::fill(theme::RAIL));
+	canvas.draw_rrect(paint::rounded(groove, 3.0), &paint::fill(theme::rail()));
 	canvas.draw_rrect(
 		paint::rounded(groove, 3.0),
-		&paint::stroke(theme::LINE_SOFT, theme::LINE_HAIR_W),
+		&paint::stroke(theme::line_soft(), theme::LINE_HAIR_W),
 	);
 	let ink = if disabled {
-		theme::INK_DISABLED
+		theme::ink_disabled()
 	} else {
-		theme::INK
+		theme::ink()
 	};
 	canvas.draw_rrect(
 		paint::rounded(Rect::from_ltrb(track.left, track.top, x, track.bottom), 1.5),
 		&paint::fill(if disabled {
-			theme::LINE_BUTTON
+			theme::line_button()
 		} else {
-			theme::FRAME.with_a(255)
+			theme::frame().with_a(255)
 		}),
 	);
 	let radius = if active { 8.5 } else { 7.5 };
 	canvas.draw_circle(
 		Point::new(x, cy + 1.5),
 		radius + 0.5,
-		&paint::fill(theme::SHADE_KNOB),
+		&paint::fill(theme::shade_knob()),
 	);
 	let knob = Rect::from_xywh(x - radius, cy - radius, radius * 2.0, radius * 2.0);
 	let mut face = paint::vertical(knob, ink, darker(ink, 0.18));
@@ -137,7 +137,7 @@ pub fn slider(canvas: &Canvas, rect: Rect, t: f32, active: bool, disabled: bool)
 	canvas.draw_circle(
 		Point::new(x, cy),
 		radius,
-		&paint::stroke(theme::FRAME.with_a(255), 1.2),
+		&paint::stroke(theme::frame().with_a(255), 1.2),
 	);
 	track
 }
@@ -146,8 +146,11 @@ pub fn slider(canvas: &Canvas, rect: Rect, t: f32, active: bool, disabled: bool)
 pub fn progress(canvas: &Canvas, rect: Rect, t: Option<f32>, seconds: f32) {
 	let radius = rect.height() / 2.0;
 	let shape = paint::rounded(rect, radius);
-	canvas.draw_rrect(shape, &paint::fill(theme::RAIL));
-	canvas.draw_rrect(shape, &paint::stroke(theme::LINE_SOFT, theme::LINE_HAIR_W));
+	canvas.draw_rrect(shape, &paint::fill(theme::rail()));
+	canvas.draw_rrect(
+		shape,
+		&paint::stroke(theme::line_soft(), theme::LINE_HAIR_W),
+	);
 	let inner = rect.with_inset((1.5, 1.5));
 	let filled = match t {
 		Some(t) => inner.left_strip(inner.width() * t.clamp(0.0, 1.0)),
@@ -173,7 +176,7 @@ pub fn progress(canvas: &Canvas, rect: Rect, t: Option<f32>, seconds: f32) {
 		canvas.clip_rrect(shape, None, true);
 		canvas.draw_rrect(
 			paint::rounded(filled, radius),
-			&paint::vertical(filled, theme::FRAME_LIGHT, theme::FRAME.with_a(255)),
+			&paint::vertical(filled, theme::frame_light(), theme::frame().with_a(255)),
 		);
 		canvas.restore();
 	}
@@ -188,8 +191,8 @@ pub fn spinner(canvas: &Canvas, center: Point, radius: f32, seconds: f32) {
 		radius * 2.0,
 	);
 	let width = (radius * 0.24).max(2.0);
-	canvas.draw_circle(center, radius, &paint::stroke(theme::LINE_SOFT, width));
-	let mut arc = paint::stroke(theme::INK, width);
+	canvas.draw_circle(center, radius, &paint::stroke(theme::line_soft(), width));
+	let mut arc = paint::stroke(theme::ink(), width);
 	arc.set_stroke_cap(skia_safe::PaintCap::Round);
 	canvas.draw_arc(ring, seconds * 300.0 % 360.0, 100.0, false, &arc);
 }

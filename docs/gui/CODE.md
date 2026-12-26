@@ -210,8 +210,8 @@ Three crates, from the most general: `ax-kit` (any Skia client), `ax-kit-cards`
   a size or a share of what is left; an array, so the count is checked at build time and
   nothing is allocated.
 - Text looks: `text::Look` is a size, a color, a face and an alignment, a
-  `const`; the theme names them (`theme::look::BODY`, `NOTE`, `HEAD`, `TITLE`, ...) and a
-  screen changes what differs (`look::NOTE.center()`). Text is drawn as `ui.text(rect,
+  plain value; the theme names them in its colors (`theme::look::body()`, `note()`, `head()`, ...) and a
+  screen changes what differs (`look::note().center()`). Text is drawn as `ui.text(rect,
   words, look)`; a new look is a line in `theme::look`, not seven arguments at a call.
   It is the only way: `Text::draw(canvas, words, rect, look)` in a box, `Text::draw_at`
   on a baseline, `Text::width(words, size, face)` to measure.

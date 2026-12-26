@@ -333,8 +333,8 @@ fn damage_pill(text: &Text, canvas: &Canvas, rect: Rect, words: &str, t: f32) {
 		size * 1.5,
 	);
 	fade(canvas, pill.with_outset((4.0, 4.0)), alpha);
-	canvas.draw_rrect(rounded(pill, pill.height() / 2.0), &fill(theme::DAMAGE));
-	text.draw(canvas, words, pill, looks::DAMAGE.size(size));
+	canvas.draw_rrect(rounded(pill, pill.height() / 2.0), &fill(theme::damage()));
+	text.draw(canvas, words, pill, looks::damage().size(size));
 	canvas.restore();
 }
 
@@ -351,12 +351,12 @@ fn kill(canvas: &Canvas, rect: Rect, t: f32, face: impl FnOnce(&Canvas, Rect)) {
 	);
 	fade(canvas, rect.with_outset((12.0, 12.0)), alpha);
 	face(canvas, rect);
-	canvas.draw_rrect(rounded(rect, 6.0), &fill(with_alpha(theme::DAMAGE, 0.45)));
+	canvas.draw_rrect(rounded(rect, 6.0), &fill(with_alpha(theme::damage(), 0.45)));
 	let arm = rect.width().min(rect.height()) * 0.32 * (0.6 + 0.4 * (t * 4.0).min(1.0));
 	let c = rect.center();
 	for stroke in [
-		stroke(with_alpha(theme::RAIL, 0.85), 9.0),
-		stroke(theme::DAMAGE, 5.0),
+		stroke(with_alpha(theme::rail(), 0.85), 9.0),
+		stroke(theme::damage(), 5.0),
 	] {
 		canvas.draw_line((c.x - arm, c.y - arm), (c.x + arm, c.y + arm), &stroke);
 		canvas.draw_line((c.x + arm, c.y - arm), (c.x - arm, c.y + arm), &stroke);
@@ -439,22 +439,22 @@ fn aim(canvas: &Canvas, from: Point, rect: Rect, t: f32) {
 	let mut bounds = *path.bounds();
 	bounds.join(rect.with_outset((16.0, 16.0)));
 	fade(canvas, bounds.with_outset((24.0, 24.0)), alpha);
-	let mut glow = stroke(with_alpha(theme::RAIL, 0.8), 8.0);
+	let mut glow = stroke(with_alpha(theme::rail(), 0.8), 8.0);
 	glow.set_stroke_cap(skia_safe::paint::Cap::Round);
 	canvas.draw_path(&path, &glow);
-	let mut line = stroke(theme::INK, 3.0);
+	let mut line = stroke(theme::ink(), 3.0);
 	line.set_stroke_cap(skia_safe::paint::Cap::Round);
 	canvas.draw_path(&path, &line);
 	// The head, along the curve's last stretch.
 	let head = head(at(reach), at((reach - 0.04).max(0.0)), theme::TEXT_BODY);
-	canvas.draw_path(&head, &stroke(with_alpha(theme::RAIL, 0.8), 4.0));
-	canvas.draw_path(&head, &fill(theme::INK));
+	canvas.draw_path(&head, &stroke(with_alpha(theme::rail(), 0.8), 4.0));
+	canvas.draw_path(&head, &fill(theme::ink()));
 	if t > 0.3 {
 		let ring = ((t - 0.3) / 0.7).min(1.0);
 		let grow = 4.0 + 8.0 * ease_out(ring);
 		canvas.draw_rrect(
 			rounded(rect.with_outset((grow, grow)), 8.0 + grow),
-			&stroke(with_alpha(theme::INK, 1.0 - ring), 3.0),
+			&stroke(with_alpha(theme::ink(), 1.0 - ring), 3.0),
 		);
 	}
 	canvas.restore();
@@ -507,10 +507,10 @@ fn stamp_band(text: &Text, canvas: &Canvas, rect: Rect, word: &str, t: f32) {
 	fade(canvas, bounds.with_outset((4.0, 4.0)), alpha);
 	canvas.draw_rrect(
 		rounded(rect.with_outset((grow, grow)), theme::RADIUS_PANEL + grow),
-		&stroke(with_alpha(theme::ACCENT, 1.0 - t), 3.0),
+		&stroke(with_alpha(theme::accent(), 1.0 - t), 3.0),
 	);
-	canvas.draw_rect(band, &fill(with_alpha(theme::PANEL, 0.7)));
-	text.draw(canvas, word, band, looks::STAMP.size(size));
+	canvas.draw_rect(band, &fill(with_alpha(theme::panel(), 0.7)));
+	text.draw(canvas, word, band, looks::stamp().size(size));
 	canvas.restore();
 }
 
@@ -543,8 +543,8 @@ fn gain_pill(text: &Text, canvas: &Canvas, rect: Rect, words: &str, from: Option
 			from.y + (to.y - from.y) * e + lift,
 		);
 		let shape = diamond(at, 13.0);
-		canvas.draw_path(&shape, &stroke(with_alpha(theme::RAIL, 0.8), 5.0));
-		canvas.draw_path(&shape, &fill(theme::ACCENT));
+		canvas.draw_path(&shape, &stroke(with_alpha(theme::rail(), 0.8), 5.0));
+		canvas.draw_path(&shape, &fill(theme::accent()));
 		return;
 	}
 	let u = ((t - flight) / (1.0 - flight)).clamp(0.0, 1.0);
@@ -570,16 +570,16 @@ fn gain_pill(text: &Text, canvas: &Canvas, rect: Rect, words: &str, from: Option
 	fade(canvas, bounds.with_outset((4.0, 4.0)), alpha);
 	canvas.draw_rrect(
 		rounded(rect.with_outset((grow, grow)), 10.0 + grow),
-		&stroke(with_alpha(theme::ACCENT, 1.0 - u), 3.0),
+		&stroke(with_alpha(theme::accent(), 1.0 - u), 3.0),
 	);
-	canvas.draw_rrect(rounded(pill, pill.height() / 2.0), &fill(theme::ACCENT));
+	canvas.draw_rrect(rounded(pill, pill.height() / 2.0), &fill(theme::accent()));
 	let mark = Point::new(pill.left + size * 0.9, pill.center_y());
-	canvas.draw_path(&diamond(mark, size * 0.42), &fill(theme::ON_ACCENT));
+	canvas.draw_path(&diamond(mark, size * 0.42), &fill(theme::on_accent()));
 	text.draw(
 		canvas,
 		words,
 		pill.trim(size * 1.5, 0.0, 8.0, 0.0),
-		looks::GAIN.size(size),
+		looks::gain().size(size),
 	);
 	canvas.restore();
 }

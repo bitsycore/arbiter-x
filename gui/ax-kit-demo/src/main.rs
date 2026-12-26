@@ -57,7 +57,7 @@ fn surface(width: i32, height: i32) -> Option<Surface> {
 fn draw(gallery: &Gallery, text: &Text, surface: &mut Surface, (width, height): (f32, f32)) {
 	let (design, tall, scale, x, y) = place(width, height);
 	let canvas = surface.canvas();
-	canvas.clear(ax_kit::theme::TABLE);
+	canvas.clear(ax_kit::theme::table());
 	canvas.save();
 	canvas.translate((x, y));
 	canvas.scale((scale, scale));

@@ -74,7 +74,7 @@ impl Set {
 
 	/// Body text in the theme's ink.
 	pub fn body() -> Set {
-		Set::new(theme::TEXT_BODY, theme::INK)
+		Set::new(theme::TEXT_BODY, theme::ink())
 	}
 
 	pub fn align(self, align: Align) -> Set {

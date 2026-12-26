@@ -96,9 +96,9 @@ pub(crate) fn field_frame(canvas: &Canvas, rect: Rect, focused: bool) {
 		paint::rounded(rect, theme::RADIUS_BUTTON_SMALL),
 		&paint::stroke(
 			if focused {
-				theme::FRAME.with_a(255)
+				theme::frame().with_a(255)
 			} else {
-				theme::LINE_SOFT
+				theme::line_soft()
 			},
 			1.0,
 		),
@@ -127,7 +127,7 @@ pub fn text_field(
 			placeholder,
 			inner.left,
 			baseline,
-			Look::new(size, theme::INK_MUTED),
+			Look::new(size, theme::ink_muted()),
 		);
 	}
 	let mut edit = edit.copied();
@@ -153,16 +153,16 @@ pub fn text_field(
 			let to = left + painter.width(&text[..range.end], size, crate::text::Face::Regular);
 			canvas.draw_rect(
 				Rect::new(from, top, to, bottom),
-				&paint::fill(theme::ACCENT.with_a(90)),
+				&paint::fill(theme::accent().with_a(90)),
 			);
 		}
 	}
-	painter.draw_at(canvas, text, left, baseline, Look::new(size, theme::INK));
+	painter.draw_at(canvas, text, left, baseline, Look::new(size, theme::ink()));
 	if let Some(edit) = edit
 		&& crate::edit::caret_shown()
 	{
 		let x = left + painter.width(&text[..edit.caret()], size, crate::text::Face::Regular) + 0.5;
-		canvas.draw_line((x, top), (x, bottom), &paint::stroke(theme::INK, 1.2));
+		canvas.draw_line((x, top), (x, bottom), &paint::stroke(theme::ink(), 1.2));
 	}
 	canvas.restore();
 }
@@ -307,9 +307,9 @@ pub fn text_area(
 	keep_moved(rect, scroll);
 	let scroll = scroll.unwrap_or(0.0);
 	let color = if text.is_empty() {
-		theme::INK_MUTED
+		theme::ink_muted()
 	} else {
-		theme::INK
+		theme::ink()
 	};
 	canvas.save();
 	canvas.clip_rect(inner.with_outset((2.0, 2.0)), None, true);
@@ -344,7 +344,7 @@ pub fn text_area(
 						x(to.max(from)) + tail,
 						top + step,
 					),
-					&paint::fill(theme::ACCENT.with_a(90)),
+					&paint::fill(theme::accent().with_a(90)),
 				);
 			}
 		}
@@ -378,7 +378,7 @@ pub fn text_area(
 		canvas.draw_line(
 			(x + 0.5, top + step * 0.12),
 			(x + 0.5, top + step * 0.88),
-			&paint::stroke(theme::INK, 1.2),
+			&paint::stroke(theme::ink(), 1.2),
 		);
 	}
 	canvas.restore();
