@@ -30,6 +30,7 @@ const CANVAS: Canvas = Canvas {
 	min: (400.0, 700.0),
 	max: (2400.0, 1600.0),
 	narrow: None,
+	fit: None,
 	size: 1.0,
 };
 

@@ -98,8 +98,9 @@ gui/src/
 	web.rs         the browser host (page in web/page/main.js); gpu.rs: Graphite on wgpu
 	gl.rs, metal.rs   Skia on OpenGL (desktop, Android) and on Metal (Apple systems)
 	platform.rs    clock, randomness, files: what differs between desktop and browser
-	design.rs      the canvases: a table's (900 units high, scaled to fit) and a page's
-	               (it follows the window at the player's UI size)
+	design.rs      the canvases: a table's (900 units high, scaled to fit, or bent where a
+	               bar would stand) and a page's (it follows the window at the player's
+	               UI size, down to 560 units of height)
 	(ax-kit)       theme: colors, sizes, type scale; text: the fonts and plain text; ui: the
 	               shared widgets; scroll: scroll areas (gui/ax-kit/src, named here crate::theme,
 	               crate::text, crate::ui)
@@ -178,7 +179,8 @@ Three crates, from the most general: `ax-kit` (any Skia client), `ax-kit-cards`
 `js-sys` / `web-sys` on wasm). What any Skia client needs:
 
 - `place`: the canvas a screen asks for (`Canvas`: its least and most size, an upright
-  layout under a width, the player's UI size), fitted in a window (`fit`), and `place` with
+  layout under a width, the player's UI size, or the height it is scaled to fit), fitted
+  in a window (`fit`), and `place` with
   the window's insets (`Insets`, `Placement`: the canvas's size, scale, corner, the whole
   window and the safe band, in design units, and `zoom`); what a canvas is like, in three
   steps a side (`SizeClass`, `Classes`: compact, medium, expanded).

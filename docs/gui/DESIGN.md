@@ -91,13 +91,18 @@ these, and lists its own decisions beside them.
   for a cost no frame shows.
 - A screen asks for its canvas (`Client::canvas`, asked before every frame). A table asks
   for one height (`design::TABLE`: 900 units, scaled to fit, as a table should), or says
-  how much taller it can be laid out (`design::table(tallest)`): it then takes the height
-  a window leaves at its least width, and no bar stands above and below it. A page (a
-  menu, a list, a form) asks for a range (`design::pages(size)`): a unit is a
-  density-independent pixel times the player's UI size, so a larger window shows more of
-  the page, never less than a table's canvas, and no bar is left between the wide and the
-  upright layout. A page lays out from the canvas's width and height (`Client::set_size`),
-  never from a constant, and picks its shape from a size class (`ax_kit::place::SizeClass`).
+  how much shorter and taller it can be laid out (`design::table(shortest, tallest)`): it
+  then bends its height where a bar would stand, taller in a window narrower than its
+  least width, shorter (and so larger) in one wider than its most. A page (a menu, a list,
+  a form) asks for a range (`design::pages(size)`): a unit is a density-independent pixel
+  times the player's UI size, so a larger window shows more of the page and a short one
+  (a phone on its side) less of it, down to 560 units, never a smaller page; no bar is
+  left between the wide and the upright layout. A page lays out from the canvas's width
+  and height (`Client::set_size`), never from a constant, and picks its shape from a size
+  class (`ax_kit::place::SizeClass`): a compact width is a phone's (under 600 units), a
+  medium one an upright tablet's or a small window's (one column still, with room in a
+  row), an expanded one the wide layout (from 1,000 units); a compact height is a window
+  shorter than 800 units, where a page scrolls or drops what does not fit.
 - A part that only its values change is not made again each frame: a layout in a `Memo`,
   plain drawing in a `Scene`, costly pixels in an image cache (`ax_kit::memo`,
   `ax_kit::cache`).

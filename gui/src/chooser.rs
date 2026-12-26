@@ -359,7 +359,7 @@ mod tests {
 		let mut chooser = Chooser::new(Vec::new());
 		// A page follows the window: a larger one gives it more canvas, not a larger picture.
 		let small = crate::shot_png(&mut chooser, 1280, 720, (0.0, 0.0));
-		assert_eq!((chooser.width, chooser.height), (1600.0, 900.0));
+		assert_eq!((chooser.width, chooser.height), (1280.0, 720.0));
 		crate::shot_png(&mut chooser, 1280, 720, (0.0, 0.0));
 		assert_eq!((chooser.boxes.made(), chooser.heading.drawn()), (1, 1));
 		let large = crate::shot_png(&mut chooser, 1920, 1080, (0.0, 0.0));
