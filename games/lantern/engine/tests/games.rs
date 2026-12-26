@@ -169,7 +169,7 @@ const P1: PlayerId = PlayerId(0);
 const P2: PlayerId = PlayerId(1);
 
 #[test]
-fn a_guard_closes_its_player_to_attacks_and_spells() {
+fn a_guard_closes_its_player_to_attacks() {
 	let (mut state, _) = duel();
 	let scout = stand(&mut state, P1, Kind::Scout);
 	let firebolt = give(&mut state, P1, Kind::Firebolt);
@@ -186,7 +186,7 @@ fn a_guard_closes_its_player_to_attacks_and_spells() {
 			})
 			.collect()
 	};
-	// No Guard: the player is open to attacks and to the spells that may aim at a player.
+	// No Guard: the player is open to attacks. A spell aims at what it says.
 	assert_eq!(
 		attacks(&state),
 		vec![Target::Unit(theirs), Target::Player(P2)]
@@ -194,13 +194,21 @@ fn a_guard_closes_its_player_to_attacks_and_spells() {
 	assert_eq!(plays(&state, P1, firebolt), vec![Some(Target::Player(P2))]);
 	assert_eq!(plays(&state, P1, spark), vec![Some(Target::Unit(theirs))]);
 	let guard = stand(&mut state, P2, Kind::Gatekeeper);
-	// A Guard: its player is closed, every unit of that side stays open.
+	// A Guard: units attack that side's units only. Spells are aimed as before.
 	let units = vec![Target::Unit(theirs), Target::Unit(guard)];
 	assert_eq!(attacks(&state), units);
-	assert_eq!(plays(&state, P1, firebolt), vec![]);
+	assert_eq!(plays(&state, P1, firebolt), vec![Some(Target::Player(P2))]);
+	assert_eq!(
+		plays(&state, P1, spark),
+		units.iter().copied().map(Some).collect::<Vec<_>>()
+	);
 	assert_eq!(
 		plays(&state, P1, lightning),
-		units.into_iter().map(Some).collect::<Vec<_>>()
+		units
+			.into_iter()
+			.chain([Target::Player(P2)])
+			.map(Some)
+			.collect::<Vec<_>>()
 	);
 }
 

@@ -17,8 +17,8 @@
 //! - Some units do something when they enter the field: damage, a card, life.
 //! - A spell does what it says and goes to the discard pile. A spell that deals damage says
 //!   what it is aimed at: an enemy unit, the other player, or either.
-//! - While a player has a Guard, that player is not attacked and no spell is aimed at it. Its
-//!   units are.
+//! - While a player has a Guard, units cannot attack that player: they attack its units. A
+//!   spell that says it reaches the player still does.
 //! - The first damage a player would take in a turn breaks one of its Shields instead, and
 //!   that player takes no damage for the rest of that turn. With no Shield left, damage is
 //!   taken.
@@ -340,8 +340,7 @@ impl LanternDuel {
 		}
 	}
 
-	/// What `player` may aim at on the other side: its units, and the other player unless a
-	/// Guard stands there.
+	/// What a spell or an entering unit of `player` may aim at on the other side.
 	fn targets(state: &State, player: PlayerId, aim: Aim) -> Vec<Target> {
 		let enemy = other(player);
 		let field = &state.seat(enemy).field;
@@ -349,10 +348,22 @@ impl LanternDuel {
 		if aim != Aim::Player {
 			targets.extend(field.iter().map(|unit| Target::Unit(unit.card.id)));
 		}
-		if aim != Aim::Unit && !field.iter().any(|unit| unit.card.kind.card().guard) {
+		if aim != Aim::Unit {
 			targets.push(Target::Player(enemy));
 		}
 		targets
+	}
+
+	/// What `player`'s units may attack: the other side's units, and the other player
+	/// unless a Guard stands there.
+	fn attack_targets(state: &State, player: PlayerId) -> Vec<Target> {
+		let guarded = |unit: &Unit| unit.card.kind.card().guard;
+		let aim = if state.seat(other(player)).field.iter().any(guarded) {
+			Aim::Unit
+		} else {
+			Aim::Any
+		};
+		Self::targets(state, player, aim)
 	}
 
 	fn strength_of(state: &State, id: ObjectId) -> u8 {
@@ -500,7 +511,7 @@ impl Ruleset for LanternDuel {
 				});
 			}
 		}
-		let targets = Self::targets(state, player, Aim::Any);
+		let targets = Self::attack_targets(state, player);
 		for unit in seat.field.iter().filter(|unit| unit.ready) {
 			for target in &targets {
 				choices.push(Choice::Attack {

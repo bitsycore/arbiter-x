@@ -53,7 +53,7 @@ pub struct Card {
 	pub sacrifice: u8,
 	/// A unit's strength: the damage it deals, and the damage that kills it. 0 for a spell.
 	pub strength: u8,
-	/// While a player has a Guard, that player is not attacked and no spell is aimed at it.
+	/// While a player has a Guard, units cannot attack that player.
 	pub guard: bool,
 	/// May attack the turn it is played.
 	pub swift: bool,
@@ -110,7 +110,7 @@ impl Kind {
 				cost: 2,
 				strength: 3,
 				guard: true,
-				text: "Guard: no attack and no spell is aimed at you.",
+				text: "Guard: units must attack your units, not you.",
 				..UNIT
 			},
 			Kind::Lamplighter => Card {
@@ -160,7 +160,7 @@ impl Kind {
 				sacrifice: 2,
 				strength: 7,
 				guard: true,
-				text: "Sacrifice 2. Guard: no attack and no spell is aimed at you.",
+				text: "Sacrifice 2. Guard: units must attack your units, not you.",
 				..UNIT
 			},
 			Kind::Spark => Card {

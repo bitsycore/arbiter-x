@@ -91,7 +91,7 @@ struct Shown {
 	/// Something can be done with it now.
 	act: bool,
 	hover: bool,
-	/// A unit that has attacked, or cannot yet.
+	/// A unit that has attacked, or cannot yet: it lies on its side.
 	spent: bool,
 }
 
@@ -479,19 +479,10 @@ impl Table {
 		if drops.is_empty() {
 			return None;
 		}
-		// A Guard closes its player to attacks and to what may aim at a player: the plate says
-		// why.
+		// A Guard closes its player to attacks: the plate says why.
 		let mut refused = Vec::new();
-		let at_player = attack
-			|| matches!(
-				self.kind_of(id).and_then(|kind| kind.card().effect),
-				Some(cards::Effect::Damage {
-					aim: Aim::Player | Aim::Any,
-					..
-				})
-			);
 		let guarded = |unit: &Unit| unit.card.kind.card().guard;
-		if at_player && state.seat(BOT).field.iter().any(guarded) {
+		if attack && state.seat(BOT).field.iter().any(guarded) {
 			refused.push((
 				self.plate_rect(&rows, BOT),
 				"A Guard protects the bot".to_string(),
@@ -782,7 +773,17 @@ impl Table {
 		if alpha < 1.0 {
 			canvas.save_layer_alpha_f(rect.with_outset((30.0, 30.0)), alpha);
 		}
+		canvas.save();
+		if look.spent {
+			// On its side, small enough to stay in its place of the row.
+			let fit = (rect.width() + arbiter_x_cardkit::sizes::CARD_GAP) / rect.height();
+			canvas.rotate(90.0, Some(rect.center()));
+			canvas.scale((fit, fit));
+			let center = rect.center();
+			canvas.translate((center.x / fit - center.x, center.y / fit - center.y));
+		}
 		self.card(canvas, rect, kind, look);
+		canvas.restore();
 		if alpha < 1.0 {
 			canvas.restore();
 		}
@@ -955,12 +956,9 @@ impl Table {
 		} else {
 			(Self::word(kind), arbiter_x_cardkit::theme::INK_TAG)
 		};
-		// What it is, or what it takes: a Sacrifice is read before the card is played.
-		let (line, line_ink) = match (card.sacrifice, card.spell) {
-			(0, true) => ("Spell".to_string(), theme::INK_MUTED),
-			(0, false) => ("Unit".to_string(), theme::INK_MUTED),
-			(lost, _) => (format!("Sacrifice {lost}"), theme::DANGER_INK),
-		};
+		if card.sacrifice > 0 {
+			self.sacrifice(canvas, art, card.sacrifice, scale);
+		}
 		self.text.draw(
 			canvas,
 			&word.to_uppercase(),
@@ -976,22 +974,23 @@ impl Table {
 		);
 		self.text.draw(
 			canvas,
-			&line,
+			if card.spell { "Spell" } else { "Unit" },
 			Rect::from_xywh(
 				rect.left + 6.0 * scale,
 				rect.top + 148.0 * scale,
 				rect.width() - 12.0 * scale,
 				18.0 * scale,
 			),
-			Look::new(arbiter_x_cardkit::sizes::TYPE_CARD_TEXT * scale, line_ink).center(),
+			Look::new(
+				arbiter_x_cardkit::sizes::TYPE_CARD_TEXT * scale,
+				theme::INK_MUTED,
+			)
+			.center(),
 		);
 		canvas.draw_rrect(
 			shape,
 			&stroke(theme::LINE_BUTTON, arbiter_x_cardkit::sizes::CARD_EDGE_W),
 		);
-		if look.spent {
-			canvas.draw_rrect(shape, &fill(arbiter_x_cardkit::theme::SHADE_HELD));
-		}
 	}
 
 	/// What a card does, in a word or two.
@@ -1012,6 +1011,52 @@ impl Table {
 			None => "Strength",
 		};
 		word.to_string()
+	}
+
+	/// A Sacrifice's mark, in the corner of a card's picture: a cracked Energy disc and what
+	/// the card takes from the Energy maximum.
+	fn sacrifice(&self, canvas: &Canvas, art: Rect, lost: u8, scale: f32) {
+		let tag = Rect::from_xywh(
+			art.right - 42.0 * scale,
+			art.top + 4.0 * scale,
+			38.0 * scale,
+			20.0 * scale,
+		);
+		canvas.draw_rrect(rounded(tag, tag.height() / 2.0), &fill(theme::TABLE));
+		canvas.draw_rrect(
+			rounded(tag, tag.height() / 2.0),
+			&stroke(theme::DANGER_INK, theme::LINE_HAIR_W),
+		);
+		// The disc, as the cost's, broken in two by a crack.
+		let radius = 6.5 * scale;
+		let disc = Point::new(tag.left + 10.0 * scale, tag.center_y());
+		canvas.draw_circle(disc, radius, &fill(theme::DANGER_INK));
+		let at = |x: f32, y: f32| Point::new(disc.x + x * radius, disc.y + y * radius);
+		let crack = skia_safe::Path::polygon(
+			&[
+				at(0.35, -1.2),
+				at(-0.3, -0.25),
+				at(0.35, 0.2),
+				at(-0.3, 1.2),
+			],
+			false,
+			None,
+			None,
+		);
+		canvas.draw_path(&crack, &stroke(theme::TABLE, 1.8 * scale));
+		self.text.draw(
+			canvas,
+			&format!("-{lost}"),
+			Rect::from_ltrb(
+				disc.x + radius,
+				tag.top,
+				tag.right - 3.0 * scale,
+				tag.bottom,
+			),
+			Look::new(theme::TYPE_BODY * scale, theme::DANGER_INK)
+				.bold()
+				.center(),
+		);
 	}
 
 	/// A card's back: every card of the game has the same.
@@ -1228,15 +1273,7 @@ impl Table {
 		}
 	}
 
-	fn field(
-		&self,
-		canvas: &Canvas,
-		hand: &Hand<ObjectId>,
-		mat: Rect,
-		top: f32,
-		player: PlayerId,
-		units: &[Unit],
-	) {
+	fn field(&self, canvas: &Canvas, hand: &Hand<ObjectId>, mat: Rect, top: f32, units: &[Unit]) {
 		canvas.draw_rrect(
 			rounded(mat, arbiter_x_cardkit::sizes::RADIUS_MAT),
 			&fill(arbiter_x_cardkit::theme::MAT),
@@ -1255,7 +1292,7 @@ impl Table {
 				damage: unit.damage,
 				act: attacks && self.held.is_none(),
 				hover: self.hover == Some(Hit::Unit(id)),
-				spent: player == ME && self.my_turn() && !unit.ready,
+				spent: !unit.ready,
 			};
 			self.card_at(canvas, hand, id, rect, unit.card.kind, look);
 			self.hits.add(rect, Hit::Unit(id));
@@ -1368,7 +1405,7 @@ impl Table {
 		for (player, top) in [(BOT, rows.bot_field), (ME, rows.my_field)] {
 			let units = &view.seats[player.index()].field;
 			let mat = self.mat(&rows, player);
-			self.field(canvas, &shown, mat, top, player, units);
+			self.field(canvas, &shown, mat, top, units);
 			if let Some(piles) = self.piles(&rows, player) {
 				self.draw_piles(canvas, piles, player, &view.seats[player.index()]);
 			}

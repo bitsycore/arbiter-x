@@ -18,8 +18,8 @@ no pack and no data file, so it plays with nothing beside the program.
 - A spell does what it says and goes to the discard pile. A spell that deals damage says
   what it is aimed at: an enemy unit, the other player, or either. The ones that reach the
   player cost more.
-- **Guard**: while a player has a Guard, that player is not attacked and no spell is aimed
-  at it. Its units are.
+- **Guard**: while a player has a Guard, units cannot attack that player: they attack its
+  units. A spell that says it reaches the player still does.
 - **Shields**: the first damage a player would take in a turn breaks one of its Shields
   instead, and that player takes no damage for the rest of that turn. With no Shield left,
   damage is taken.
@@ -45,7 +45,8 @@ no pack and no data file, so it plays with nothing beside the program.
 | Dark Bargain | 1 | 1 | spell | Sacrifice 1. Draw 3 cards. |
 
 The table shows the bot's hand as backs, each player's deck and discard pile beside its
-field (on a narrow window, the plate counts them), and the Shields on each plate.
+field (on a narrow window, the plate counts them), and the Shields on each plate. A card
+with a Sacrifice carries a cracked Energy disc and what it takes.
 
 ## The files
 
