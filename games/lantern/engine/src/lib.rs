@@ -5,16 +5,25 @@
 //! undo, replay, hidden information and bots that search (`bot`). Its cards are written in
 //! Rust (`cards`): no pack, no data file.
 //!
-//! The rules. Each player has 12 life and the same 20-card deck, shuffled, and draws 4 cards.
-//! A turn: gain 1 Energy (6 at most) and refill it, draw a card (not the first player's first
-//! turn), then in any order play cards from hand, attack with units, and end the turn.
+//! The rules. Each player has 12 life, three Shields and the same 30-card deck, shuffled, and
+//! draws 4 cards (the second player 5). A turn: gain 1 Energy maximum (6 at most) and refill Energy, draw a card
+//! (not the first player's first turn), then in any order play cards from hand, attack with
+//! units, and end the turn.
 //!
 //! - A unit costs Energy and stays on its player's field (5 at most). It attacks once a turn,
 //!   not the turn it was played (unless Swift): an enemy unit, or the other player.
 //! - A unit's strength is the damage it deals and the damage that kills it. Two units that
 //!   fight damage each other at once; damage stays.
-//! - While a player has a Guard, attacks on that side must aim at a Guard.
-//! - A spell does what it says and goes to the discard pile.
+//! - Some units do something when they enter the field: damage, a card, life.
+//! - A spell does what it says and goes to the discard pile. A spell that deals damage says
+//!   what it is aimed at: an enemy unit, the other player, or either.
+//! - While a player has a Guard, that player is not attacked and no spell is aimed at it. Its
+//!   units are.
+//! - The first damage a player would take in a turn breaks one of its Shields instead, and
+//!   that player takes no damage for the rest of that turn. With no Shield left, damage is
+//!   taken.
+//! - Sacrifice N: playing the card takes N from its player's Energy maximum, which grows
+//!   back one a turn. A player with a smaller maximum cannot play it.
 //! - A player at 0 life loses, and so does a player who must draw from an empty deck.
 //!
 //! One question is ever asked, [`Decision::Turn`], and every legal answer is listed
@@ -31,11 +40,13 @@ use arbiter_x_core::{
 };
 use serde::{Deserialize, Serialize};
 
-use cards::{DECK, Kind, Spell};
+use cards::{Aim, DECK, Effect, Kind};
 
 /// Life each player starts with.
 pub const LIFE: i32 = 12;
-/// Cards in the opening hand.
+/// Shields each player starts with.
+pub const SHIELDS: u8 = 3;
+/// Cards in the first player's opening hand; the second player has one more.
 pub const OPENING_HAND: usize = 4;
 /// The most Energy a player has in a turn.
 pub const MAX_ENERGY: u8 = 6;
@@ -71,6 +82,10 @@ pub struct Unit {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Seat {
 	pub life: i32,
+	/// Shields left.
+	pub shields: u8,
+	/// A Shield broke this turn: no damage is taken until the next one starts.
+	pub shielded: bool,
 	pub energy: u8,
 	pub energy_max: u8,
 	/// The top of the deck is its last card.
@@ -145,7 +160,7 @@ pub enum Target {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum Choice {
-	/// Play a card from hand; a spell that deals damage names its target.
+	/// Play a card from hand; one that deals damage names what it is aimed at.
 	Play {
 		card: ObjectId,
 		target: Option<Target>,
@@ -185,6 +200,15 @@ pub enum Event {
 		target: Target,
 		amount: u8,
 	},
+	/// Damage that player did not take: a Shield broke for it (`broke`), or had this turn.
+	Shielded {
+		player: PlayerId,
+		broke: bool,
+	},
+	Healed {
+		player: PlayerId,
+		amount: u8,
+	},
 	Died {
 		owner: PlayerId,
 		card: Held,
@@ -210,6 +234,8 @@ pub struct HandView {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct SeatView {
 	pub life: i32,
+	pub shields: u8,
+	pub shielded: bool,
 	pub energy: u8,
 	pub energy_max: u8,
 	/// Cards left in the deck (their order is hidden from everyone).
@@ -264,7 +290,19 @@ impl LanternDuel {
 
 	fn damage(state: &mut State, target: Target, amount: u8, events: &mut Vec<Event>) {
 		match target {
-			Target::Player(player) => state.seat_mut(player).life -= i32::from(amount),
+			Target::Player(player) => {
+				let seat = state.seat_mut(player);
+				let broke = !seat.shielded && seat.shields > 0;
+				if broke {
+					seat.shields -= 1;
+					seat.shielded = true;
+				}
+				if seat.shielded {
+					events.push(Event::Shielded { player, broke });
+					return;
+				}
+				seat.life -= i32::from(amount);
+			}
 			Target::Unit(id) => {
 				for seat in &mut state.seats {
 					if let Some(unit) = seat.field.iter_mut().find(|unit| unit.card.id == id) {
@@ -302,24 +340,19 @@ impl LanternDuel {
 		}
 	}
 
-	/// What `player`'s attacks may aim at: the other side's Guards when it has any, else its
-	/// units and the player.
-	fn attack_targets(state: &State, player: PlayerId) -> Vec<Target> {
+	/// What `player` may aim at on the other side: its units, and the other player unless a
+	/// Guard stands there.
+	fn targets(state: &State, player: PlayerId, aim: Aim) -> Vec<Target> {
 		let enemy = other(player);
 		let field = &state.seat(enemy).field;
-		let guards: Vec<Target> = field
-			.iter()
-			.filter(|unit| unit.card.kind.card().guard)
-			.map(|unit| Target::Unit(unit.card.id))
-			.collect();
-		if !guards.is_empty() {
-			return guards;
+		let mut targets = Vec::new();
+		if aim != Aim::Player {
+			targets.extend(field.iter().map(|unit| Target::Unit(unit.card.id)));
 		}
-		field
-			.iter()
-			.map(|unit| Target::Unit(unit.card.id))
-			.chain([Target::Player(enemy)])
-			.collect()
+		if aim != Aim::Unit && !field.iter().any(|unit| unit.card.kind.card().guard) {
+			targets.push(Target::Player(enemy));
+		}
+		targets
 	}
 
 	fn strength_of(state: &State, id: ObjectId) -> u8 {
@@ -346,7 +379,7 @@ impl Ruleset for LanternDuel {
 	}
 
 	fn ruleset_id(&self) -> &str {
-		"lantern-duel-1"
+		"lantern-duel-2"
 	}
 
 	fn setup(
@@ -356,7 +389,7 @@ impl Ruleset for LanternDuel {
 		_events: &mut Vec<Event>,
 	) -> Result<State, Self::SetupError> {
 		let mut next = 0;
-		let mut seat = || {
+		let mut seat = |hand: usize| {
 			let mut kinds: Vec<Kind> = DECK
 				.iter()
 				.flat_map(|(kind, copies)| std::iter::repeat_n(*kind, *copies))
@@ -374,9 +407,11 @@ impl Ruleset for LanternDuel {
 					}
 				})
 				.collect();
-			let hand = deck.split_off(deck.len() - OPENING_HAND);
+			let hand = deck.split_off(deck.len() - hand);
 			Seat {
 				life: LIFE,
+				shields: SHIELDS,
+				shielded: false,
 				energy: 0,
 				energy_max: 0,
 				deck,
@@ -386,7 +421,8 @@ impl Ruleset for LanternDuel {
 			}
 		};
 		Ok(State {
-			seats: [seat(), seat()],
+			// The second player's fifth card makes up for playing second.
+			seats: [seat(OPENING_HAND), seat(OPENING_HAND + 1)],
 			turn: PlayerId(0),
 			number: 0,
 			started: false,
@@ -408,6 +444,9 @@ impl Ruleset for LanternDuel {
 				player,
 				number: state.number,
 			});
+			for seat in &mut state.seats {
+				seat.shielded = false;
+			}
 			let seat = state.seat_mut(player);
 			seat.energy_max = (seat.energy_max + 1).min(MAX_ENERGY);
 			seat.energy = seat.energy_max;
@@ -431,39 +470,37 @@ impl Ruleset for LanternDuel {
 
 	fn legal_choices(&self, state: &State, player: PlayerId, _decision: &Decision) -> Vec<Choice> {
 		let seat = state.seat(player);
-		let enemy = other(player);
 		let mut choices = Vec::new();
 		for card in &seat.hand {
 			let printed = card.kind.card();
-			if printed.cost > seat.energy {
+			if printed.cost > seat.energy
+				|| printed.sacrifice > seat.energy_max
+				|| (!printed.spell && seat.field.len() >= FIELD)
+			{
 				continue;
 			}
-			match printed.spell {
-				None if seat.field.len() < FIELD => choices.push(Choice::Play {
-					card: card.id,
-					target: None,
-				}),
-				None => {}
-				Some(Spell::Damage(_)) => {
-					let units = state
-						.seat(enemy)
-						.field
-						.iter()
-						.map(|unit| Target::Unit(unit.card.id));
-					for target in units.chain([Target::Player(enemy)]) {
-						choices.push(Choice::Play {
-							card: card.id,
-							target: Some(target),
-						});
-					}
+			// What it is aimed at. A unit whose effect has nothing to aim at is played without.
+			let targets = match printed.effect {
+				Some(Effect::Damage { aim, .. }) => Self::targets(state, player, aim),
+				_ => Vec::new(),
+			};
+			if targets.is_empty() {
+				if !matches!(printed.effect, Some(Effect::Damage { .. })) || !printed.spell {
+					choices.push(Choice::Play {
+						card: card.id,
+						target: None,
+					});
 				}
-				Some(Spell::Draw(_)) => choices.push(Choice::Play {
+				continue;
+			}
+			for target in targets {
+				choices.push(Choice::Play {
 					card: card.id,
-					target: None,
-				}),
+					target: Some(target),
+				});
 			}
 		}
-		let targets = Self::attack_targets(state, player);
+		let targets = Self::targets(state, player, Aim::Any);
 		for unit in seat.field.iter().filter(|unit| unit.ready) {
 			for target in &targets {
 				choices.push(Choice::Attack {
@@ -497,31 +534,40 @@ impl Ruleset for LanternDuel {
 				let held = seat.hand.remove(position);
 				let printed = held.kind.card();
 				seat.energy -= printed.cost;
+				seat.energy_max = seat.energy_max.saturating_sub(printed.sacrifice);
 				events.push(Event::Played {
 					player,
 					card: held,
 					target,
 				});
-				match printed.spell {
-					None => seat.field.push(Unit {
+				if printed.spell {
+					seat.discard.push(held);
+				} else {
+					seat.field.push(Unit {
 						card: held,
 						damage: 0,
 						ready: printed.swift,
-					}),
-					Some(spell) => {
-						seat.discard.push(held);
-						match (spell, target) {
-							(Spell::Damage(amount), Some(target)) => {
-								Self::damage(state, target, amount, events);
-							}
-							(Spell::Draw(count), _) => {
-								for _ in 0..count {
-									Self::draw(state, player, events);
-								}
-							}
-							(Spell::Damage(_), None) => {}
+					});
+				}
+				match (printed.effect, target) {
+					(Some(Effect::Damage { amount, .. }), Some(target)) => {
+						Self::damage(state, target, amount, events);
+					}
+					(Some(Effect::Draw(count)), _) => {
+						for _ in 0..count {
+							Self::draw(state, player, events);
 						}
 					}
+					(Some(Effect::Heal(amount)), _) => {
+						let seat = state.seat_mut(player);
+						let gained = amount.min(u8::try_from(LIFE - seat.life).unwrap_or(0));
+						seat.life += i32::from(gained);
+						events.push(Event::Healed {
+							player,
+							amount: gained,
+						});
+					}
+					(Some(Effect::Damage { .. }) | None, _) => {}
 				}
 			}
 			Choice::Attack { unit, target } => {
@@ -581,6 +627,8 @@ impl Ruleset for LanternDuel {
 			let seat = state.seat(player);
 			SeatView {
 				life: seat.life,
+				shields: seat.shields,
+				shielded: seat.shielded,
 				energy: seat.energy,
 				energy_max: seat.energy_max,
 				deck: seat.deck.len(),
@@ -653,7 +701,7 @@ impl Ruleset for LanternDuel {
 		})
 	}
 
-	/// Each player still has its 20 cards, each id once.
+	/// Each player still has its 30 cards, each id once.
 	fn validate(&self, state: &State) -> Vec<Issue> {
 		let size: usize = DECK.iter().map(|(_, copies)| copies).sum();
 		let mut issues = Vec::new();

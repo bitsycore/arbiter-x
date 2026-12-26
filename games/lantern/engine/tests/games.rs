@@ -1,11 +1,14 @@
 //! Whole games of Lantern Duel: they end, replay to the same state, and hide what they must.
 
 use arbiter_x_core::{
-	Decider, Engine, ObjectId, PairScore, Pending, PlayerId, Policy, RandomBot, Ruleset, Viewer,
+	Decider, Engine, GameRng, ObjectId, PairScore, PlayerId, Policy, RandomBot, Ruleset, Viewer,
 	check_imagined, check_replay, play_checked,
 };
 use arbiter_x_lantern::bot::{EASY, HARD, bot};
-use arbiter_x_lantern::{Choice, Event, LanternDuel, Setup, Target, View};
+use arbiter_x_lantern::cards::Kind;
+use arbiter_x_lantern::{
+	Choice, Decision, Event, LIFE, LanternDuel, Setup, State, Target, Unit, View,
+};
 
 type Seats = Vec<Box<dyn Decider<LanternDuel>>>;
 
@@ -95,71 +98,233 @@ fn a_view_hides_the_other_hand() {
 	);
 }
 
-#[test]
-fn a_guard_must_be_attacked_first() {
-	use arbiter_x_lantern::cards::Kind;
-	// Find a game where the second player holds a Gatekeeper and the first a Scout.
-	let seed = (0..500)
-		.find(|seed| {
-			let engine = game(*seed);
-			let has = |player: u8, kind| {
-				engine
-					.state()
-					.seat(PlayerId(player))
-					.hand
-					.iter()
-					.any(|card| card.kind == kind)
-			};
-			has(0, Kind::Scout) && has(1, Kind::Gatekeeper)
-		})
-		.expect("such a deal");
-	let mut engine = game(seed);
-	let card = |engine: &Engine<LanternDuel>, player: u8, kind| -> ObjectId {
-		let hand = &engine.state().seat(PlayerId(player)).hand;
-		hand.iter()
-			.find(|card| card.kind == kind)
-			.expect("in hand")
-			.id
-	};
-	let play = |engine: &mut Engine<LanternDuel>, player: u8, kind| {
-		let card = card(engine, player, kind);
-		engine
-			.apply(PlayerId(player), Choice::Play { card, target: None })
-			.expect("legal");
-		card
-	};
-	let scout = play(&mut engine, 0, Kind::Scout);
-	engine.apply(PlayerId(0), Choice::EndTurn).expect("legal");
-	engine.apply(PlayerId(1), Choice::EndTurn).expect("legal");
-	engine.apply(PlayerId(0), Choice::EndTurn).expect("legal");
-	let guard = play(&mut engine, 1, Kind::Gatekeeper);
-	engine.apply(PlayerId(1), Choice::EndTurn).expect("legal");
-	assert!(matches!(
-		engine.pending(),
-		Pending::Awaiting {
-			player: PlayerId(0),
-			..
+// ==================
+// MARK: One rule at a time
+// ==================
+
+/// A game at the first player's first decision, both with 6 Energy, for a rule to be tried.
+fn duel() -> (State, GameRng) {
+	let mut rng = GameRng::from_seed(1);
+	let Ok(mut state) = LanternDuel.setup(Setup, &mut rng, &mut Vec::new());
+	LanternDuel.advance(&mut state, &mut rng, &mut Vec::new());
+	for seat in &mut state.seats {
+		(seat.energy, seat.energy_max) = (6, 6);
+	}
+	(state, rng)
+}
+
+/// A card of that kind in the player's hand, its last card: taken from its deck, or already
+/// held.
+fn give(state: &mut State, player: PlayerId, kind: Kind) -> ObjectId {
+	let seat = &mut state.seats[player.index()];
+	let card = match seat.deck.iter().position(|card| card.kind == kind) {
+		Some(at) => seat.deck.remove(at),
+		None => {
+			let at = seat.hand.iter().position(|card| card.kind == kind);
+			seat.hand.remove(at.expect("in the deck or the hand"))
 		}
-	));
-	let attacks: Vec<Target> = engine
-		.legal_choices(PlayerId(0))
+	};
+	seat.hand.push(card);
+	card.id
+}
+
+/// A unit of that kind on the player's field, ready to attack.
+fn stand(state: &mut State, player: PlayerId, kind: Kind) -> ObjectId {
+	let card = give(state, player, kind);
+	let seat = &mut state.seats[player.index()];
+	let held = seat.hand.pop().expect("just given");
+	seat.field.push(Unit {
+		card: held,
+		damage: 0,
+		ready: true,
+	});
+	card
+}
+
+fn plays(state: &State, player: PlayerId, card: ObjectId) -> Vec<Option<Target>> {
+	LanternDuel
+		.legal_choices(state, player, &Decision::Turn)
 		.into_iter()
 		.filter_map(|choice| match choice {
-			Choice::Attack { unit, target } if unit == scout => Some(target),
+			Choice::Play {
+				card: played,
+				target,
+			} if played == card => Some(target),
 			_ => None,
 		})
-		.collect();
-	assert_eq!(attacks, vec![Target::Unit(guard)]);
-	// The Scout dies on the Gatekeeper, which keeps 1 damage.
-	engine
-		.apply(
-			PlayerId(0),
-			Choice::Attack {
-				unit: scout,
-				target: Target::Unit(guard),
-			},
-		)
-		.expect("legal");
-	assert!(engine.state().seat(PlayerId(0)).field.is_empty());
-	assert_eq!(engine.state().seat(PlayerId(1)).field[0].damage, 1);
+		.collect()
+}
+
+/// A legal answer given: what happened.
+fn answer(state: &mut State, rng: &mut GameRng, player: PlayerId, choice: Choice) -> Vec<Event> {
+	let legal = LanternDuel.legal_choices(state, player, &Decision::Turn);
+	assert!(legal.contains(&choice), "{choice:?} is not legal");
+	let mut events = Vec::new();
+	LanternDuel.apply_choice(state, rng, player, choice, &mut events);
+	LanternDuel.advance(state, rng, &mut events);
+	events
+}
+
+const P1: PlayerId = PlayerId(0);
+const P2: PlayerId = PlayerId(1);
+
+#[test]
+fn a_guard_closes_its_player_to_attacks_and_spells() {
+	let (mut state, _) = duel();
+	let scout = stand(&mut state, P1, Kind::Scout);
+	let firebolt = give(&mut state, P1, Kind::Firebolt);
+	let lightning = give(&mut state, P1, Kind::Lightning);
+	let spark = give(&mut state, P1, Kind::Spark);
+	let theirs = stand(&mut state, P2, Kind::Scout);
+	let attacks = |state: &State| -> Vec<Target> {
+		LanternDuel
+			.legal_choices(state, P1, &Decision::Turn)
+			.into_iter()
+			.filter_map(|choice| match choice {
+				Choice::Attack { unit, target } if unit == scout => Some(target),
+				_ => None,
+			})
+			.collect()
+	};
+	// No Guard: the player is open to attacks and to the spells that may aim at a player.
+	assert_eq!(
+		attacks(&state),
+		vec![Target::Unit(theirs), Target::Player(P2)]
+	);
+	assert_eq!(plays(&state, P1, firebolt), vec![Some(Target::Player(P2))]);
+	assert_eq!(plays(&state, P1, spark), vec![Some(Target::Unit(theirs))]);
+	let guard = stand(&mut state, P2, Kind::Gatekeeper);
+	// A Guard: its player is closed, every unit of that side stays open.
+	let units = vec![Target::Unit(theirs), Target::Unit(guard)];
+	assert_eq!(attacks(&state), units);
+	assert_eq!(plays(&state, P1, firebolt), vec![]);
+	assert_eq!(
+		plays(&state, P1, lightning),
+		units.into_iter().map(Some).collect::<Vec<_>>()
+	);
+}
+
+#[test]
+fn a_shield_takes_the_first_hit_of_a_turn_and_the_rest_of_it() {
+	let (mut state, mut rng) = duel();
+	let riders = [Kind::Rider, Kind::Rider].map(|kind| stand(&mut state, P1, kind));
+	let hit = |unit| Choice::Attack {
+		unit,
+		target: Target::Player(P2),
+	};
+	let events = answer(&mut state, &mut rng, P1, hit(riders[0]));
+	assert!(events.contains(&Event::Shielded {
+		player: P2,
+		broke: true
+	}));
+	let events = answer(&mut state, &mut rng, P1, hit(riders[1]));
+	assert!(events.contains(&Event::Shielded {
+		player: P2,
+		broke: false
+	}));
+	assert_eq!((state.seat(P2).life, state.seat(P2).shields), (LIFE, 2));
+	// The next turn is another one: a hit breaks another Shield.
+	answer(&mut state, &mut rng, P1, Choice::EndTurn);
+	assert!(!state.seat(P2).shielded);
+	answer(&mut state, &mut rng, P2, Choice::EndTurn);
+	answer(&mut state, &mut rng, P1, hit(riders[0]));
+	assert_eq!((state.seat(P2).life, state.seat(P2).shields), (LIFE, 1));
+	// With no Shield left, damage is taken.
+	state.seats[1].shields = 0;
+	state.seats[1].shielded = false;
+	answer(&mut state, &mut rng, P1, hit(riders[1]));
+	assert_eq!(state.seat(P2).life, LIFE - 3);
+}
+
+#[test]
+fn a_sacrifice_takes_from_the_energy_maximum() {
+	let (mut state, mut rng) = duel();
+	let warden = give(&mut state, P1, Kind::Warden);
+	let bargain = give(&mut state, P1, Kind::Bargain);
+	let hand = state.seat(P1).hand.len();
+	answer(
+		&mut state,
+		&mut rng,
+		P1,
+		Choice::Play {
+			card: warden,
+			target: None,
+		},
+	);
+	assert_eq!((state.seat(P1).energy, state.seat(P1).energy_max), (3, 4));
+	answer(
+		&mut state,
+		&mut rng,
+		P1,
+		Choice::Play {
+			card: bargain,
+			target: None,
+		},
+	);
+	assert_eq!((state.seat(P1).energy, state.seat(P1).energy_max), (2, 3));
+	assert_eq!(state.seat(P1).hand.len(), hand - 2 + 3);
+	// It grows back one a turn.
+	answer(&mut state, &mut rng, P1, Choice::EndTurn);
+	answer(&mut state, &mut rng, P2, Choice::EndTurn);
+	assert_eq!((state.seat(P1).energy, state.seat(P1).energy_max), (4, 4));
+	// A maximum smaller than the Sacrifice: the card is not played.
+	let warden = give(&mut state, P1, Kind::Warden);
+	state.seats[0].energy_max = 1;
+	assert_eq!(plays(&state, P1, warden), vec![]);
+}
+
+#[test]
+fn a_unit_does_its_effect_when_it_enters() {
+	let (mut state, mut rng) = duel();
+	// Nothing to aim at: the Archer is played without a target.
+	let archer = give(&mut state, P1, Kind::Archer);
+	assert_eq!(plays(&state, P1, archer), vec![None]);
+	let scout = stand(&mut state, P2, Kind::Scout);
+	assert_eq!(plays(&state, P1, archer), vec![Some(Target::Unit(scout))]);
+	let events = answer(
+		&mut state,
+		&mut rng,
+		P1,
+		Choice::Play {
+			card: archer,
+			target: Some(Target::Unit(scout)),
+		},
+	);
+	assert!(
+		events
+			.iter()
+			.any(|event| matches!(event, Event::Died { card, .. } if card.id == scout))
+	);
+	assert_eq!(state.seat(P1).field.len(), 1);
+	// The Hearth Keeper gives life, never more than a game starts with.
+	state.seats[0].life = LIFE - 1;
+	let keeper = give(&mut state, P1, Kind::Keeper);
+	let events = answer(
+		&mut state,
+		&mut rng,
+		P1,
+		Choice::Play {
+			card: keeper,
+			target: None,
+		},
+	);
+	assert_eq!(state.seat(P1).life, LIFE);
+	assert!(events.contains(&Event::Healed {
+		player: P1,
+		amount: 1
+	}));
+	answer(&mut state, &mut rng, P1, Choice::EndTurn);
+	answer(&mut state, &mut rng, P2, Choice::EndTurn);
+	let lamplighter = give(&mut state, P1, Kind::Lamplighter);
+	let hand = state.seat(P1).hand.len();
+	answer(
+		&mut state,
+		&mut rng,
+		P1,
+		Choice::Play {
+			card: lamplighter,
+			target: None,
+		},
+	);
+	assert_eq!(state.seat(P1).hand.len(), hand);
 }

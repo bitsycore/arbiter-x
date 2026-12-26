@@ -52,7 +52,7 @@ the kernel by path with the version it was written for (`arbiter-x-core = { path
   `server/tests/relay.rs` passing and adds the hostile case of what it touches.
   `--status ADDRESS:PORT` (off by default) answers what is open now as JSON, for the
   machine's own panel and never a port players reach (`serve_with_status`).
-- `games/lantern/`: Lantern Duel (`arbiter-x-lantern`), six cards in code, no pack: how a
+- `games/lantern/`: Lantern Duel (`arbiter-x-lantern`), thirteen cards in code, no pack: how a
   game plugs in (`games/lantern/README.md`). Its table: `games/lantern/client/`
   (`axtable-lantern`, a member of the client's workspace).
 - `games/<id>/` (another repository, when one is cloned there): a game in two workspaces

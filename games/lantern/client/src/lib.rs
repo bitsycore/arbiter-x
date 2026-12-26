@@ -7,8 +7,11 @@
 //! targets and the cards that fly (`stage`), the hand's fan and rows of cards (`hand`). The
 //! game says what a drop sends and draws its own card faces.
 //!
-//! Playing: drag a card from your hand to your field to play it, a Spark onto its target,
-//! a unit onto what it attacks (an arrow aims); or tap the card, then tap where it goes.
+//! Playing: drag a card from your hand to your field to play it, or onto what it is aimed
+//! at, a unit onto what it attacks (an arrow aims); or tap the card, then tap where it goes.
+//!
+//! The table, top to bottom: the bot's hand (backs), its plate (life, Shields, Energy), its
+//! field with its deck and discard pile, the log, then the player's field, hand and plate.
 
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -25,8 +28,10 @@ use arbiter_x_kit::input::Input;
 use arbiter_x_kit::time::Instant;
 use arbiter_x_kit::widgets::Ui;
 use arbiter_x_lantern::bot::{Bot, EASY, HARD, bot};
-use arbiter_x_lantern::cards::{Kind, Spell};
-use arbiter_x_lantern::{Choice, End, Event, LanternDuel, Setup, Target, Unit, View};
+use arbiter_x_lantern::cards::{self, Aim, Kind};
+use arbiter_x_lantern::{
+	Choice, End, Event, FIELD, LanternDuel, SHIELDS, SeatView, Setup, Target, Unit,
+};
 use skia_safe::{Canvas, Point, Rect};
 
 use arbiter_x_kit::text::{Look, Text};
@@ -42,10 +47,13 @@ const BOT_PACE: Duration = Duration::from_millis(650);
 const MARGIN: f32 = 16.0;
 /// Lines of the log kept on screen.
 const LOG_LINES: usize = 3;
+/// A card of a pile or of the bot's hand, beside a card of a field.
+const SMALL: f32 = 0.62;
+const PILE_GAP: f32 = 12.0;
 
 /// What moves or carries an effect on the table: a card, a player's plate, a player's
-/// field, a player's deck (on its plate: where a card drawn leaves from). An effect follows
-/// it where it is drawn now.
+/// field, a player's deck (its pile, or on its plate: where a card drawn leaves from). An
+/// effect follows it where it is drawn now.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 enum Spot {
 	Card(ObjectId),
@@ -63,6 +71,8 @@ enum Hit {
 	Unit(ObjectId),
 	/// A player's plate: the player itself, as a target.
 	Face(PlayerId),
+	/// A player's discard pile: its top card is read there.
+	Discard(PlayerId),
 }
 
 /// A button of the table or of the panel at a game's end: the kit's widgets.
@@ -85,9 +95,11 @@ struct Shown {
 	spent: bool,
 }
 
-/// Where the table's rows are, top to bottom: the bot's plate, its field, the log and End
-/// turn, the player's field, the hint, the hand, the player's plate.
+/// Where the table's rows are, top to bottom: the bot's hand, its plate, its field, the log
+/// and End turn, the player's field, the hint, the hand, the player's plate.
 struct Rows {
+	/// How much of the bot's hand shows under the window's top edge.
+	peek: f32,
 	top: f32,
 	plate_h: f32,
 	plate_w: f32,
@@ -116,7 +128,7 @@ pub struct Duel;
 static GAME: Game = Game {
 	id: "lantern",
 	name: "Lantern Duel",
-	line: "A small duel of units and spells: the example game. It needs no pack.",
+	line: "A small duel of units, spells and Shields: the example game. It needs no pack.",
 };
 
 impl Entry for Duel {
@@ -299,8 +311,7 @@ impl Table {
 		let rows = self.rows();
 		let plates = [self.plate_rect(&rows, ME), self.plate_rect(&rows, BOT)];
 		let plate = move |player: PlayerId| plates[player.index()];
-		// A card that comes from a deck or the bot's hand leaves its player's plate.
-		let leaving = |player: PlayerId| Self::deck_spot(plate(player));
+		let decks = [self.deck_rect(&rows, ME), self.deck_rect(&rows, BOT)];
 		let place = |target: Target| match target {
 			Target::Player(player) => Some(plate(player)),
 			Target::Unit(id) => before
@@ -337,7 +348,7 @@ impl Table {
 					let Some((_, to)) = after.iter().find(|(id, _)| *id == card.id) else {
 						continue;
 					};
-					let from = leaving(ME);
+					let from = decks[ME.index()];
 					self.stage.fly(
 						&mut lanes,
 						Some(Spot::Card(card.id)),
@@ -354,20 +365,22 @@ impl Table {
 					card,
 					target,
 				} => {
-					if player == BOT && card.kind.is_unit() {
-						self.stage.moves.glide(Spot::Card(card.id), leaving(BOT));
-					}
 					let Some(target) = target else {
 						continue;
 					};
 					let Some(rect) = place(target) else {
 						continue;
 					};
+					// A unit aims from where it now stands, a spell from its player.
+					let (from, start) = match place(Target::Unit(card.id)) {
+						Some(stands) if card.kind.is_unit() => (Spot::Card(card.id), stands),
+						_ => (Spot::Plate(player), plate(player)),
+					};
 					(
 						rect,
-						Some(Spot::Plate(player)),
+						Some(from),
 						Some(spot_of(target)),
-						Effect::Aim(plate(player).center()),
+						Effect::Aim(start.center()),
 					)
 				}
 				Event::Attacked { unit, target, .. } => {
@@ -391,6 +404,19 @@ impl Table {
 					),
 					None => continue,
 				},
+				Event::Shielded { player, broke } => {
+					let word = if broke { "Shield" } else { "Shielded" };
+					self.stage
+						.fx
+						.stamp_on(Some(Spot::Plate(player)), word, plate(player));
+					continue;
+				}
+				Event::Healed { player, amount } if amount > 0 => (
+					plate(player),
+					None,
+					Some(Spot::Plate(player)),
+					Effect::Gain(u32::from(amount), "life", None),
+				),
 				// It has left the table: it dies where it stood.
 				Event::Died { card, .. } => match before.get(&Spot::Card(card.id)) {
 					Some((rect, _)) => (*rect, None, None, Effect::Kill(card.kind)),
@@ -407,7 +433,8 @@ impl Table {
 	// ==================
 
 	/// The card or unit under a press, held with the places the rules let it go: a card
-	/// without a target to the player's field, a Spark or an attack to each of its targets.
+	/// without a target to the player's field, a card that aims or an attack to each of its
+	/// targets.
 	fn pick_up(&self, hit: Hit, point: Point) -> Option<(ObjectId, Hold<Choice>)> {
 		let (Hit::Card(id) | Hit::Unit(id)) = hit else {
 			return None;
@@ -452,24 +479,26 @@ impl Table {
 		if drops.is_empty() {
 			return None;
 		}
-		// What an attack may not aim at says why: a Guard stands in the way.
+		// A Guard closes its player to attacks and to what may aim at a player: the plate says
+		// why.
 		let mut refused = Vec::new();
-		if attack {
-			let units = state
-				.seat(BOT)
-				.field
-				.iter()
-				.map(|unit| Target::Unit(unit.card.id));
-			for target in units.chain([Target::Player(BOT)]) {
-				if let Some(rect) = target_rect(target)
-					&& !drops.iter().any(|drop| drop.rect == rect)
-				{
-					refused.push((rect, "A Guard protects it".to_string()));
-				}
-			}
+		let at_player = attack
+			|| matches!(
+				self.kind_of(id).and_then(|kind| kind.card().effect),
+				Some(cards::Effect::Damage {
+					aim: Aim::Player | Aim::Any,
+					..
+				})
+			);
+		let guarded = |unit: &Unit| unit.card.kind.card().guard;
+		if at_player && state.seat(BOT).field.iter().any(guarded) {
+			refused.push((
+				self.plate_rect(&rows, BOT),
+				"A Guard protects the bot".to_string(),
+			));
 		}
 		let mut hold = Hold::new(home, point, drops).aimed(aim).refusing(refused);
-		// A Spark aims once it leaves the hand; a unit aims from where it stands.
+		// A card aims once it leaves the hand; a unit aims from where it stands.
 		if matches!(hit, Hit::Card(_)) {
 			hold = hold.above(rows.hand - 8.0);
 		}
@@ -530,7 +559,21 @@ impl Table {
 				if owner == ME { "Your" } else { "The bot's" },
 				card.kind.card().name
 			),
-			Event::Drew { .. } | Event::Damaged { .. } | Event::Won { .. } => return None,
+			Event::Shielded {
+				player: ME,
+				broke: true,
+			} => "A Shield broke: you take no damage this turn.".into(),
+			Event::Shielded { broke: true, .. } => {
+				"A Shield broke: the bot takes no damage this turn.".into()
+			}
+			Event::Healed { player, amount } if amount > 0 => {
+				format!("{} gained {amount} life.", who(player))
+			}
+			Event::Drew { .. }
+			| Event::Damaged { .. }
+			| Event::Shielded { .. }
+			| Event::Healed { .. }
+			| Event::Won { .. } => return None,
 		})
 	}
 
@@ -575,7 +618,8 @@ impl Table {
 
 	fn rows(&self) -> Rows {
 		let (_, card_h) = self.card_size();
-		let top = self.safe.0 + 14.0;
+		let peek = if is_compact(self.width) { 30.0 } else { 44.0 };
+		let top = self.safe.0 + peek + 10.0;
 		let bottom = HEIGHT - self.safe.1 - 14.0;
 		let (plate_h, band_h, hint_h) = (52.0, 64.0, 30.0);
 		let free = bottom - top - 2.0 * plate_h - band_h - hint_h - 3.0 * card_h;
@@ -586,6 +630,7 @@ impl Table {
 		let hint = my_field + card_h + gap;
 		let side = if is_compact(self.width) { 150.0 } else { 220.0 };
 		Rows {
+			peek,
 			top,
 			plate_h,
 			plate_w: (self.width - 2.0 * MARGIN - side).min(440.0),
@@ -610,14 +655,58 @@ impl Table {
 		Rect::from_xywh(MARGIN, top, rows.plate_w, rows.plate_h)
 	}
 
-	/// Where a player's deck is on its plate: a card drawn leaves from there.
-	fn deck_spot(plate: Rect) -> Rect {
-		Rect::from_xywh(
-			plate.right - 48.0,
-			plate.top + 4.0,
-			31.0,
-			plate.height() - 8.0,
-		)
+	/// Where a card drawn leaves from: the player's deck, or its plate where no pile shows.
+	fn deck_rect(&self, rows: &Rows, player: PlayerId) -> Rect {
+		match self.piles(rows, player) {
+			Some([deck, _]) => deck,
+			None => {
+				let plate = self.plate_rect(rows, player);
+				Rect::from_xywh(
+					plate.right - 48.0,
+					plate.top + 4.0,
+					31.0,
+					plate.height() - 8.0,
+				)
+			}
+		}
+	}
+
+	/// A small card's size: one of a pile, or of the bot's hand.
+	fn small(&self) -> (f32, f32) {
+		let (width, height) = self.card_size();
+		(width * SMALL, height * SMALL)
+	}
+
+	/// A player's deck and discard pile, at the right end of its field, where the window
+	/// leaves them room beside a full field. Elsewhere the plate counts the cards.
+	fn piles(&self, rows: &Rows, player: PlayerId) -> Option<[Rect; 2]> {
+		let (width, height) = self.small();
+		let (card, _) = self.card_size();
+		let gap = arbiter_x_cardkit::sizes::CARD_GAP;
+		let field = FIELD as f32 * (card + gap) - gap;
+		let mat = self.mat(rows, player);
+		if (mat.width() - field) / 2.0 < 2.0 * width + 3.0 * PILE_GAP {
+			return None;
+		}
+		let deck = Rect::from_xywh(
+			mat.right - PILE_GAP - width,
+			mat.center_y() - height / 2.0,
+			width,
+			height,
+		);
+		Some([deck, deck.with_offset((-(width + PILE_GAP), 0.0))])
+	}
+
+	/// The bot's hand: as many backs as it holds, hanging from the window's top edge.
+	fn their_hand(&self, rows: &Rows, count: usize) -> Vec<Rect> {
+		let (width, height) = self.small();
+		let area = Rect::from_xywh(
+			MARGIN,
+			rows.top - 10.0 - height,
+			self.width - 2.0 * MARGIN,
+			height,
+		);
+		hand::even_row(area, count, width, height, 6.0)
 	}
 
 	/// A player's field: the mat its units stand on.
@@ -631,7 +720,7 @@ impl Table {
 		Rect::from_xywh(MARGIN, top - 8.0, self.width - 2.0 * MARGIN, height + 16.0)
 	}
 
-	/// Every card on the table and where it stands: both fields' units and the player's hand.
+	/// Every card on the table and where it stands: both fields' units and both hands.
 	fn places(&self) -> Vec<(ObjectId, Rect)> {
 		let rows = self.rows();
 		let state = self.engine.state();
@@ -646,6 +735,13 @@ impl Table {
 			hand.iter()
 				.map(|card| card.id)
 				.zip(self.row(hand.len(), rows.hand)),
+		);
+		let theirs = &state.seat(BOT).hand;
+		places.extend(
+			theirs
+				.iter()
+				.map(|card| card.id)
+				.zip(self.their_hand(&rows, theirs.len())),
 		);
 		places
 	}
@@ -748,7 +844,7 @@ impl Table {
 				.map(|(_, rect)| *rect),
 			Spot::Plate(player) => Some(self.plate_rect(&rows, player)),
 			Spot::Field(player) => Some(self.mat(&rows, player)),
-			Spot::Deck(player) => Some(Self::deck_spot(self.plate_rect(&rows, player))),
+			Spot::Deck(player) => Some(self.deck_rect(&rows, player)),
 		};
 		self.stage
 			.draw(&self.text, canvas, place, |canvas, rect, kind| {
@@ -797,7 +893,7 @@ impl Table {
 			rect.width() - 16.0 * scale,
 			84.0 * scale,
 		);
-		let ground = if card.spell.is_some() {
+		let ground = if card.spell {
 			arbiter_x_cardkit::theme::TAG_TIMING
 		} else {
 			arbiter_x_cardkit::theme::CARD_GROUND_NEUTRAL
@@ -806,10 +902,12 @@ impl Table {
 			rounded(art, arbiter_x_cardkit::sizes::RADIUS_TAG),
 			&fill(ground),
 		);
-		let big = match card.spell {
-			None => card.strength.to_string(),
-			Some(Spell::Damage(amount)) => format!("{amount}"),
-			Some(Spell::Draw(count)) => format!("+{count}"),
+		// A unit's strength; a spell's amount.
+		let big = match card.effect {
+			_ if !card.spell => card.strength.to_string(),
+			Some(cards::Effect::Damage { amount, .. }) => amount.to_string(),
+			Some(cards::Effect::Draw(count) | cards::Effect::Heal(count)) => format!("+{count}"),
+			None => String::new(),
 		};
 		self.text.draw(
 			canvas,
@@ -855,10 +953,13 @@ impl Table {
 		let (word, ink) = if look.damage > 0 {
 			(format!("{} damage", look.damage), theme::DANGER_INK)
 		} else {
-			(
-				Self::word(kind).to_string(),
-				arbiter_x_cardkit::theme::INK_TAG,
-			)
+			(Self::word(kind), arbiter_x_cardkit::theme::INK_TAG)
+		};
+		// What it is, or what it takes: a Sacrifice is read before the card is played.
+		let (line, line_ink) = match (card.sacrifice, card.spell) {
+			(0, true) => ("Spell".to_string(), theme::INK_MUTED),
+			(0, false) => ("Unit".to_string(), theme::INK_MUTED),
+			(lost, _) => (format!("Sacrifice {lost}"), theme::DANGER_INK),
 		};
 		self.text.draw(
 			canvas,
@@ -875,22 +976,14 @@ impl Table {
 		);
 		self.text.draw(
 			canvas,
-			if card.spell.is_some() {
-				"Spell"
-			} else {
-				"Unit"
-			},
+			&line,
 			Rect::from_xywh(
 				rect.left + 6.0 * scale,
 				rect.top + 148.0 * scale,
 				rect.width() - 12.0 * scale,
 				18.0 * scale,
 			),
-			Look::new(
-				arbiter_x_cardkit::sizes::TYPE_CARD_TEXT * scale,
-				theme::INK_MUTED,
-			)
-			.center(),
+			Look::new(arbiter_x_cardkit::sizes::TYPE_CARD_TEXT * scale, line_ink).center(),
 		);
 		canvas.draw_rrect(
 			shape,
@@ -901,22 +994,73 @@ impl Table {
 		}
 	}
 
-	fn word(kind: Kind) -> &'static str {
+	/// What a card does, in a word or two.
+	fn word(kind: Kind) -> String {
 		let card = kind.card();
-		match card.spell {
-			Some(Spell::Damage(_)) => "Damage",
-			Some(Spell::Draw(_)) => "Draw",
+		let word = match card.effect {
+			Some(cards::Effect::Damage { aim, .. }) if card.spell => match aim {
+				Aim::Unit => "To a unit",
+				Aim::Player => "To the player",
+				Aim::Any => "To any",
+			},
+			Some(cards::Effect::Damage { amount, .. }) => return format!("Enter: {amount} damage"),
+			Some(cards::Effect::Draw(_)) if card.spell => "Draw",
+			Some(cards::Effect::Draw(count)) => return format!("Enter: draw {count}"),
+			Some(cards::Effect::Heal(amount)) => return format!("Enter: +{amount} life"),
 			None if card.guard => "Guard",
 			None if card.swift => "Swift",
 			None => "Strength",
-		}
+		};
+		word.to_string()
+	}
+
+	/// A card's back: every card of the game has the same.
+	fn back(canvas: &Canvas, rect: Rect) {
+		let scale = rect.width() / arbiter_x_cardkit::sizes::CARD_HAND_W;
+		let radius = arbiter_x_cardkit::sizes::RADIUS_CARD_HAND * scale;
+		let shape = rounded(rect, radius);
+		shadow(canvas, shape, 6.0, 3.0, 0.3);
+		canvas.draw_rrect(shape, &fill(arbiter_x_cardkit::theme::CARD_GROUND_NEUTRAL));
+		let inner = rect.with_inset((7.0 * scale, 7.0 * scale));
+		canvas.draw_rrect(
+			rounded(inner, radius * 0.6),
+			&stroke(theme::LINE_BUTTON, theme::LINE_HAIR_W),
+		);
+		// The lantern: a light in its ring.
+		canvas.draw_circle(
+			rect.center(),
+			16.0 * scale,
+			&stroke(theme::LINE_BUTTON, theme::LINE_HAIR_W),
+		);
+		canvas.draw_circle(rect.center(), 5.0 * scale, &fill(theme::INK_MUTED));
+		canvas.draw_rrect(
+			shape,
+			&stroke(theme::LINE_BUTTON, arbiter_x_cardkit::sizes::CARD_EDGE_W),
+		);
+	}
+
+	/// A Shield's shape in a rect.
+	fn shield(rect: Rect) -> skia_safe::Path {
+		let waist = rect.top + rect.height() * 0.55;
+		skia_safe::Path::polygon(
+			&[
+				Point::new(rect.left, rect.top),
+				Point::new(rect.right, rect.top),
+				Point::new(rect.right, waist),
+				Point::new(rect.center_x(), rect.bottom),
+				Point::new(rect.left, waist),
+			],
+			true,
+			None,
+			None,
+		)
 	}
 
 	/// A card in full, as one line.
 	fn describe(kind: Kind) -> String {
 		let card = kind.card();
 		let mut line = format!("{} · {} Energy", card.name, card.cost);
-		if card.spell.is_none() {
+		if !card.spell {
 			line.push_str(&format!(" · Strength {}", card.strength));
 		}
 		if !card.text.is_empty() {
@@ -928,11 +1072,23 @@ impl Table {
 
 	/// What the line above the hand says: the card under the pointer, else what to do.
 	fn hint(&self) -> String {
+		let state = self.engine.state();
 		let shown = match self.hover {
-			Some(Hit::Card(id) | Hit::Unit(id)) => Some(id),
-			_ => None,
+			Some(Hit::Card(id) | Hit::Unit(id)) => self.kind_of(id),
+			Some(Hit::Discard(player)) => state.seat(player).discard.last().map(|card| card.kind),
+			Some(Hit::Face(player)) => {
+				let seat = state.seat(player);
+				return format!(
+					"{} · {} life · {} Shields: the first damage of a turn breaks one, and none \
+					 is taken that turn.",
+					if player == ME { "You" } else { "The bot" },
+					seat.life.max(0),
+					seat.shields
+				);
+			}
+			None => None,
 		};
-		if let Some(kind) = shown.and_then(|id| self.kind_of(id)) {
+		if let Some(kind) = shown {
 			return Self::describe(kind);
 		}
 		let held = self.held.as_ref().and_then(|(id, hold)| {
@@ -946,51 +1102,130 @@ impl Table {
 				_ => format!("Choose a target for {name}."),
 			},
 			None if self.my_turn() => {
-				"Drag a card to your field or onto a target, a unit onto what it attacks.".into()
+				"Drag a card to your field or onto what it aims at, a unit onto what it attacks."
+					.into()
 			}
 			None => "The bot is playing…".into(),
 		}
 	}
 
-	/// A player's plate: the name, life, Energy and cards. It is the player as a target.
-	fn plate(&self, canvas: &Canvas, rect: Rect, player: PlayerId, view: &View) {
-		let seat = &view.seats[player.index()];
+	/// A player's plate: the name, life, Shields, Energy, and the cards where no pile shows
+	/// them. It is the player as a target.
+	fn plate(&self, canvas: &Canvas, rect: Rect, player: PlayerId, seat: &SeatView, piles: bool) {
 		ui::panel(canvas, rect, false);
 		self.hits.add(rect, Hit::Face(player));
-		let middle = rect.center_y();
-		self.text.label(
-			canvas,
-			if player == ME { "You" } else { "Bot" },
-			rect.left + 14.0,
-			middle + 4.0,
-			theme::TYPE_LABEL * 1.2,
-			if view.turn == player {
-				theme::INK
-			} else {
-				theme::INK_MUTED
-			},
-		);
+		let compact = is_compact(self.width);
+		let turn = self.engine.state().turn == player;
+		let mut left = rect.left + 8.0;
+		if !compact {
+			self.text.label(
+				canvas,
+				if player == ME { "You" } else { "Bot" },
+				rect.left + 14.0,
+				rect.center_y() + 4.0,
+				theme::TYPE_LABEL * 1.2,
+				if turn { theme::INK } else { theme::INK_MUTED },
+			);
+			left += 40.0;
+		}
+		// Life, in a Shield's outline the turn one broke: no damage is taken.
+		let life = Rect::from_xywh(left, rect.top, 50.0, rect.height());
+		if seat.shielded {
+			canvas.draw_path(
+				&Self::shield(life.with_inset((3.0, 4.0))),
+				&stroke(theme::GOOD, 1.5),
+			);
+		}
 		self.text.draw(
 			canvas,
 			&seat.life.max(0).to_string(),
-			Rect::from_xywh(rect.left + 52.0, rect.top, 54.0, rect.height()),
-			Look::new(theme::TEXT_DISPLAY, theme::INK)
-				.display()
-				.center(),
+			life,
+			Look::new(
+				theme::TEXT_DISPLAY,
+				if turn || compact {
+					theme::INK
+				} else {
+					theme::INK_CARD
+				},
+			)
+			.display()
+			.center(),
 		);
-		let stats = format!(
-			"Energy {}/{}   Deck {}   Hand {}",
-			seat.energy,
-			seat.energy_max,
-			seat.deck,
-			seat.hand.len()
-		);
+		left = life.right + 6.0;
+		for index in 0..SHIELDS {
+			let pip = Self::shield(Rect::from_xywh(left, rect.center_y() - 9.0, 14.0, 18.0));
+			if index < seat.shields {
+				canvas.draw_path(&pip, &fill(theme::INK_CARD));
+			} else {
+				canvas.draw_path(&pip, &stroke(theme::LINE_BUTTON, theme::LINE_HAIR_W));
+			}
+			left += 18.0;
+		}
+		let (energy, most, deck) = (seat.energy, seat.energy_max, seat.deck);
+		let stats = match (compact, piles) {
+			(true, _) => format!("E {energy}/{most}  D {deck}"),
+			(false, true) => format!("Energy {energy}/{most}"),
+			(false, false) => format!(
+				"Energy {energy}/{most}   Deck {deck}   Discard {}",
+				seat.discard.len()
+			),
+		};
 		self.text.draw(
 			canvas,
 			&stats,
-			Rect::from_ltrb(rect.left + 112.0, rect.top, rect.right - 12.0, rect.bottom),
-			Look::new(theme::TEXT_BODY, theme::INK_CARD),
+			Rect::from_ltrb(left + 8.0, rect.top, rect.right - 8.0, rect.bottom),
+			Look::new(
+				if compact {
+					theme::TEXT_NOTE
+				} else {
+					theme::TEXT_BODY
+				},
+				theme::INK_CARD,
+			),
 		);
+	}
+
+	/// A player's deck and discard pile: a back and the top card, each with its count.
+	fn draw_piles(&self, canvas: &Canvas, piles: [Rect; 2], player: PlayerId, seat: &SeatView) {
+		let [deck, discard] = piles;
+		let radius = arbiter_x_cardkit::sizes::RADIUS_CARD_SMALL;
+		for (rect, name) in [(deck, "Deck"), (discard, "Discard")] {
+			canvas.draw_rrect(
+				rounded(rect, radius),
+				&stroke(arbiter_x_cardkit::theme::LINE_MAT, theme::LINE_HAIR_W),
+			);
+			self.text.draw(
+				canvas,
+				name,
+				rect,
+				Look::new(theme::TEXT_XS, theme::INK_DISABLED).center(),
+			);
+		}
+		let count = |rect: Rect, cards: usize| {
+			arbiter_x_cardkit::marks::medallion(
+				&self.text,
+				canvas,
+				Point::new(rect.center_x(), rect.bottom - 2.0),
+				12.0,
+				&cards.to_string(),
+			);
+		};
+		if seat.deck > 0 {
+			if seat.deck > 1 {
+				Self::back(canvas, deck.with_offset((0.0, 3.0)));
+			}
+			Self::back(canvas, deck);
+			count(deck, seat.deck);
+		}
+		if let Some(top) = seat.discard.last() {
+			let look = Shown {
+				hover: self.hover == Some(Hit::Discard(player)),
+				..Shown::default()
+			};
+			self.card(canvas, discard, top.kind, look);
+			count(discard, seat.discard.len());
+			self.hits.add(discard, Hit::Discard(player));
+		}
 	}
 
 	fn field(
@@ -1086,6 +1321,7 @@ impl Table {
 		ui::background(&self.text, canvas, self.frame);
 		let rows = self.rows();
 		let Rows {
+			peek,
 			top,
 			plate_h,
 			side,
@@ -1099,8 +1335,11 @@ impl Table {
 
 		// ============
 		//  The plates
-		self.plate(canvas, self.plate_rect(&rows, BOT), BOT, &view);
-		self.plate(canvas, self.plate_rect(&rows, ME), ME, &view);
+		for player in [BOT, ME] {
+			let piles = self.piles(&rows, player).is_some();
+			let seat = &view.seats[player.index()];
+			self.plate(canvas, self.plate_rect(&rows, player), player, seat, piles);
+		}
 		let small = theme::BUTTON_SECONDARY_H;
 		let quit = Rect::from_xywh(
 			self.width - MARGIN - 64.0,
@@ -1130,7 +1369,32 @@ impl Table {
 			let units = &view.seats[player.index()].field;
 			let mat = self.mat(&rows, player);
 			self.field(canvas, &shown, mat, top, player, units);
+			if let Some(piles) = self.piles(&rows, player) {
+				self.draw_piles(canvas, piles, player, &view.seats[player.index()]);
+			}
 		}
+
+		// ============
+		//  The bot's hand
+		let theirs = &view.seats[BOT.index()].hand;
+		canvas.save();
+		canvas.clip_rect(
+			Rect::from_xywh(0.0, self.safe.0, self.width, peek),
+			None,
+			None,
+		);
+		for (card, rest) in theirs.iter().zip(self.their_hand(&rows, theirs.len())) {
+			let spot = Spot::Card(card.id);
+			let (rect, alpha) = (self.stage.rect(spot, rest), self.stage.alpha(spot));
+			if alpha < 1.0 {
+				canvas.save_layer_alpha_f(rect.with_outset((30.0, 30.0)), alpha);
+			}
+			Self::back(canvas, rect);
+			if alpha < 1.0 {
+				canvas.restore();
+			}
+		}
+		canvas.restore();
 
 		// ============
 		//  The log and End turn

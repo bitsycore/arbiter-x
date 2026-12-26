@@ -6,12 +6,12 @@ use arbiter_x_core::search::{AsListed, Budget, Evaluator, Level, SearchBot, WIN}
 
 use crate::{LanternDuel, State, other};
 
-/// A state's worth: life, units on the field, cards in hand.
+/// A state's worth: life and Shields, units on the field, cards in hand, Energy.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Worth;
 
 impl Worth {
-	fn side(state: &State, player: PlayerId) -> [i32; 3] {
+	fn side(state: &State, player: PlayerId) -> [i32; 4] {
 		let seat = state.seat(player);
 		let board: i32 = seat
 			.field
@@ -22,7 +22,13 @@ impl Worth {
 				strength * 6 + (strength - i32::from(unit.damage)) * 4
 			})
 			.sum();
-		[seat.life * 10, board, seat.hand.len() as i32 * 5]
+		[
+			// A Shield is a turn without damage: worth about a unit's attack.
+			seat.life * 10 + i32::from(seat.shields) * 14,
+			board,
+			seat.hand.len() as i32 * 5,
+			i32::from(seat.energy_max) * 6,
+		]
 	}
 }
 
@@ -38,7 +44,7 @@ impl Evaluator<LanternDuel> for Worth {
 	fn terms(&self, state: &State, player: PlayerId) -> Vec<(&'static str, i32)> {
 		let mine = Self::side(state, player);
 		let theirs = Self::side(state, other(player));
-		["life", "board", "cards"]
+		["life", "board", "cards", "energy"]
 			.into_iter()
 			.zip(mine.into_iter().zip(theirs))
 			.map(|(name, (mine, theirs))| (name, mine - theirs))

@@ -6,35 +6,55 @@ no pack and no data file, so it plays with nothing beside the program.
 
 ## The rules
 
-- Each player has 12 life and the same 20-card deck, shuffled, and draws 4 cards.
-- A turn: gain 1 Energy (6 at most) and refill it, draw a card (not the first player's first
-  turn), then play cards, attack with units, and end the turn.
+- Each player has 12 life, three Shields and the same 30-card deck, shuffled, and draws 4
+  cards (the second player 5).
+- A turn: gain 1 Energy maximum (6 at most) and refill Energy, draw a card (not the first
+  player's first turn), then play cards, attack with units, and end the turn.
 - A unit costs Energy and stays on the field (5 units at most). It attacks once a turn, not
   the turn it was played: an enemy unit, or the other player.
 - A unit's strength is the damage it deals and the damage that kills it. Two units that fight
   damage each other at once. Damage stays.
-- **Guard**: while a player has a Guard, attacks on that side must aim at a Guard.
+- **Enter**: some units do something when they enter the field (damage, a card, life).
+- A spell does what it says and goes to the discard pile. A spell that deals damage says
+  what it is aimed at: an enemy unit, the other player, or either. The ones that reach the
+  player cost more.
+- **Guard**: while a player has a Guard, that player is not attacked and no spell is aimed
+  at it. Its units are.
+- **Shields**: the first damage a player would take in a turn breaks one of its Shields
+  instead, and that player takes no damage for the rest of that turn. With no Shield left,
+  damage is taken.
+- **Sacrifice N**: playing the card takes N from its player's Energy maximum, which grows
+  back one a turn. A player with a smaller maximum cannot play it.
 - **Swift**: the unit may attack the turn it is played.
-- A spell does what it says and goes to the discard pile.
 - A player at 0 life loses. So does a player who must draw from an empty deck.
 
 | Card | Copies | Cost | Strength | Text |
 | --- | --- | --- | --- | --- |
-| Lantern Scout | 5 | 1 | 1 | |
-| Gatekeeper | 4 | 2 | 3 | Guard |
-| Dusk Rider | 3 | 3 | 3 | Swift |
+| Lantern Scout | 4 | 1 | 1 | |
+| Gatekeeper | 3 | 2 | 3 | Guard |
+| Lamplighter | 3 | 2 | 2 | Enter: draw a card. |
+| Dusk Rider | 2 | 3 | 3 | Swift |
+| Ember Archer | 3 | 3 | 2 | Enter: deal 2 damage to an enemy unit. |
+| Hearth Keeper | 2 | 3 | 3 | Enter: gain 2 life. |
 | Hill Giant | 2 | 5 | 6 | |
-| Spark | 4 | 1 | spell | Deal 2 damage to an enemy unit or to the other player. |
+| Stone Warden | 2 | 3 | 7 | Sacrifice 2. Guard |
+| Spark | 3 | 1 | spell | Deal 2 damage to an enemy unit. |
+| Firebolt | 2 | 3 | spell | Deal 3 damage to the other player. |
+| Lightning | 1 | 4 | spell | Deal 4 damage to an enemy unit or to the other player. |
 | Insight | 2 | 2 | spell | Draw 2 cards. |
+| Dark Bargain | 1 | 1 | spell | Sacrifice 1. Draw 3 cards. |
+
+The table shows the bot's hand as backs, each player's deck and discard pile beside its
+field (on a narrow window, the plate counts them), and the Shields on each plate.
 
 ## The files
 
 ```
 games/lantern/engine/          arbiter-x-lantern
-	src/cards.rs               the six cards and the deck
+	src/cards.rs               the thirteen cards and the deck
 	src/lib.rs                 the state, the one decision, the rules (impl Ruleset)
 	src/bot.rs                 the bot: the kernel's search and how good a state is
-	tests/games.rs             whole games: they end, replay, and hide what they must
+	tests/games.rs             whole games (they end, replay, hide what they must), then each rule
 games/lantern/client/          axtable-lantern: its table in AxTable, on the card layer (gui/cardkit)
 	src/lib.rs                 the table (a Client) and ENTRY, what AxTable's shell asks of a game
 ```
@@ -53,11 +73,11 @@ One type implements `arbiter_x_core::Ruleset` (`LanternDuel`):
   a card the other player drew has none either.
 - `imagine` deals again what a viewer does not see. The kernel's search plays on such states,
   never on the real one, so a bot cannot cheat.
-- `validate` checks the state: each player still has its 20 cards.
+- `validate` checks the state: each player still has its 30 cards.
 
 The kernel then gives strict play, the journal, replay, undo and bots that search. The bot
 (`bot.rs`) is the kernel's `SearchBot` with one thing of the game's: `Worth`, a score for a
-state (life, units, cards in hand). Its two levels are data (`EASY`, `HARD`).
+state (life and Shields, units, cards in hand, Energy). Its two levels are data (`EASY`, `HARD`).
 
 ## Run it
 

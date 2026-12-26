@@ -215,7 +215,7 @@ the engine lacks is told so. The card format is the game's.
 
 ## 10. How a game plugs in
 
-`games/lantern/` is the example: Lantern Duel, six cards written in Rust, no pack
+`games/lantern/` is the example: Lantern Duel, thirteen cards written in Rust, no pack
 (`games/lantern/README.md`). One type implements `Ruleset`; the kernel then gives strict
 play, the journal, replay, undo and a searching bot (the game adds an `Evaluator`).
 `docs/core/BUILD_YOUR_OWN_GAME.md` lists what to write.
