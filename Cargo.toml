@@ -1,4 +1,5 @@
-# The kernel's workspace: the engine every game runs on, the pack container, the relay, and
+# The kernel's workspace: the engine every game runs on, the pack container, the relay (its
+# server, and the client's side of it), and
 # Lantern Duel, the example of a game. A game with a workspace of its own lives in its
 # folder of `games/` (`games/<id>`, a repository of its own) and is not named here, so this
 # workspace builds without it. The client is another one (`gui/`). Every crate here has
@@ -9,7 +10,8 @@ members = [
 	"core",
 	"pack",
 	"games/lantern/engine",
-	"server",
+	"relay/server",
+	"relay/client",
 ]
 # A game's own workspace is not this one's. It must be said: Cargo, reading a crate another
 # workspace asks for by path, takes the first workspace root it has already read above that

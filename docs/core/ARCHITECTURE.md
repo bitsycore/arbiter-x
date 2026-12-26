@@ -28,7 +28,8 @@ arbiter-x/
 │  ├─ lantern/engine/   arbiter-x-lantern          Lantern Duel: a small game, its cards in code
 │  └─ <id>/             a game with a repository of its own, cloned here (ignored by this
 │                       one): its workspaces (rules, bots, tools; its table) and its data
-├─ server/              arbiter-x-server           AxServer (`axserver`): the relay
+├─ relay/server/        arbiter-x-relay-server     AxServer (`axserver`): the relay
+├─ relay/client/        arbiter-x-relay-client     a client's side of the relay, for any client
 ├─ gui/                 axtable                    the graphical client (its own workspace)
 ├─ tools/               ax.py setup, verify, selfplay
 └─ ax.py                the one entry for every script
@@ -161,7 +162,7 @@ of the game checks that no view leaks a hidden card. `Ruleset::imagine` builds t
 bots search on, from what the viewer may know only: the cards really there are not read.
 
 Today both clients of a network game hold the whole state and check each other
-(`server/README.md`, "What a relay does not protect").
+(`relay/server/README.md`, "What a relay does not protect").
 
 ## 6. Rulesets and rule keys
 
@@ -243,9 +244,9 @@ Only a game's client crate names its engine. How the client is built: `docs/gui/
 
 ## 12. The server
 
-`arbiter-x-server` is a relay: two clients meet by a code and it passes each one's frames
+`arbiter-x-relay-server` is a relay: two clients meet by a code and it passes each one's frames
 to the other, unread. The clients run the game in lockstep and compare state hashes. Its
-protocol, limits and what it does not protect: `server/README.md`.
+protocol, limits and what it does not protect: `relay/server/README.md`.
 
 ## 13. License
 

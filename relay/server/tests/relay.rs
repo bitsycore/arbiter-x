@@ -4,7 +4,7 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use arbiter_x_server::{Limits, SAID, serve, serve_with_status};
+use arbiter_x_relay_server::{Limits, SAID, serve, serve_with_status};
 use futures_util::{SinkExt, StreamExt};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -222,7 +222,7 @@ async fn an_unreadable_hello_is_refused_with_our_words() {
 		assert_eq!(answer["error"], why, "{other}");
 		assert_eq!(
 			answer["protocol"],
-			arbiter_x_server::PROTOCOL,
+			arbiter_x_relay_server::PROTOCOL,
 			"the server's version: {other}"
 		);
 		assert_eq!(

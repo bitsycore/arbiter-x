@@ -106,8 +106,19 @@ gui/src/
 	               their places; fx: damage, a kill, a flight, an arrow to a target, a
 	               stamp, a gain, flights in turn and what waits for them; stage: the
 	               three together, a change, a flight, a tick; hand: the fan, the lifted
-	               card, a centered row; menu: the answers of one place
+	               card, a centered row; menu: the answers of one place; piles: a deck
+	               as backs, a pile's empty place, a hand seen from the other side;
+	               banner: a word across the table as a turn begins; shown: a strip of
+	               revealed cards, a pile opened to be read
 	               (gui/cardkit/src, named here crate::cardkit)
+	thinker.rs     a game's bot off the drawing thread: its own thread, or a browser's
+	               worker (`post`, `Brain`); a game gives its bots and how its games are
+	               played again (`Replay`)
+	(relay/client) how two players reach each other (arbiter-x-relay-client, in the root's
+	               workspace, tied to no client): a code on the local network (native.rs;
+	               web.rs through the page's relay), the common server (conn.rs: a
+	               WebSocket, TLS), a link that outlives a cut (steady.rs); a game gives
+	               its messages (`Talk`) and gets `Host`, `Join`, `Link`
 	loading.rs     the first frame while a game loads; logfile.rs: AxTable.log
 	autosave.rs    background saves
 	alert.rs       the window's call when a game waits for the player; sound.rs: its one sound

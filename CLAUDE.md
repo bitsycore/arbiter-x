@@ -26,7 +26,7 @@ a game's): there is no bug report file. A game's documents are in its folder (`g
 ## Layout
 
 Two Cargo workspaces here, each with its lock file: the kernel's at the root (`core`,
-`pack`, `server`, Lantern Duel's rules) and the client's shell (`gui`). A game with a
+`pack`, `relay/server`, `relay/client`, Lantern Duel's rules) and the client's shell (`gui`). A game with a
 repository of its own adds two: its rules, bots and tools (`games/<id>`) and its table
 (`games/<id>/client`). The root names no game and builds without any. The kernel's and a
 game's rules build into `target`, the clients into `target/gui` (`.cargo/config.toml` at
@@ -44,11 +44,16 @@ the kernel by path with the version it was written for (`arbiter-x-core = { path
   keywords.
 - `pack/`: the pack container every game shares (`arbiter-x-pack`: `Manifest<B>`, pack
   folders and zipped `*.axpak`). What a pack's files mean is each game's.
-- `server/`: AxServer (`arbiter-x-server`, program `axserver`), a relay two players meet on
+- `relay/client/` (`arbiter-x-relay-client`): the client's side of games with another
+  player, for any client (no window, no toolkit): a code on the local network, or the relay
+  from anywhere, with a link that outlives a cut connection. It carries a game's messages
+  (`Talk`) and reads none; what it receives is a stranger's (limits on sizes and counts,
+  names cut to plain letters).
+- `relay/server/`: AxServer (`arbiter-x-relay-server`, program `axserver`), a relay two players meet on
   by a code; it passes their messages unread and keeps the seat of a player whose connection
   ended. Built against hostile input: no `unsafe`, nothing received is run, stored or logged,
-  a limit on every size, time, rate and count (`server/README.md`). A change there keeps
-  `server/tests/relay.rs` passing and adds the hostile case of what it touches.
+  a limit on every size, time, rate and count (`relay/server/README.md`). A change there keeps
+  `relay/server/tests/relay.rs` passing and adds the hostile case of what it touches.
   `--status ADDRESS:PORT` (off by default) answers what is open now as JSON, for the
   machine's own panel and never a port players reach (`serve_with_status`).
 - `games/lantern/`: Lantern Duel (`arbiter-x-lantern`), thirteen cards in code, no pack: how a
@@ -60,8 +65,9 @@ the kernel by path with the version it was written for (`arbiter-x-core = { path
   is committed there.
 - `gui/` (`axtable`, SDL3 + Skia on the GPU, its own workspace): the shell, a library that
   knows no game (the window hosts, the screen that chooses a game, the player's files, the
-  one sound), with `kit/` (`arbiter-x-kit`: the Skia toolkit, no game code), `cardkit/`
-  (`arbiter-x-cardkit`: what card games share on a table, no game code), `kit-demo/`
+  one sound, a bot's thread: `thinker.rs`), with `kit/` (`arbiter-x-kit`: the Skia toolkit,
+  no game code), `cardkit/` (`arbiter-x-cardkit`: what card games share on a table, no game
+  code), `kit-demo/`
   (program `AxKit`, the toolkit's gallery), `scripts/` (`ax.py gui`) and the page of the
   browser build (`gui/web/page/`). A game's client is a crate in its game's folder
   (`games/<id>/client`) that depends on the shell and gives one `axtable::games::Entry`;
@@ -113,7 +119,7 @@ the user's app data (`SDL_GetPrefPath`), not in the repo.
 - **Releases**: one annotated tag per component, component first: `gui-vX.Y.Z`,
   `core-vX.Y.Z`, `server-relay-vX.Y.Z` (a game has its own, in its
   repository). The versions live in `gui/Cargo.toml` (`[workspace.package]`: the shell and
-  its four programs), `core/Cargo.toml` and `server/Cargo.toml`. Cutting one: `cargo audit`
+  its four programs), `core/Cargo.toml` and `relay/server/Cargo.toml`. Cutting one: `cargo audit`
   and `cargo deny check` in each workspace (`deny.toml`), the checks below, the version
   set and committed, then `git tag -a gui-vX.Y.Z -m "..."` and the tag pushed; a tag a game
   needs comes before the game's. An APK that is given away: `gui/android/VERSION_CODE`
@@ -136,7 +142,7 @@ the user's app data (`SDL_GetPrefPath`), not in the repo.
   are checked together before either is pushed (`ax.py verify` covers the games found).
 - **The client** follows `docs/gui/DESIGN.md`: plain UI in the kit, what any card game would
   want in the card layer, only what is one game's in its client.
-- **The server** keeps `server/tests/relay.rs` passing and adds the hostile case of what it
+- **The server** keeps `relay/server/tests/relay.rs` passing and adds the hostile case of what it
   touches.
 - **A game** follows its own notes (`games/<id>/CLAUDE.md`).
 - **Docs** describe what exists.
@@ -156,7 +162,7 @@ failing game prints its own seed. Both run in any terminal and from any director
 command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 - **The client**: `cd gui && cargo test` (the shell, the toolkit, the card layer, the
-  gallery and Lantern Duel's table: 97 tests and two doc tests) and `cargo test` in a
+  gallery and Lantern Duel's table: 104 tests and two doc tests) and `cargo test` in a
   game's `client` (its table's);
   in both, `cargo fmt --all` and clippy (`--workspace --all-targets`); the program with
   every game and the wasm code are compiled by `ax.py gui desktop` and `ax.py gui web`

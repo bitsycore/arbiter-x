@@ -1234,11 +1234,7 @@ impl Table {
 				&cards.to_string(),
 			);
 		};
-		if seat.deck > 0 {
-			if seat.deck > 1 {
-				Self::back(canvas, deck.with_offset((0.0, 3.0)));
-			}
-			Self::back(canvas, deck);
+		if arbiter_x_cardkit::piles::stack(canvas, deck, seat.deck, (0.0, 3.0), Self::back) {
 			count(deck, seat.deck);
 		}
 		if let Some(top) = seat.discard.last() {

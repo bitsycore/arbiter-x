@@ -53,14 +53,14 @@ Each platform's tools: [tools/README.md](tools/README.md) and
 | A game on the kernel | `games/lantern/` | [games/lantern/README.md](games/lantern/README.md), [docs/core/BUILD_YOUR_OWN_GAME.md](docs/core/BUILD_YOUR_OWN_GAME.md) |
 | A game with a repository of its own | `games/<id>/` (cloned there) | its `README.md`, then its working notes (`games/<id>/CLAUDE.md`) |
 | The graphical client | `gui/` | [docs/gui/GUI.md](docs/gui/GUI.md), then [DESIGN](docs/gui/DESIGN.md) before a change |
-| The relay server | `server/` | [server/README.md](server/README.md) |
+| The relay server | `relay/server/` | [relay/server/README.md](relay/server/README.md) |
 
 ## Conventions
 
 - **Rust**: edition 2024, hard tabs (`rustfmt.toml`). `cargo fmt --all` before a commit, in the workspace of what
   changed (the root, `gui`, a game's own and its client's);
   clippy clean with `-D warnings`. Let-chains are the norm. No `unsafe` in `core/` and
-  `server/`.
+  `relay/server/`.
 - **Line endings**: every text file is LF (`.gitattributes`, which also marks the binary
   types). With CRLF, every scenario snapshot reports "outcome changed". A Python script
   that writes text opens it with `newline='\n'`.
@@ -85,7 +85,7 @@ Each platform's tools: [tools/README.md](tools/README.md) and
   that needs the kernel, the shell or the scripts is this repository's commit first, then
   the game's.
 - **The client** follows [docs/gui/DESIGN.md](docs/gui/DESIGN.md).
-- **The server** keeps `server/tests/relay.rs` passing and adds the hostile case of what it
+- **The server** keeps `relay/server/tests/relay.rs` passing and adds the hostile case of what it
   touches.
 - **Documents** describe what exists; an item is removed from its to-do list once done.
 

@@ -126,7 +126,6 @@ pub(super) fn blurred_halo(canvas: &Canvas, shape: RRect, color: Color, reach: f
 
 /// The screen background: the table, lit at its center (`TABLE_LIGHT` to `TABLE_MID` at 60% to
 /// `TABLE`).
-// `gradient_shader` is deprecated in skia-safe 0.159 for `gradient`, which takes `Color4f`.
 pub fn background(painter: &Text, canvas: &Canvas, rect: Rect) {
 	table(painter, canvas, rect, rect);
 }

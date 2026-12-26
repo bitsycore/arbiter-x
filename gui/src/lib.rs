@@ -43,6 +43,7 @@ pub mod logfile;
 mod metal;
 pub mod platform;
 pub mod sound;
+pub mod thinker;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
 

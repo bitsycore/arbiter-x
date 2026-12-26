@@ -180,11 +180,11 @@ zipped into one `*.axpak`; what the files mean is the game's).
 
 ## 8. Playing with someone else
 
-The relay (`server/`, AxServer) knows no game: two clients meet by a code and it passes
+The relay (`relay/server/`, AxServer) knows no game: two clients meet by a code and it passes
 their messages unread. A game's client runs both games in lockstep and compares state
 hashes (`Engine::state_hash`); how its players meet and what its messages are is its own.
 Each game uses its own path on a server (`/endpoints/<id>/`), so one host serves several.
-The protocol and its limits: `server/README.md`.
+The protocol and its limits: `relay/server/README.md`.
 
 ## 9. What is shared, and what may be
 

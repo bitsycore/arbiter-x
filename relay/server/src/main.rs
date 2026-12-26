@@ -1,10 +1,10 @@
-//! `axserver`: runs the common server (`arbiter_x_server::serve`).
+//! `axserver`: runs the common server (`arbiter_x_relay_server::serve`).
 
 #![forbid(unsafe_code)]
 
 use std::net::SocketAddr;
 
-use arbiter_x_server::Limits;
+use arbiter_x_relay_server::Limits;
 
 const USAGE: &str =
 	"usage: axserver [--listen ADDRESS:PORT] [--status ADDRESS:PORT] [--trust-proxy]
@@ -70,7 +70,7 @@ fn main() {
 		eprintln!(
 			"axserver {}: listening on {listen} (protocol {})",
 			env!("CARGO_PKG_VERSION"),
-			arbiter_x_server::PROTOCOL
+			arbiter_x_relay_server::PROTOCOL
 		);
 		let status = match status {
 			Some(address) => {
@@ -80,7 +80,7 @@ fn main() {
 			}
 			None => None,
 		};
-		arbiter_x_server::serve_with_status(listener, status, limits).await
+		arbiter_x_relay_server::serve_with_status(listener, status, limits).await
 	});
 	if let Err(error) = ended {
 		eprintln!("axserver: {error}");

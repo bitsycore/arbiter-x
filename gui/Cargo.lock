@@ -103,7 +103,9 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 name = "axtable"
 version = "0.15.8"
 dependencies = [
+ "arbiter-x-core",
  "arbiter-x-kit",
+ "arbiter-x-lantern",
  "getrandom",
  "js-sys",
  "objc2",
@@ -112,6 +114,8 @@ dependencies = [
  "objc2-quartz-core",
  "sdl3",
  "sdl3-sys",
+ "serde",
+ "serde_json",
  "skia-bindings",
  "skia-safe",
  "wasm-bindgen",

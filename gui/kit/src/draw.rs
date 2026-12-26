@@ -4,8 +4,10 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::Hasher;
 
+use skia_safe::gradient::{Colors, Gradient, Interpolation, shaders};
 use skia_safe::{
-	BlurStyle, Canvas, Color, MaskFilter, Paint, PaintStyle, Point, RRect, Rect, Shader, TileMode,
+	BlurStyle, Canvas, Color, Color4f, MaskFilter, Paint, PaintStyle, Point, RRect, Rect, Shader,
+	TileMode,
 };
 
 /// A gradient along the line `from`..`to`: `stops` places each color (0 to 1), evenly spread
@@ -30,15 +32,8 @@ pub fn linear(from: Point, to: Point, colors: &[Color], stops: Option<&[f32]>) -
 		if let Some(shader) = kept.get(&key) {
 			return Some(shader.clone());
 		}
-		#[allow(deprecated)]
-		let shader = skia_safe::gradient_shader::linear(
-			(from, to),
-			colors,
-			stops,
-			TileMode::Clamp,
-			None,
-			None,
-		)?;
+		let colors = colors4(colors);
+		let shader = shaders::linear_gradient((from, to), &gradient(&colors, stops), None)?;
 		if kept.len() >= GRADIENTS_KEPT {
 			kept.clear();
 		}
@@ -67,8 +62,20 @@ pub fn radial(
 	colors: &[Color],
 	stops: Option<&[f32]>,
 ) -> Option<Shader> {
-	#[allow(deprecated)]
-	skia_safe::gradient_shader::radial(center, radius, colors, stops, TileMode::Clamp, None, None)
+	let colors = colors4(colors);
+	shaders::radial_gradient((center, radius), &gradient(&colors, stops), None)
+}
+
+fn colors4(colors: &[Color]) -> Vec<Color4f> {
+	colors.iter().copied().map(Color4f::from).collect()
+}
+
+/// Skia's description of a gradient: its colors, where each one is, nothing past its ends.
+fn gradient<'a>(colors: &'a [Color4f], stops: Option<&'a [f32]>) -> Gradient<'a> {
+	Gradient::new(
+		Colors::new(colors, stops, TileMode::Clamp, None),
+		Interpolation::default(),
+	)
 }
 
 /// `color` with its alpha multiplied by `alpha` (0 to 1).

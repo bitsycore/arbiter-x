@@ -17,17 +17,25 @@
 //! - [`marks`]: what a table marks its places with, drawn in code: a die, crossed swords, the
 //!   score as diamonds, a medallion, the tray, the chip on what was picked, a question's icon.
 //! - [`menu`]: the answers of one place, when a drop or a press there may mean several.
+//! - [`piles`]: a deck as a back with another under it, a pile's empty place, a hand seen
+//!   from the other side.
+//! - [`banner`]: a word across the table when a turn begins.
+//! - [`shown`]: cards shown over the table: a strip of revealed cards that fades, a pile
+//!   opened to be read.
 //!
 //! A table uses it as: on a press, make a [`hold::Hold`] with the drops the rules allow; on a
 //! move, `Hold::move_to`; on a release, `Hold::target_at` and send what that drop holds.
 //! After every change, `stage::Stage::change` with the cards' places before and after.
 
+pub mod banner;
 pub mod fx;
 pub mod hand;
 pub mod hold;
 pub mod marks;
 pub mod menu;
 pub mod moves;
+pub mod piles;
+pub mod shown;
 pub mod sizes;
 pub mod stage;
 pub mod theme;

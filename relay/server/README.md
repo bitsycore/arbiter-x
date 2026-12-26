@@ -1,6 +1,6 @@
 # AxServer
 
-The common server two players meet on by a code, from anywhere (`arbiter-x-server`, program
+The common server two players meet on by a code, from anywhere (`arbiter-x-relay-server`, program
 `axserver`). It knows no game: any client built on Arbiter X can use it.
 
 **Today it is a relay** (step 1 of 2). One client hosts and is given a code; the other joins
@@ -11,7 +11,7 @@ the game and being its authority, is not built.
 ## Run it
 
 ```bash
-cargo run --release -p arbiter-x-server             # listens on 127.0.0.1:8765
+cargo run --release -p arbiter-x-relay-server             # listens on 127.0.0.1:8765
 ./target/release/axserver --listen 127.0.0.1:8765 --trust-proxy
 ./target/release/axserver --help
 ```

@@ -32,11 +32,11 @@ A game has its own to-do and issues, in its repository.
 - [games/lantern/README.md](../games/lantern/README.md): Lantern Duel, the example game: its
   rules, its files, what a game owes the kernel and the client.
 
-## Common server (`server/`)
+## Common server (`relay/server/`)
 
-- [server/README.md](../server/README.md): AxServer, where two players meet by a code: how
+- [relay/server/README.md](../relay/server/README.md): AxServer, where two players meet by a code: how
   to run it, its protocol, its limits and what it does and does not protect.
-- [server/DEPLOY.md](../server/DEPLOY.md): putting it on a host.
+- [relay/server/DEPLOY.md](../relay/server/DEPLOY.md): putting it on a host.
 
 ## Graphical client (`gui/`)
 

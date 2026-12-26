@@ -5,7 +5,7 @@
 //! every decision themselves, as on a local network. (Later the server runs the game and is
 //! the authority: not built.)
 //!
-//! The protocol, over a WebSocket (TLS is the reverse proxy's, `server/README.md`):
+//! The protocol, over a WebSocket (TLS is the reverse proxy's, `relay/server/README.md`):
 //!
 //! 1. The client's first frame, within `Limits::hello_time`: `{"v":5,"host":true,"id":"…"}`,
 //!    `{"v":5,"join":"CODE","id":"…"}`, or `{"v":5,"back":"CODE","id":"…"}` to come back.

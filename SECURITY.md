@@ -1,13 +1,13 @@
 # Security
 
 Arbiter X has one part that faces the internet: AxServer, the relay two players meet on by a
-code (`server/`). A game's public page uses it for games online. This file says what is in
+code (`relay/server/`). A game's public page uses it for games online. This file says what is in
 scope, how to report a problem, and what not to do against the live server.
 
 ## In scope
 
-- **The relay** (`server/`, `arbiter-x-server`). What it is built to hold against, its limits
-  and what a relay does not protect are in [server/README.md](server/README.md) ("Limits",
+- **The relay** (`relay/server/`, `arbiter-x-relay-server`). What it is built to hold against, its limits
+  and what a relay does not protect are in [relay/server/README.md](relay/server/README.md) ("Limits",
   "What keeps it safe", "What a relay does not protect"). A way past one of those limits, a
   way to make the server run, store or log what a client sent, to crash it, to take another
   player's seat, to read or join a room without its code or password, or to pass a frame off
@@ -41,12 +41,12 @@ Report privately, through GitHub's private vulnerability reporting on the reposi
 "Report a vulnerability". Do not open a public issue for it.
 
 Say what you found, the commit or the build it was found on, and the steps or the code that
-show it. A test in the shape of `server/tests/relay.rs` is the best report for the relay.
+show it. A test in the shape of `relay/server/tests/relay.rs` is the best report for the relay.
 
 ## What not to do against the live server
 
 - Try things against your own server, not the public one: `cargo run --release -p
-  arbiter-x-server` listens on this machine ([server/README.md](server/README.md), "Run it"),
+  arbiter-x-relay-server` listens on this machine ([relay/server/README.md](relay/server/README.md), "Run it"),
   and a client takes its address in Settings.
 - No flooding, no load test, no attempt to exhaust its connections, codes or rooms.
 - No guessing of other players' codes, passwords or seats, and no joining a room you were

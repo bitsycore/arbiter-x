@@ -12,8 +12,8 @@ configuration file, no database and no secret.
 With the Rust version of `rust-toolchain.toml`, from the root of the repository:
 
 ```bash
-cargo test --release --locked -p arbiter-x-server
-cargo build --release --locked -p arbiter-x-server
+cargo test --release --locked -p arbiter-x-relay-server
+cargo build --release --locked -p arbiter-x-relay-server
 ```
 
 The program is `target/release/axserver`. Built for a musl target it is a single static
@@ -23,8 +23,8 @@ file, which runs in an empty container image:
 FROM rust:alpine AS build
 WORKDIR /src
 COPY . .
-RUN cargo test --release --locked -p arbiter-x-server \
-	&& cargo build --release --locked -p arbiter-x-server
+RUN cargo test --release --locked -p arbiter-x-relay-server \
+	&& cargo build --release --locked -p arbiter-x-relay-server
 
 FROM scratch
 COPY --from=build /src/target/release/axserver /axserver

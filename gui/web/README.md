@@ -92,7 +92,7 @@ builds the page for a public site, in a folder to put on a server as it is:
   where each card's image is, plus what has no address. The page streams each image as it
   is drawn. The command refuses to finish with an art pack larger than 2 MB.
 - **No games on the local network** (the page has no relay beside it: `serve.py` is not in
-  the folder). Online games go to the common server (`server/README.md`).
+  the folder). Online games go to the common server (`relay/server/README.md`).
 - **The player's files stay in the browser** (local storage), and the page asks the browser
   to keep them for good (`navigator.storage.persist()`; a browser may refuse, and clearing
   the site's data still removes them: export a deck to keep it elsewhere).

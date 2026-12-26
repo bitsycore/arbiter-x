@@ -435,6 +435,51 @@ impl Flow {
 	}
 }
 
+/// Boxes of `widths`, all `height` high, in rows that wrap: each row centered, the block of
+/// rows centered in `area`, `gap` between boxes and between rows. A row of cards that may
+/// take several lines.
+pub fn wrap_centered(area: Rect, widths: &[f32], height: f32, gap: f32) -> Vec<Rect> {
+	let mut rows: Vec<Vec<f32>> = Vec::new();
+	let mut used = f32::INFINITY;
+	for width in widths {
+		match rows.last_mut() {
+			Some(row) if used + gap + width <= area.width() + 0.5 => row.push(*width),
+			_ => {
+				rows.push(vec![*width]);
+				used = -gap;
+			}
+		}
+		used += gap + width;
+	}
+	let block = rows.len() as f32 * (height + gap) - gap;
+	let mut top = area.center_y() - block / 2.0;
+	let mut slots = Vec::new();
+	for row_widths in rows {
+		let total = row_widths.iter().sum::<f32>() + gap * (row_widths.len() as f32 - 1.0);
+		let mut left = area.center_x() - total / 2.0;
+		for width in row_widths {
+			slots.push(Rect::from_xywh(left, top, width, height));
+			left += width + gap;
+		}
+		top += height + gap;
+	}
+	slots
+}
+
+/// How many rows `wrap_centered` makes of `widths` in `width`.
+pub fn wrap_rows(width: f32, widths: &[f32], gap: f32) -> usize {
+	let mut rows = 0;
+	let mut used = f32::INFINITY;
+	for item in widths {
+		if used + gap + item > width + 0.5 {
+			rows += 1;
+			used = -gap;
+		}
+		used += gap + item;
+	}
+	rows
+}
+
 // ==================
 // MARK: Grid
 // ==================
@@ -499,6 +544,19 @@ impl Grid {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn boxes_wrap_in_centered_rows() {
+		let area = Rect::from_xywh(0.0, 0.0, 100.0, 100.0);
+		let widths = [40.0, 40.0, 40.0];
+		assert_eq!(wrap_rows(100.0, &widths, 10.0), 2);
+		let slots = wrap_centered(area, &widths, 20.0, 10.0);
+		// Two fit a row (40 + 10 + 40), the third goes below; the block is 50 high.
+		assert_eq!(slots[0], Rect::from_xywh(5.0, 25.0, 40.0, 20.0));
+		assert_eq!(slots[1], Rect::from_xywh(55.0, 25.0, 40.0, 20.0));
+		assert_eq!(slots[2], Rect::from_xywh(30.0, 55.0, 40.0, 20.0));
+		assert_eq!(wrap_rows(100.0, &[], 10.0), 0);
+	}
 
 	#[test]
 	fn a_box_is_cut_piece_by_piece() {

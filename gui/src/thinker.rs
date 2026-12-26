@@ -1,0 +1,566 @@
+//! A bot thinking off the drawing thread: a game's session asks it as soon as the bot must
+//! answer and takes the answer when it is there, inside the delay the table waits anyway.
+//! It knows no game: a game gives it its ruleset, its bots (`Decider`) and, for a browser,
+//! how its games are told and played again (`Replay`).
+//!
+//! On the desktop and phones the bot has its own thread. A browser's page has one thread:
+//! there the question goes to the page's worker (`post`), which holds a second copy of the
+//! program and answers with a `Brain`. A worker shares no memory with the page, so the
+//! question travels as the game's script (what the game says is enough to play it again),
+//! which the brain plays again. Until the worker is there, or when it cannot answer, the bot
+//! thinks where it is asked.
+
+use arbiter_x_core::{Decider, Ruleset, Sim};
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+/// How many bots a brain keeps (the two seats, the hints, one more).
+const BOTS_KEPT: usize = 4;
+
+/// Games the bot cannot tell from the real one, by seed (`Engine::imaginer`).
+pub type Worlds<R> = Box<dyn Fn(u64) -> Option<Sim<R>> + Send>;
+
+/// One question for the bot: `at` names it (the journal's length).
+pub struct Ask<R: Ruleset, S> {
+	pub at: usize,
+	pub view: R::View,
+	pub legal: Vec<R::Choice>,
+	pub worlds: Worlds<R>,
+	/// The same question for a bot that shares no memory with the table, when the thinker
+	/// wants it (`Thinker::wants_script`).
+	pub script: Option<S>,
+}
+
+/// Why a bot gave its answer: what the table says of it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Said {
+	/// The answer is the next step of a line chosen earlier, not a new search.
+	pub planned: bool,
+	/// What its line changes in the evaluation, by part.
+	pub gains: Vec<(String, i32)>,
+	/// The other answers it weighed.
+	pub weighed: usize,
+	pub nodes: u32,
+}
+
+pub struct Answer<C> {
+	pub choice: C,
+	/// Why, when the bot searched.
+	pub why: Option<Said>,
+}
+
+struct Reply {
+	at: usize,
+	index: usize,
+	why: Option<Said>,
+}
+
+fn answer<R: Ruleset, S>(bot: &mut dyn Decider<R>, ask: &Ask<R, S>) -> Reply {
+	let index = bot
+		.decide_with(&ask.view, &ask.legal, &ask.worlds)
+		.min(ask.legal.len().saturating_sub(1));
+	Reply {
+		at: ask.at,
+		index,
+		why: bot.explain().map(|said| Said {
+			planned: said.planned,
+			gains: said
+				.gains
+				.iter()
+				.map(|(part, gain)| (part.to_string(), *gain))
+				.collect(),
+			weighed: said.others.len(),
+			nodes: said.nodes,
+		}),
+	}
+}
+
+/// The bot's thread: where its questions go, where its answers come from.
+#[cfg(not(target_arch = "wasm32"))]
+type Worker<R, S> = (
+	std::sync::mpsc::Sender<Ask<R, S>>,
+	std::sync::mpsc::Receiver<Reply>,
+);
+
+/// A game where it stops: what its player sees, the legal answers and the games that player
+/// cannot tell from it.
+pub type Position<R> = (<R as Ruleset>::View, Vec<<R as Ruleset>::Choice>, Worlds<R>);
+
+pub struct Thinker<R: Ruleset, S> {
+	/// The question asked last, and its answers.
+	asked: Option<(usize, Vec<R::Choice>)>,
+	ready: Option<Reply>,
+	/// A bot that answers where it is asked.
+	here: Option<Box<dyn Decider<R>>>,
+	#[cfg(not(target_arch = "wasm32"))]
+	worker: Option<Worker<R, S>>,
+	/// In a browser, for a bot that thinks apart: its name for the page's worker, and the
+	/// bot the worker makes for it (its kind in words, its seed).
+	#[cfg(target_arch = "wasm32")]
+	far: Option<(u32, String, u64)>,
+	/// The question the worker has, kept to answer it here if the worker cannot.
+	#[cfg(target_arch = "wasm32")]
+	waiting: Option<Ask<R, S>>,
+}
+
+impl<R, S> Thinker<R, S>
+where
+	R: Ruleset + 'static,
+	R::View: Send,
+	R::Choice: Send,
+	S: Serialize + Send + 'static,
+{
+	/// A bot that answers where it is asked, at once (one that does not search).
+	pub fn here(bot: Box<dyn Decider<R>>) -> Thinker<R, S> {
+		Thinker {
+			asked: None,
+			ready: None,
+			here: Some(bot),
+			#[cfg(not(target_arch = "wasm32"))]
+			worker: None,
+			#[cfg(target_arch = "wasm32")]
+			far: None,
+			#[cfg(target_arch = "wasm32")]
+			waiting: None,
+		}
+	}
+
+	/// A bot that thinks apart from the drawing: `make` makes it, on a thread of its own
+	/// (here, when the system gives no thread). In a browser it is the page's worker that
+	/// answers, as the bot it makes from `label` and `seed` (`Replay::bot`); `make`'s bot
+	/// answers until the worker is there, and when it cannot.
+	pub fn apart(
+		make: impl FnOnce() -> Box<dyn Decider<R>> + Send + Clone + 'static,
+		label: String,
+		seed: u64,
+	) -> Thinker<R, S> {
+		#[cfg(target_arch = "wasm32")]
+		{
+			let mut thinker = Thinker::here(make());
+			thinker.far = Some((post::name(), label, seed));
+			thinker
+		}
+		#[cfg(not(target_arch = "wasm32"))]
+		{
+			let _ = (label, seed);
+			let (asks, inbox) = std::sync::mpsc::channel::<Ask<R, S>>();
+			let (outbox, replies) = std::sync::mpsc::channel();
+			let made = make.clone();
+			let spawned = std::thread::Builder::new()
+				.name("bot".into())
+				.spawn(move || {
+					let mut bot = made();
+					while let Ok(ask) = inbox.recv() {
+						if outbox.send(answer(bot.as_mut(), &ask)).is_err() {
+							break;
+						}
+					}
+				});
+			match spawned {
+				Ok(_) => Thinker {
+					asked: None,
+					ready: None,
+					here: None,
+					worker: Some((asks, replies)),
+				},
+				Err(_) => Thinker::here(make()),
+			}
+		}
+	}
+
+	/// True when the question named `at` was asked (its answer may not be there yet).
+	pub fn asked(&self, at: usize) -> bool {
+		self.asked.as_ref().is_some_and(|(asked, _)| *asked == at)
+	}
+
+	/// Whether a question should come with the game's script: the bot that will answer it
+	/// shares no memory with the table (a browser's worker).
+	pub fn wants_script(&self) -> bool {
+		#[cfg(target_arch = "wasm32")]
+		{
+			self.far.is_some() && post::on()
+		}
+		#[cfg(not(target_arch = "wasm32"))]
+		false
+	}
+
+	pub fn ask(&mut self, ask: Ask<R, S>) {
+		self.asked = Some((ask.at, ask.legal.clone()));
+		self.ready = None;
+		#[cfg(target_arch = "wasm32")]
+		let Some(ask) = self.send(ask) else {
+			return;
+		};
+		if let Some(bot) = &mut self.here {
+			self.ready = Some(answer(bot.as_mut(), &ask));
+			return;
+		}
+		#[cfg(not(target_arch = "wasm32"))]
+		if let Some((asks, _)) = &self.worker {
+			let _ = asks.send(ask);
+		}
+	}
+
+	/// Hands the question to the page's worker when there is one and the question has its
+	/// script; else gives it back, to be answered here.
+	#[cfg(target_arch = "wasm32")]
+	fn send(&mut self, mut ask: Ask<R, S>) -> Option<Ask<R, S>> {
+		self.waiting = None;
+		let Some((name, bot, seed)) = &self.far else {
+			return Some(ask);
+		};
+		if !post::on() {
+			return Some(ask);
+		}
+		let Some(game) = ask.script.take() else {
+			return Some(ask);
+		};
+		post::ask(&Question {
+			thinker: *name,
+			bot: bot.clone(),
+			bot_seed: *seed,
+			at: ask.at,
+			game,
+		});
+		self.waiting = Some(ask);
+		None
+	}
+
+	/// Takes the worker's answer to the question it has; when it could not answer (a game it
+	/// cannot play again, other cards) or is gone, the bot here answers.
+	#[cfg(target_arch = "wasm32")]
+	fn receive(&mut self, at: usize) {
+		let Some((name, ..)) = &self.far else {
+			return;
+		};
+		if self.waiting.as_ref().is_none_or(|ask| ask.at != at) {
+			return;
+		}
+		match post::verdict(*name, at) {
+			Some(Some((index, why))) => {
+				self.waiting = None;
+				self.ready = Some(Reply { at, index, why });
+			}
+			None if post::on() => {}
+			_ => {
+				if let (Some(ask), Some(bot)) = (self.waiting.take(), &mut self.here) {
+					self.ready = Some(answer(bot.as_mut(), &ask));
+				}
+			}
+		}
+	}
+
+	/// The answer to the question named `at`, once it is there; `wait` stays until it is.
+	pub fn answer(&mut self, at: usize, wait: bool) -> Option<Answer<R::Choice>> {
+		if !self.asked(at) {
+			return None;
+		}
+		#[cfg(not(target_arch = "wasm32"))]
+		if let Some((_, replies)) = &self.worker {
+			// Answers to older questions are dropped.
+			while self.ready.as_ref().is_none_or(|reply| reply.at != at) {
+				let next = if wait {
+					replies.recv().ok()
+				} else {
+					replies.try_recv().ok()
+				};
+				match next {
+					Some(reply) => self.ready = Some(reply),
+					None => break,
+				}
+			}
+		}
+		// A page cannot wait for its worker: the answer is taken on a later frame.
+		#[cfg(target_arch = "wasm32")]
+		{
+			let _ = wait;
+			self.receive(at);
+		}
+		let reply = self.ready.take_if(|reply| reply.at == at)?;
+		let (_, legal) = self.asked.take()?;
+		Some(Answer {
+			choice: legal
+				.get(reply.index.min(legal.len().saturating_sub(1)))?
+				.clone(),
+			why: reply.why,
+		})
+	}
+}
+
+// ==================
+// MARK: A bot elsewhere
+// ==================
+
+/// A question as it travels: which thinker asks, the bot to answer as, and the game.
+#[derive(Serialize, Deserialize)]
+struct Question<S> {
+	thinker: u32,
+	/// The bot's kind, in the game's words.
+	bot: String,
+	bot_seed: u64,
+	at: usize,
+	game: S,
+}
+
+/// The answer as it travels back: the place of the answer among the legal ones and why, or
+/// none when the question could not be answered there.
+#[derive(Serialize, Deserialize)]
+struct Verdict {
+	thinker: u32,
+	at: usize,
+	answer: Option<(usize, Option<Said>)>,
+}
+
+/// A question as text: what a `Thinker` sends in a browser (a game's tests of its `Replay`).
+pub fn question_text<S: Serialize>(
+	thinker: u32,
+	bot: &str,
+	seed: u64,
+	at: usize,
+	game: S,
+) -> String {
+	serde_json::to_string(&Question {
+		thinker,
+		bot: bot.to_string(),
+		bot_seed: seed,
+		at,
+		game,
+	})
+	.unwrap_or_default()
+}
+
+/// The place of the answer a verdict (as text) gives, if it gives one.
+pub fn verdict_index(text: &str) -> Option<usize> {
+	let verdict: Verdict = serde_json::from_str(text).ok()?;
+	verdict.answer.map(|(index, _)| index)
+}
+
+/// What a game gives a place that shares no memory with its table: how a question's game is
+/// played again there, and the bot a thinker named.
+pub trait Replay<R: Ruleset> {
+	/// A game as it travels: enough to play it again, and the seat that must answer.
+	type Script: DeserializeOwned;
+
+	/// The game `script` tells, where it stops. None when it cannot be played here, ends
+	/// elsewhere or asks nothing.
+	fn position(&mut self, script: &Self::Script) -> Option<Position<R>>;
+
+	/// The bot a thinker named `label` (`Thinker::apart`), with its seed.
+	fn bot(&self, label: &str, seed: u64) -> Option<Box<dyn Decider<R>>>;
+}
+
+/// The bots of a place that shares no memory with the table (a browser's worker): it plays
+/// each question's game again from its script and answers as the thinker's own bot would.
+pub struct Brain<R: Ruleset, P: Replay<R>> {
+	replay: P,
+	/// A bot for each thinker that asked, the oldest first.
+	bots: Vec<(u32, Box<dyn Decider<R>>)>,
+}
+
+impl<R: Ruleset, P: Replay<R>> Brain<R, P> {
+	pub fn new(replay: P) -> Brain<R, P> {
+		Brain {
+			replay,
+			bots: Vec::new(),
+		}
+	}
+
+	/// Answers a question (text, as `Thinker` sends it) with a verdict (text); nothing for
+	/// text that is no question.
+	pub fn think(&mut self, question: &str) -> String {
+		let Ok(question) = serde_json::from_str::<Question<P::Script>>(question) else {
+			return String::new();
+		};
+		let verdict = Verdict {
+			thinker: question.thinker,
+			at: question.at,
+			answer: self.answer(&question),
+		};
+		serde_json::to_string(&verdict).unwrap_or_default()
+	}
+
+	fn answer(&mut self, question: &Question<P::Script>) -> Option<(usize, Option<Said>)> {
+		let (view, legal, worlds) = self.replay.position(&question.game)?;
+		if legal.is_empty() {
+			return None;
+		}
+		let ask = Ask::<R, ()> {
+			at: question.at,
+			view,
+			legal,
+			worlds,
+			script: None,
+		};
+		if !self.bots.iter().any(|(name, _)| *name == question.thinker) {
+			let bot = self.replay.bot(&question.bot, question.bot_seed)?;
+			if self.bots.len() >= BOTS_KEPT {
+				self.bots.remove(0);
+			}
+			self.bots.push((question.thinker, bot));
+		}
+		let (_, bot) = self
+			.bots
+			.iter_mut()
+			.find(|(name, _)| *name == question.thinker)?;
+		let reply = answer(bot.as_mut(), &ask);
+		Some((reply.index, reply.why))
+	}
+}
+
+// ==================
+// MARK: The page's worker
+// ==================
+
+/// The mail between the thinkers of a browser's page and its worker: questions wait here
+/// for the page to carry them (`asks`), and it brings the verdicts back (`answered`).
+#[cfg(target_arch = "wasm32")]
+pub mod post {
+	use std::cell::{Cell, RefCell};
+
+	use super::{Question, Said, Verdict};
+
+	/// Verdicts kept at most (those of thinkers that are gone are never taken).
+	const KEPT: usize = 16;
+
+	thread_local! {
+		static ON: Cell<bool> = const { Cell::new(false) };
+		static NAMES: Cell<u32> = const { Cell::new(0) };
+		static OUT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+		static IN: RefCell<Vec<Verdict>> = const { RefCell::new(Vec::new()) };
+	}
+
+	/// Whether the page has a worker that answers.
+	pub fn on() -> bool {
+		ON.get()
+	}
+
+	/// The page's worker is ready, or gone: what waited for it is dropped then, and the
+	/// thinkers answer where they are.
+	pub fn ready(on: bool) {
+		ON.set(on);
+		if !on {
+			OUT.with_borrow_mut(Vec::clear);
+			IN.with_borrow_mut(Vec::clear);
+		}
+	}
+
+	/// A name for a new thinker.
+	pub(super) fn name() -> u32 {
+		NAMES.set(NAMES.get().wrapping_add(1));
+		NAMES.get()
+	}
+
+	pub(super) fn ask<S: serde::Serialize>(question: &Question<S>) {
+		if let Ok(text) = serde_json::to_string(question) {
+			OUT.with_borrow_mut(|out| out.push(text));
+		}
+	}
+
+	/// The questions to carry to the worker, each once.
+	pub fn asks() -> Vec<String> {
+		OUT.with_borrow_mut(std::mem::take)
+	}
+
+	/// A verdict the worker gave. True when it was one.
+	pub fn answered(text: &str) -> bool {
+		let Ok(verdict) = serde_json::from_str::<Verdict>(text) else {
+			return false;
+		};
+		IN.with_borrow_mut(|kept| {
+			if kept.len() >= KEPT {
+				kept.remove(0);
+			}
+			kept.push(verdict);
+		});
+		true
+	}
+
+	/// The verdict for `thinker`'s question named `at`, if it came (its older ones are
+	/// dropped): the answer, or none when the worker could not give one.
+	#[allow(clippy::type_complexity)]
+	pub(super) fn verdict(thinker: u32, at: usize) -> Option<Option<(usize, Option<Said>)>> {
+		IN.with_borrow_mut(|kept| {
+			let mut found = None;
+			kept.retain_mut(|verdict| {
+				if verdict.thinker != thinker {
+					return true;
+				}
+				if verdict.at == at {
+					found = Some(verdict.answer.take());
+				}
+				false
+			});
+			found
+		})
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use arbiter_x_core::{Engine, Pending, Policy, RandomBot, Viewer};
+	use arbiter_x_lantern::{LanternDuel, Setup};
+
+	/// A bot that always gives the last legal answer.
+	struct Last;
+
+	impl Decider<LanternDuel> for Last {
+		fn decide(
+			&mut self,
+			_view: &<LanternDuel as Ruleset>::View,
+			legal: &[<LanternDuel as Ruleset>::Choice],
+		) -> usize {
+			legal.len() - 1
+		}
+	}
+
+	fn ask(at: usize) -> Ask<LanternDuel, ()> {
+		let game = Engine::new(LanternDuel, Setup, 7, Policy::competitive()).expect("a game");
+		let Pending::Awaiting { player, .. } = game.pending() else {
+			panic!("a new game asks its first player");
+		};
+		let player = *player;
+		Ask {
+			at,
+			view: game.view(Viewer::Player(player)),
+			legal: game.legal_choices(player),
+			worlds: Box::new(|_| None),
+			script: None,
+		}
+	}
+
+	#[test]
+	fn a_bot_here_answers_at_once_and_only_the_question_asked() {
+		let mut thinker = Thinker::<LanternDuel, ()>::here(Box::new(Last));
+		let question = ask(3);
+		let last = question.legal.last().cloned();
+		thinker.ask(question);
+		assert!(thinker.asked(3) && !thinker.asked(2));
+		assert!(
+			thinker.answer(2, false).is_none(),
+			"another question's answer"
+		);
+		assert_eq!(thinker.answer(3, false).map(|answer| answer.choice), last);
+		assert!(
+			thinker.answer(3, false).is_none(),
+			"an answer is given once"
+		);
+	}
+
+	#[cfg(not(target_arch = "wasm32"))]
+	#[test]
+	fn a_bot_apart_answers_the_last_question_asked() {
+		let mut thinker = Thinker::<LanternDuel, ()>::apart(
+			|| Box::new(RandomBot::new(1)) as Box<dyn Decider<LanternDuel>>,
+			"random".into(),
+			1,
+		);
+		assert!(!thinker.wants_script());
+		thinker.ask(ask(1));
+		let question = ask(2);
+		let legal = question.legal.clone();
+		thinker.ask(question);
+		let answer = thinker.answer(2, true).expect("an answer");
+		assert!(legal.contains(&answer.choice));
+	}
+}

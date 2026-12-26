@@ -31,12 +31,14 @@ arbiter-x/
 │  └─ <id>/                     a game with a repository of its own, cloned here (below)
 ├─ gui/                         axtable      the graphical client's shell, no game in it (its own workspace)
 │  ├─ kit/                      arbiter-x-kit          reusable Skia toolkit, no game code
-│  ├─ cardkit/                  arbiter-x-cardkit      what card games share on a table: held cards, drops, glides, effects, the hand, menus
+│  ├─ cardkit/                  arbiter-x-cardkit      what card games share on a table: held cards, drops, glides, effects, the hand, piles, menus
 │  ├─ kit-demo/                 AxKit                  the toolkit's gallery
 │  ├─ desktop/ android/ ios/ web/                  one program per platform; the build adds the games found
 │  ├─ assets/                   icon and logo (the fonts are in kit/assets/fonts)
 │  └─ scripts/                  build, package and ship the client (README inside)
-├─ server/                      arbiter-x-server   AxServer: the relay two players meet on by a code (README inside)
+├─ relay/
+│  ├─ server/                   arbiter-x-relay-server   AxServer: the relay two players meet on by a code (README inside)
+│  └─ client/                   arbiter-x-relay-client   a client's side of it, for any client: host, join, a link that outlives a cut
 ├─ tools/                       ax.py setup, verify, selfplay (README inside)
 ├─ ax.py                        the one entry for every script (python3 ax.py -h)
 └─ docs/                        to-do; core/, gui/ (index inside)

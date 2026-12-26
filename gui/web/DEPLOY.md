@@ -47,7 +47,7 @@ Copy the folder to the server and serve it under one path (`/GAME/` here), over 
   must check each time (it downloads again only what changed).
 - The path ends with a slash: redirect `/GAME` to `/GAME/` (the page asks for its files
   beside itself).
-- Online games use the common server on its own path (`../../server/DEPLOY.md`). Nothing
+- Online games use the common server on its own path (`../../relay/server/DEPLOY.md`). Nothing
   here depends on it.
 
 ## 3. Reverse proxy
