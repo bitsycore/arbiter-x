@@ -956,9 +956,7 @@ impl Table {
 		} else {
 			(Self::word(kind), arbiter_x_cardkit::theme::INK_TAG)
 		};
-		if card.sacrifice > 0 {
-			self.sacrifice(canvas, art, card.sacrifice, scale);
-		}
+		Self::sacrifice(canvas, rect, card.sacrifice, scale);
 		self.text.draw(
 			canvas,
 			&word.to_uppercase(),
@@ -1013,50 +1011,31 @@ impl Table {
 		word.to_string()
 	}
 
-	/// A Sacrifice's mark, in the corner of a card's picture: a cracked Energy disc and what
-	/// the card takes from the Energy maximum.
-	fn sacrifice(&self, canvas: &Canvas, art: Rect, lost: u8, scale: f32) {
-		let tag = Rect::from_xywh(
-			art.right - 42.0 * scale,
-			art.top + 4.0 * scale,
-			38.0 * scale,
-			20.0 * scale,
-		);
-		canvas.draw_rrect(rounded(tag, tag.height() / 2.0), &fill(theme::TABLE));
-		canvas.draw_rrect(
-			rounded(tag, tag.height() / 2.0),
-			&stroke(theme::DANGER_INK, theme::LINE_HAIR_W),
-		);
-		// The disc, as the cost's, broken in two by a crack.
-		let radius = 6.5 * scale;
-		let disc = Point::new(tag.left + 10.0 * scale, tag.center_y());
-		canvas.draw_circle(disc, radius, &fill(theme::DANGER_INK));
-		let at = |x: f32, y: f32| Point::new(disc.x + x * radius, disc.y + y * radius);
-		let crack = skia_safe::Path::polygon(
-			&[
-				at(0.35, -1.2),
-				at(-0.3, -0.25),
-				at(0.35, 0.2),
-				at(-0.3, 1.2),
-			],
-			false,
-			None,
-			None,
-		);
-		canvas.draw_path(&crack, &stroke(theme::TABLE, 1.8 * scale));
-		self.text.draw(
-			canvas,
-			&format!("-{lost}"),
-			Rect::from_ltrb(
-				disc.x + radius,
-				tag.top,
-				tag.right - 3.0 * scale,
-				tag.bottom,
-			),
-			Look::new(theme::TYPE_BODY * scale, theme::DANGER_INK)
-				.bold()
-				.center(),
-		);
+	/// A card's Sacrifice, under its cost: one cracked Energy disc for each Energy its player's
+	/// maximum loses.
+	fn sacrifice(canvas: &Canvas, rect: Rect, lost: u8, scale: f32) {
+		let radius = 8.0 * scale;
+		for index in 0..lost {
+			let disc = Point::new(
+				rect.left + 18.0 * scale,
+				rect.top + (42.0 + 19.0 * f32::from(index)) * scale,
+			);
+			canvas.draw_circle(disc, radius + 1.5 * scale, &fill(theme::TABLE));
+			canvas.draw_circle(disc, radius, &fill(theme::DANGER_INK));
+			let at = |x: f32, y: f32| Point::new(disc.x + x * radius, disc.y + y * radius);
+			let crack = skia_safe::Path::polygon(
+				&[
+					at(0.35, -1.2),
+					at(-0.3, -0.25),
+					at(0.35, 0.2),
+					at(-0.3, 1.2),
+				],
+				false,
+				None,
+				None,
+			);
+			canvas.draw_path(&crack, &stroke(theme::TABLE, 2.0 * scale));
+		}
 	}
 
 	/// A card's back: every card of the game has the same.

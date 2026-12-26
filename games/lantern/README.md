@@ -46,7 +46,7 @@ no pack and no data file, so it plays with nothing beside the program.
 
 The table shows the bot's hand as backs, each player's deck and discard pile beside its
 field (on a narrow window, the plate counts them), and the Shields on each plate. A card
-with a Sacrifice carries a cracked Energy disc and what it takes.
+with a Sacrifice carries a cracked Energy disc under its cost for each Energy it takes.
 
 ## The files
 
