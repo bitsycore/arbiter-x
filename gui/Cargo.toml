@@ -16,8 +16,8 @@ publish = false
 # desktop program; the others are built by their scripts (ax.py gui apk,
 # ax.py gui ios, ax.py gui web).
 [workspace]
-members = [".", "kit", "kit-demo", "cardkit", "../games/lantern/client", "desktop", "android", "ios", "web"]
-default-members = [".", "kit", "kit-demo", "cardkit", "../games/lantern/client", "desktop"]
+members = [".", "ax-kit", "ax-kit-demo", "ax-kit-cards", "../games/lantern/client", "desktop", "android", "ios", "web"]
+default-members = [".", "ax-kit", "ax-kit-demo", "ax-kit-cards", "../games/lantern/client", "desktop"]
 
 # Written once for every crate here. The version is the client's (tagged `gui-vX.Y.Z`,
 # read here by `scripts/build.py`): the client and its four wrappers carry it; the kit, the
@@ -34,8 +34,8 @@ license = "MIT"
 axtable = { path = "." }
 axtable-lantern = { path = "../games/lantern/client" }
 arbiter-x-core = { path = "../core" }
-arbiter-x-kit = { path = "kit" }
-arbiter-x-cardkit = { path = "cardkit" }
+ax-kit = { path = "ax-kit" }
+ax-kit-cards = { path = "ax-kit-cards" }
 skia-safe = { version = "0.159", features = ["textlayout"] }
 sdl3 = "0.23"
 sdl3-sys = "0.7"
@@ -54,8 +54,8 @@ name = "axtable"
 path = "src/lib.rs"
 
 [dependencies]
-# The reusable UI layer on Skia (`kit/`): placement, image cache, hits, scrolling, motion.
-arbiter-x-kit.workspace = true
+# The reusable UI layer on Skia (`ax-kit/`): placement, image cache, hits, scrolling, motion.
+ax-kit.workspace = true
 skia-safe.workspace = true
 # A game's bot thinking off the drawing thread (`src/thinker.rs`): the kernel's `Decider`,
 # and its questions as text for a browser's worker.

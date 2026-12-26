@@ -29,12 +29,12 @@ arbiter-x/
 ├─ games/
 │  ├─ lantern/                  arbiter-x-lantern  Lantern Duel: a small game with its cards in code (README inside)
 │  └─ <id>/                     a game with a repository of its own, cloned here (below)
-├─ gui/                         axtable      the graphical client's shell, no game in it (its own workspace)
-│  ├─ kit/                      arbiter-x-kit          reusable Skia toolkit, no game code
-│  ├─ cardkit/                  arbiter-x-cardkit      what card games share on a table: held cards, drops, glides, effects, the hand, piles, menus
-│  ├─ kit-demo/                 AxKit                  the toolkit's gallery
+├─ gui/                         axtable            the graphical client's shell, no game in it (its own workspace)
+│  ├─ ax-kit/                   ax-kit             AxKit: the reusable Skia toolkit, no game code
+│  ├─ ax-kit-cards/             ax-kit-cards       AxKitCards: what card games share on a table: held cards, drops, glides, effects, the hand, piles, menus
+│  ├─ ax-kit-demo/              AxKitDemo          the toolkit's gallery
 │  ├─ desktop/ android/ ios/ web/                  one program per platform; the build adds the games found
-│  ├─ assets/                   icon and logo (the fonts are in kit/assets/fonts)
+│  ├─ assets/                   icon and logo (the fonts are in ax-kit/assets/fonts)
 │  └─ scripts/                  build, package and ship the client (README inside)
 ├─ relay/
 │  ├─ server/                   arbiter-x-relay-server   AxServer: the relay two players meet on by a code (README inside)
@@ -87,7 +87,7 @@ security problem is reported privately: [SECURITY.md](SECURITY.md).
 
 ## License and notices
 
-The code is under the [MIT license](LICENSE). The fonts in `gui/kit/assets/fonts/` are under the
+The code is under the [MIT license](LICENSE). The fonts in `gui/ax-kit/assets/fonts/` are under the
 SIL Open Font License (their license files are beside them). The sound in
 `gui/assets/sounds/` is a recording by HaelDB (OpenGameArt), under CC0.
 

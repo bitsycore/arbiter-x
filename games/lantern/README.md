@@ -56,7 +56,7 @@ games/lantern/engine/          arbiter-x-lantern
 	src/lib.rs                 the state, the one decision, the rules (impl Ruleset)
 	src/bot.rs                 the bot: the kernel's search and how good a state is
 	tests/games.rs             whole games (they end, replay, hide what they must), then each rule
-games/lantern/client/          axtable-lantern: its table in AxTable, on the card layer (gui/cardkit)
+games/lantern/client/          axtable-lantern: its table in AxTable, on the card layer (gui/ax-kit-cards)
 	src/lib.rs                 the table (a Client) and ENTRY, what AxTable's shell asks of a game
 ```
 
@@ -103,7 +103,7 @@ desktop` packages Lantern Duel alone. In a browser with several games: `?game=la
    The shell's manifest never names it.
 3. In its `games/<id>/ax_game.py`, `CLIENT` and `CLIENT_CRATE` (`tools/axgames.py`):
    `ax.py gui ...` then writes the program with it beside the other games found. The card
-   layer (`gui/cardkit`) gives it drag and drop, gliding cards, the hand's fan and the usual
+   layer (`gui/ax-kit-cards`) gives it drag and drop, gliding cards, the hand's fan and the usual
    effects: the game says what each drop sends and draws its card faces.
 
 Where such a game lives (a repository of its own, cloned into `games/<id>`), its packs, its

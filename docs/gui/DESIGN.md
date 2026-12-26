@@ -37,9 +37,9 @@ track (`ui::segment`), a page's views are tabs on a rail (`ui::tab`), filters ar
   ivory line.
 - No player colors: a filled dot is yours, an outline theirs or open.
 - Faces: Fraunces semibold for titles and card names, Inter for the rest; both built in
-  (`gui/kit/assets/fonts/`, OFL).
+  (`gui/ax-kit/assets/fonts/`, OFL).
 - Colors and sizes come from a theme only: the kit's `theme.rs` for what any screen uses,
-  `cardkit::theme` and `cardkit::sizes` for what a card table adds, a game's own `theme.rs`
+  `ax_kit_cards::theme` and `ax_kit_cards::sizes` for what a card table adds, a game's own `theme.rs`
   and `sizes.rs` for what only it has. Text sizes come from the type scale (`TEXT_XS` to
   `TEXT_HERO`) and text is drawn with a named look (`theme::look`).
 - Shared elements come from the kit's `ui` (panels, wells, buttons, chips, text fields,
@@ -62,7 +62,7 @@ these, and lists its own decisions beside them.
 - **Little text; icons and arrows first.** Questions are short, never the rules text.
   Prompts, toasts and labels are a few words.
 - **Motion tells what happened.** A card that changes place glides or flies there
-  (`cardkit::moves`, `cardkit::fx`); nothing jumps.
+  (`ax_kit_cards::moves`, `ax_kit_cards::fx`); nothing jumps.
 - **Every small card opens** to a large view.
 - **Nothing is lost.** A running game is saved after every change and taken up again at the
   next start.
@@ -78,7 +78,7 @@ these, and lists its own decisions beside them.
   starts; not for `--shot`), and a fatal error or a panic shows a system message box when no
   terminal shows stderr (the windowed Windows program, the macOS app opened from the Finder,
   a phone) (`logfile.rs`).
-- Generic layout lives in the toolkit (`arbiter_x_kit::layout`).
+- Generic layout lives in the toolkit (`ax_kit::layout`).
 
 On the CPU path what costs is pixels touched per frame, not shapes. The rules:
 
@@ -105,7 +105,7 @@ while it is not in front (a browser: the page's title). The recording is HaelDB'
 
 How it is made, for the next sound:
 
-- **The kit** (`kit/src/sound.rs`) plays nothing: a `Cue` is a number, `sound::play(cue)`
+- **The kit** (`ax-kit/src/sound.rs`) plays nothing: a `Cue` is a number, `sound::play(cue)`
   asks for it, and the host takes what was asked once a frame (`sound::take`). A frame
   plays a cue once however many asked. `sound::set_level` is the player's volume (0:
   nothing is asked). Its widgets ask for none.

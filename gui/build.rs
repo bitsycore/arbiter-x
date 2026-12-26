@@ -10,7 +10,7 @@ fn main() {
 		"../.git/index",
 		"../.git/refs",
 		"src",
-		"kit/src",
+		"ax-kit/src",
 		"../core/src",
 		"../games",
 	] {

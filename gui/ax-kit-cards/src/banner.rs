@@ -3,9 +3,9 @@
 
 use std::time::Duration;
 
-use arbiter_x_kit::draw::{fill, stroke, with_alpha};
-use arbiter_x_kit::text::{Look, Text};
-use arbiter_x_kit::theme;
+use ax_kit::draw::{fill, stroke, with_alpha};
+use ax_kit::text::{Look, Text};
+use ax_kit::theme;
 use skia_safe::{Canvas, Color, Rect};
 
 /// The band's times: sliding in, staying, fading.

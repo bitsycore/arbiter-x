@@ -1,21 +1,21 @@
 //! The Cards tab, in a build with the `cards` feature: what the card layer
-//! (`arbiter-x-cardkit`) marks a table with, and its effects played on a small table of
+//! (`ax-kit-cards`) marks a table with, and its effects played on a small table of
 //! plain cards, as a game plays them from its events.
 
 use std::cell::Cell;
 use std::time::Duration;
 
-use arbiter_x_cardkit::fx::{Effect, Effects};
-use arbiter_x_cardkit::marks::{self, AskIcon};
-use arbiter_x_cardkit::{sizes, theme as table};
-use arbiter_x_kit::draw::{fill, rounded, stroke};
-use arbiter_x_kit::layout::{Anchor, Area, Cut, Flow, centered_row};
-use arbiter_x_kit::para::Set;
-use arbiter_x_kit::rows;
-use arbiter_x_kit::text::{Look, Text};
-use arbiter_x_kit::theme::{self, look};
-use arbiter_x_kit::ui::{self, Style};
-use arbiter_x_kit::widgets::Ui;
+use ax_kit::draw::{fill, rounded, stroke};
+use ax_kit::layout::{Anchor, Area, Cut, Flow, centered_row};
+use ax_kit::para::Set;
+use ax_kit::rows;
+use ax_kit::text::{Look, Text};
+use ax_kit::theme::{self, look};
+use ax_kit::ui::{self, Style};
+use ax_kit::widgets::Ui;
+use ax_kit_cards::fx::{Effect, Effects};
+use ax_kit_cards::marks::{self, AskIcon};
+use ax_kit_cards::{sizes, theme as table};
 use skia_safe::{Canvas, Point, Rect};
 
 use super::{Gallery, Pick, named};

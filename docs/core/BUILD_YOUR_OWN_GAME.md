@@ -155,8 +155,8 @@ opens on it; with several, on the screen that chooses (`RANK`: its place there).
 `CLIENT_KINDS` names the programs that hold it beside other games (desktop, web, android,
 ios; all when left out), and `AX_GAME=ID[,ID]` the games of one build.
 
-What to draw with: plain UI from the kit (`gui/kit`: theme, text, widgets, layout), what any
-card table wants from the card layer (`gui/cardkit`: a held card and its drops, gliding
+What to draw with: plain UI from the kit (`gui/ax-kit`: theme, text, widgets, layout), what any
+card table wants from the card layer (`gui/ax-kit-cards`: a held card and its drops, gliding
 cards, the hand's fan, the usual effects), and only what is the game's in its crate. The
 rules every table follows: [../gui/DESIGN.md](../gui/DESIGN.md); the shell's code:
 [../gui/CODE.md](../gui/CODE.md).

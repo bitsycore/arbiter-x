@@ -1,0 +1,15 @@
+[package]
+name = "ax-kit-cards"
+description = "What card games share on a table, above the toolkit (ax-kit) and under each game's client: a card held by the pointer and the places it may be dropped, cards gliding to their new places, and the short effects (damage, a kill, a card in flight, an arrow to a target). No game in it."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ax-kit.workspace = true
+skia-safe.workspace = true
+
+[lints]
+workspace = true

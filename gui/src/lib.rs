@@ -49,7 +49,7 @@ pub mod web;
 
 use std::path::{Path, PathBuf};
 
-pub(crate) use arbiter_x_kit::{text, theme, ui};
+pub(crate) use ax_kit::{text, theme, ui};
 use design::HEIGHT;
 pub use games::{Entry, Game};
 
@@ -97,23 +97,23 @@ pub fn locate(name: &str) -> PathBuf {
 /// The design width, scale and offset that fit the design canvas in a window of
 /// `width`×`height` pixels.
 pub fn fit(width: f32, height: f32) -> (f32, f32, f32, f32) {
-	arbiter_x_kit::place::fit(width, height, HEIGHT, design::design_width)
+	ax_kit::place::fit(width, height, HEIGHT, design::design_width)
 }
 
-use arbiter_x_kit::place::Placement;
+use ax_kit::place::Placement;
 
 /// Places the design area in a window of `width` by `height` pixels whose own bars and cutout
-/// cover `insets` (left, top, right, bottom, in pixels): `arbiter_x_kit::place::place` at the
+/// cover `insets` (left, top, right, bottom, in pixels): `ax_kit::place::place` at the
 /// design height, with the board's design width. Upright (a phone), the app fills the whole
 /// window and is told what the bars cover as padding (`safe`): the game layout and the menu
 /// pages keep their content out of it, their backgrounds run under it.
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub fn place(width: f32, height: f32, insets: (f32, f32, f32, f32)) -> Placement {
 	let (left, top, right, bottom) = insets;
-	arbiter_x_kit::place::place(
+	ax_kit::place::place(
 		width,
 		height,
-		arbiter_x_kit::place::Insets {
+		ax_kit::place::Insets {
 			left,
 			top,
 			right,

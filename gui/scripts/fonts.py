@@ -10,7 +10,7 @@ module hold them, so each byte is paid everywhere.
 Run: python3 ax.py gui fonts FOLDER (needs fontTools: pip install fonttools), where FOLDER
 holds the whole files (Google Fonts, SIL Open Font License): Inter.ttf and Fraunces.ttf
 (the variable files), NotoSansSymbols2-Regular.ttf and NotoSansMath-Regular.ttf. A file
-that is not there is left as it is. Writes the cut files in gui/kit/assets/fonts, which are
+that is not there is left as it is. Writes the cut files in gui/ax-kit/assets/fonts, which are
 committed. Only after a character or a weight the client lacks is needed: add its block
 to the ranges below, or widen the weights (`fonts.rs`: `TEXT_WEIGHTS`, `DISPLAY_WEIGHT`).
 """

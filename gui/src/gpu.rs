@@ -174,7 +174,7 @@ impl Gpu {
 		let options = context_options(info.backend == wgpu::Backend::Gl);
 		let mut context = graphite::wgpu::context_factory::make_wgpu(&device, &queue, &options)
 			.ok_or("no Graphite context for the device")?;
-		arbiter_x_kit::cache::set_snapshot(whole_image);
+		ax_kit::cache::set_snapshot(whole_image);
 		let mut options = graphite::RecorderOptions::new();
 		options.set_image_provider(Uploads::default());
 		let recorder = context.make_recorder(Some(&options)).ok_or("no recorder")?;

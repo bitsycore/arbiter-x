@@ -22,7 +22,7 @@ Contents:
 
 `gui/` is its own Cargo workspace, so the main workspace's commands do not build SDL and Skia
 (`ax.py verify` checks the client too; `--no-gui` skips it). Its members: the shell
-(`axtable`, a library that knows no game), `kit`, `kit-demo`, `cardkit`, Lantern Duel's
+(`axtable`, a library that knows no game), `ax-kit`, `ax-kit-demo`, `ax-kit-cards`, Lantern Duel's
 table (`../games/lantern/client`, `axtable-lantern`) and one program crate per platform
 (`desktop`, `android`, `ios`, `web`), which hold Lantern Duel alone. `cargo build`, `test`
 and `run` in `gui` mean the desktop program (the default members). A game with a repository
@@ -63,14 +63,14 @@ Working on it:
   clippy -p axtable-web --target wasm32-unknown-unknown -- -D warnings`, with `ax.py gui
   web`'s WASI SDK settings).
 - Look before and after: `--shot FILE.png` (above), and the gallery's (`cargo run -p
-  arbiter-x-kit-demo -- --shot FILE.png --page N`).
+  ax-kit-demo -- --shot FILE.png --page N`).
 - Ship: [PLATFORMS.md](PLATFORMS.md), section 3.
 
 ## 2. Files and layers
 
 The client's shell is the library `axtable` in `gui/` (its own workspace): it knows no game.
-Its reusable Skia toolkit, with no game code, is `gui/kit/` (`arbiter-x-kit`), and what card
-games share on a table is the layer above it, `gui/cardkit/` (`arbiter-x-cardkit`, no game
+Its reusable Skia toolkit, with no game code, is `gui/ax-kit/` (`ax-kit`), and what card
+games share on a table is the layer above it, `gui/ax-kit-cards/` (`ax-kit-cards`, no game
 code either). A game's client is a crate in its game's folder that depends on the shell and
 gives one `Entry` (`games.rs`): `games/lantern/client` is one (`axtable-lantern`, with
 `arbiter-x-lantern`). A program crate per platform links the shell with its games and
@@ -99,10 +99,10 @@ gui/src/
 	gl.rs, metal.rs   Skia on OpenGL (desktop, Android) and on Metal (Apple systems)
 	platform.rs    clock, randomness, files: what differs between desktop and browser
 	design.rs      the design canvas: 900 units high, the width follows the window
-	(kit)          theme: colors, sizes, type scale; text: the fonts and plain text; ui: the
-	               shared widgets; scroll: scroll areas (gui/kit/src, named here crate::theme,
+	(ax-kit)       theme: colors, sizes, type scale; text: the fonts and plain text; ui: the
+	               shared widgets; scroll: scroll areas (gui/ax-kit/src, named here crate::theme,
 	               crate::text, crate::ui)
-	(cardkit)      hold: a held card, its drops, the aiming arrow; moves: cards gliding to
+	(ax-kit-cards) hold: a held card, its drops, the aiming arrow; moves: cards gliding to
 	               their places; fx: damage, a kill, a flight, an arrow to a target, a
 	               stamp, a gain, flights in turn and what waits for them; stage: the
 	               three together, a change, a flight, a tick; hand: the fan, the lifted
@@ -110,7 +110,7 @@ gui/src/
 	               as backs, a pile's empty place, a hand seen from the other side;
 	               banner: a word across the table as a turn begins; shown: a strip of
 	               revealed cards, a pile opened to be read
-	               (gui/cardkit/src, named here crate::cardkit)
+	               (gui/ax-kit-cards/src, named here crate::cardkit)
 	thinker.rs     a game's bot off the drawing thread: its own thread, or a browser's
 	               worker (`post`, `Brain`); a game gives its bots and how its games are
 	               played again (`Replay`)
@@ -124,7 +124,7 @@ gui/src/
 	alert.rs       the window's call when a game waits for the player; sound.rs: its one sound
 games/lantern/client/src/lib.rs   Lantern Duel's table: a whole game's client in one file
 gui/assets/        our own icons, the sounds (sounds/, CC0); nothing of a publisher's (the
-                   fonts: gui/kit/assets/fonts, OFL)
+                   fonts: gui/ax-kit/assets/fonts, OFL)
 ```
 
 **The shell and the game**. The shell names no game. A host (`desktop.rs`, `web.rs`) holds a
@@ -136,7 +136,7 @@ of its own. A game is a crate with its own `Client`: `games/lantern/client` is o
 Duel, `games/lantern/README.md`), and the steps for another are at the end of that README.
 
 **Three layers**. The kit is the base: Skia, the theme, text, widgets, hit areas, easing;
-nothing of cards. The card layer (`cardkit`) is what any card game wants on a table and no
+nothing of cards. The card layer (`ax-kit-cards`) is what any card game wants on a table and no
 game's own: `hold::Hold<T>` (a card held by the pointer, its `Drop<T>`s, the places that refuse
 it, and their drawing), `moves::Moves<K>` (cards gliding to their new places, new ones fading
 in), `fx` (a `Span` of time, and damage, a kill, a flight, an arrow to a target, a word stamped
@@ -150,7 +150,7 @@ pointer; `Hand<K>` says how each card stands (`pose`), draws the lifted one last
 held one faint (`alpha`); `row` and `even_row` line cards up centered, overlapping where they do
 not fit), `menu::Menu<I>` (the answers of one place). It is written as the kit is: a hold and
 its drops are built in a chain (`Drop::on(rect, what).ghost(..)`,
-`Hold::new(..).aimed(..).refusing(..).above(..)`), its words have looks (`cardkit::looks`), and
+`Hold::new(..).aimed(..).refusing(..).above(..)`), its words have looks (`ax_kit_cards::looks`), and
 a table draws its effects with `Stage::draw`. A game's module holds the rest: what a drop sends
 (`T`), its card faces (passed as a closure where the layer draws a card), its layout.
 Lantern Duel's drag is a `Hold<Choice>`; a larger table's holds the element and card too.
@@ -170,10 +170,10 @@ players meet, its folder among the player's files.
 
 ## 3. The toolkit
 
-Three crates, from the most general: `arbiter-x-kit` (any Skia client), `arbiter-x-cardkit`
+Three crates, from the most general: `ax-kit` (any Skia client), `ax-kit-cards`
 (any card table), and a game's client (section 2, "Three layers").
 
-**`arbiter-x-kit`** (`gui/kit`, a crate of its own with no game code; only `skia-safe`, and
+**`ax-kit`** (`gui/ax-kit`, a crate of its own with no game code; only `skia-safe`, and
 `js-sys` / `web-sys` on wasm). What any Skia client needs:
 
 - `place`: fitting a fixed-height design into a window (`fit`), and `place` with the window's
@@ -188,7 +188,7 @@ Three crates, from the most general: `arbiter-x-kit` (any Skia client), `arbiter
   an area returns false and the area around it takes the wheel; `page` and `jump` are the
   Page, Home and End keys (`input::Key`).
 - What a frame costs the allocator is measured, not guessed: `cargo test
-  --release -p arbiter-x-kit-demo frame_allocations -- --ignored --nocapture` prints the
+  --release -p ax-kit-demo frame_allocations -- --ignored --nocapture` prints the
   allocations and the time of a frame of each gallery page, and the time of the table, a
   panel and buttons alone. A widget added to the kit keeps a page under twenty: no `Vec`,
   `String` or `format!` for a call made at every frame (an iterator, a part of the text, a
@@ -210,11 +210,11 @@ Three crates, from the most general: `arbiter-x-kit` (any Skia client), `arbiter
   It is the only way: `Text::draw(canvas, words, rect, look)` in a box, `Text::draw_at`
   on a baseline, `Text::width(words, size, face)` to measure.
 - Keys: what a key means is `kit::keys` (`Named`, `Mods`, `in_text`,
-  `on_screen`), the same for the desktop host, AxKit and the browser; a host only names
+  `on_screen`), the same for the desktop host, AxKitDemo and the browser; a host only names
   the key it was given. `client::key_down` is the order: Tab, Escape, the focused text,
   the game.
-- A card table's marks and sizes are the card layer's (`cardkit::marks`, `cardkit::sizes`);
-  the kit's `ui` is six files by kind under `kit/src/ui/` (`buttons`, `controls`, `fields`,
+- A card table's marks and sizes are the card layer's (`ax_kit_cards::marks`, `ax_kit_cards::sizes`);
+  the kit's `ui` is six files by kind under `ax-kit/src/ui/` (`buttons`, `controls`, `fields`,
   `icons`, `surface`, `words`), all reached as `ui::NAME`.
 - How a page is written: its box, `ui.top_bar`, then
   `trim`, `cols!`, `rows!` and `Cut` down to each widget's rect. No left, top or gap is
@@ -229,8 +229,8 @@ Three crates, from the most general: `arbiter-x-kit` (any Skia client), `arbiter
   `Input<H>` keeps a screen's input and `Ui` is what it draws through, a
   widget one call (`ui.button(rect, label, style, hit)`); dialogs, dropdowns, menus, toasts,
   tooltips, Tab order and disabled widgets come with them. A new screen is written this way (the
-  example to read: `gui/kit-demo/src/gallery.rs`, the program AxKit: `cargo run -p
-  arbiter-x-kit-demo`).
+  example to read: `gui/ax-kit-demo/src/gallery.rs`, the program AxKitDemo: `cargo run -p
+  ax-kit-demo`).
 - The gallery's tabs: after Controls, Text, Lists and Pages, **Surfaces** shows a
   page's `top_bar` with the page's own things in the rect it returns (a button, `close`), a
   `titled` group of `setting_stacked`, a `caption`, and what goes over a page: a `sheet` the
@@ -240,13 +240,13 @@ Three crates, from the most general: `arbiter-x-kit` (any Skia client), `arbiter
   `ornament`, `banner`, and an `art_frame` with `embers`, `glass_chip` and `count_pill`;
   **Icons** shows every icon of `ui/icons.rs`, on buttons, by size and in several inks.
   The card layer has its tab, **Cards**, in a build with the `cards` feature (off by
-  default: AxKit stays the kit, Skia and SDL3 only): `cargo run -p arbiter-x-kit-demo
-  --features cards` shows `cardkit::marks` (die, medallion, crossed swords, a badge for
+  default: AxKitDemo stays the kit, Skia and SDL3 only): `cargo run -p ax-kit-demo
+  --features cards` shows `ax_kit_cards::marks` (die, medallion, crossed swords, a badge for
   each `AskIcon`, the points track, the picked chip, the tray) and a small table of plain
   cards where a button plays each effect of `fx::Effects` (damage, kill, fly, aim, stamp,
   gain). A picture of a tab: `--shot FILE.png --page N` (4 to 6, and 7 for Cards, where
   every effect is caught part of the way), with `--over sheet|note|form` for what is laid
-  over Surfaces. The tabs are tested in both builds: `cargo test -p arbiter-x-kit-demo`,
+  over Surfaces. The tabs are tested in both builds: `cargo test -p ax-kit-demo`,
   then with `--features cards`. In a window as narrow as a phone the tabs stand on two
   rows and these tabs' panels are cut at their edge.
 

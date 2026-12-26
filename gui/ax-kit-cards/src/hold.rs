@@ -4,9 +4,9 @@
 //! the drops' borders, the places that refuse the card, the aiming arrow, the words beside
 //! the pointer. The card's face is the game's to draw, at [`Hold::rect`].
 
-use arbiter_x_kit::draw::{fill, rounded, stroke, with_alpha};
-use arbiter_x_kit::text::Text;
-use arbiter_x_kit::{theme, ui};
+use ax_kit::draw::{fill, rounded, stroke, with_alpha};
+use ax_kit::text::Text;
+use ax_kit::{theme, ui};
 use skia_safe::{Canvas, Contains, Point, Rect};
 
 use crate::fx::arrow;

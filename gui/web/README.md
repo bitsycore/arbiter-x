@@ -69,7 +69,7 @@ this site (keys `axtable:…`).
   questions of `WebApp::bot_asks`, and hands the answers to `WebApp::bot_answered`;
   `BotWorker` in `src/web.rs` answers them). Pointer, wheel and keys go to `WebApp` (`src/web.rs`);
   a hidden text field takes typing while a field of the game has the keyboard.
-- Fonts (in `gui/kit/assets/fonts/`): Noto Sans (regular and bold), Noto Sans Symbols 2 and Noto
+- Fonts (in `gui/ax-kit/assets/fonts/`): Noto Sans (regular and bold), Noto Sans Symbols 2 and Noto
   Sans Math, under the SIL Open Font License (`OFL-Noto.txt`), built into the web build as its
   fallback for glyphs the theme's faces lack. The theme's faces themselves, Inter and Fraunces,
   are there too and built into every build.

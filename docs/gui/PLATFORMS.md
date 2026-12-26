@@ -164,7 +164,7 @@ Phone behavior (Android and iOS):
 - **Touch**: SDL turns touches into mouse events. A finger lifted clears the hover
   (`App::pointer_gone`, on `SDL_TOUCH_MOUSEID`), so nothing stays lit or zoomed. A fling's
   speed is measured over at least 12 ms between samples renewed every 0.1 s and capped at 3,500
-  units per second (`gui/kit/src/scroll.rs`): several touch moves arrive per frame, nearly at the same
+  units per second (`gui/ax-kit/src/scroll.rs`): several touch moves arrive per frame, nearly at the same
   instant, and two of them made every flick a full-speed fling.
 - **End turn** sits at the right end of the buttons row as "Hold to end turn": held, it fills
   and ends the turn once full (`app::END_HOLD`, 1 s); let go or slid off, nothing happens. The
@@ -280,9 +280,9 @@ What differs from the desktop, all below the host:
   text field while a field of the game has the keyboard (IMEs, phones, pasted text).
 - **`src/platform.rs`**: the clock (`Instant` from `performance.now()`; `std::time::Instant`
   panics on this target), a random seed (no process id), the fonts and the player's files.
-- **Fonts**: every build embeds the theme's faces, Inter and Fraunces (`gui/kit/assets/fonts/`,
+- **Fonts**: every build embeds the theme's faces, Inter and Fraunces (`gui/ax-kit/assets/fonts/`,
   `platform::bundled`). The web has no system fonts, so it also embeds Noto Sans (regular and
-  bold), Noto Sans Symbols 2 and Noto Sans Math (SIL Open Font License, `gui/kit/assets/fonts/`,
+  bold), Noto Sans Symbols 2 and Noto Sans Math (SIL Open Font License, `gui/ax-kit/assets/fonts/`,
   about 2.9 MB) as the fallback in a `TypefaceFontProvider` ("✝" and "🌈" from the log have
   no glyph yet). Text is unhinted with exact advances: hinted, FreeType snapped each advance
   before the canvas scale and words showed gaps.

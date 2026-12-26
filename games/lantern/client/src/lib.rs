@@ -2,7 +2,7 @@
 //! client is here: it holds an `Engine`, offers only the answers the rules list, draws with
 //! the shared tools (`theme`, `text`, `ui`) and is a `Client` for the window hosts.
 //!
-//! What card games share comes from `cardkit`: the card held by the pointer and where it may
+//! What card games share comes from `ax-kit-cards`: the card held by the pointer and where it may
 //! be dropped (`hold`), cards gliding to their new places, damage, kills, the arrows to
 //! targets and the cards that fly (`stage`), the hand's fan and rows of cards (`hand`). The
 //! game says what a drop sends and draws its own card faces.
@@ -17,25 +17,25 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::time::Duration;
 
-use arbiter_x_cardkit::fx::{Effect, Lanes};
-use arbiter_x_cardkit::hand::{self, Hand, Pose};
-use arbiter_x_cardkit::hold::{Drop, Hold};
-use arbiter_x_cardkit::stage::Stage;
 use arbiter_x_core::{Decider, Engine, ObjectId, Pending, PlayerId, Policy, Viewer};
-use arbiter_x_kit::draw::{fill, rounded, shadow, stroke};
-use arbiter_x_kit::hits::Hits;
-use arbiter_x_kit::input::Input;
-use arbiter_x_kit::time::Instant;
-use arbiter_x_kit::widgets::Ui;
 use arbiter_x_lantern::bot::{Bot, EASY, HARD, bot};
 use arbiter_x_lantern::cards::{self, Aim, Kind};
 use arbiter_x_lantern::{
 	Choice, End, Event, FIELD, LanternDuel, SHIELDS, SeatView, Setup, Target, Unit,
 };
+use ax_kit::draw::{fill, rounded, shadow, stroke};
+use ax_kit::hits::Hits;
+use ax_kit::input::Input;
+use ax_kit::time::Instant;
+use ax_kit::widgets::Ui;
+use ax_kit_cards::fx::{Effect, Lanes};
+use ax_kit_cards::hand::{self, Hand, Pose};
+use ax_kit_cards::hold::{Drop, Hold};
+use ax_kit_cards::stage::Stage;
 use skia_safe::{Canvas, Point, Rect};
 
-use arbiter_x_kit::text::{Look, Text};
-use arbiter_x_kit::{theme, ui};
+use ax_kit::text::{Look, Text};
+use ax_kit::{theme, ui};
 use axtable::client::{Client, Key};
 use axtable::design::{HEIGHT, is_compact};
 use axtable::games::{Entry, Game};
@@ -673,7 +673,7 @@ impl Table {
 	fn piles(&self, rows: &Rows, player: PlayerId) -> Option<[Rect; 2]> {
 		let (width, height) = self.small();
 		let (card, _) = self.card_size();
-		let gap = arbiter_x_cardkit::sizes::CARD_GAP;
+		let gap = ax_kit_cards::sizes::CARD_GAP;
 		let field = FIELD as f32 * (card + gap) - gap;
 		let mat = self.mat(rows, player);
 		if (mat.width() - field) / 2.0 < 2.0 * width + 3.0 * PILE_GAP {
@@ -776,7 +776,7 @@ impl Table {
 		canvas.save();
 		if look.spent {
 			// On its side, small enough to stay in its place of the row.
-			let fit = (rect.width() + arbiter_x_cardkit::sizes::CARD_GAP) / rect.height();
+			let fit = (rect.width() + ax_kit_cards::sizes::CARD_GAP) / rect.height();
 			canvas.rotate(90.0, Some(rect.center()));
 			canvas.scale((fit, fit));
 			let center = rect.center();
@@ -794,7 +794,7 @@ impl Table {
 	/// faint in its place.
 	fn hand_look(&self, rows: &Rows, compact: bool) -> Hand<ObjectId> {
 		let fan = !compact && self.held.is_none();
-		let room = rows.hand - rows.hint - rows.hint_h >= arbiter_x_cardkit::sizes::HOVER_LIFT;
+		let room = rows.hand - rows.hint - rows.hint_h >= ax_kit_cards::sizes::HOVER_LIFT;
 		Hand {
 			fan,
 			lifted: match self.hover {
@@ -855,11 +855,11 @@ impl Table {
 
 	/// A card's width: the theme's hand card, smaller where five do not fit the window.
 	fn card_size(&self) -> (f32, f32) {
-		let width = ((self.width - 2.0 * MARGIN - 4.0 * arbiter_x_cardkit::sizes::CARD_GAP) / 5.0)
-			.min(arbiter_x_cardkit::sizes::CARD_HAND_W);
+		let width = ((self.width - 2.0 * MARGIN - 4.0 * ax_kit_cards::sizes::CARD_GAP) / 5.0)
+			.min(ax_kit_cards::sizes::CARD_HAND_W);
 		(
 			width,
-			width * arbiter_x_cardkit::sizes::CARD_HAND_H / arbiter_x_cardkit::sizes::CARD_HAND_W,
+			width * ax_kit_cards::sizes::CARD_HAND_H / ax_kit_cards::sizes::CARD_HAND_W,
 		)
 	}
 
@@ -867,19 +867,13 @@ impl Table {
 	fn row(&self, count: usize, top: f32) -> Vec<Rect> {
 		let (width, height) = self.card_size();
 		let area = Rect::from_xywh(MARGIN, top, self.width - 2.0 * MARGIN, height);
-		hand::even_row(
-			area,
-			count,
-			width,
-			height,
-			arbiter_x_cardkit::sizes::CARD_GAP,
-		)
+		hand::even_row(area, count, width, height, ax_kit_cards::sizes::CARD_GAP)
 	}
 
 	fn card(&self, canvas: &Canvas, rect: Rect, kind: Kind, look: Shown) {
 		let card = kind.card();
-		let scale = rect.width() / arbiter_x_cardkit::sizes::CARD_HAND_W;
-		let shape = rounded(rect, arbiter_x_cardkit::sizes::RADIUS_CARD_HAND * scale);
+		let scale = rect.width() / ax_kit_cards::sizes::CARD_HAND_W;
+		let shape = rounded(rect, ax_kit_cards::sizes::RADIUS_CARD_HAND * scale);
 		shadow(canvas, shape, 8.0, 4.0, 0.35);
 		if look.act {
 			ui::act_ring(canvas, shape, look.hover);
@@ -895,14 +889,11 @@ impl Table {
 			84.0 * scale,
 		);
 		let ground = if card.spell {
-			arbiter_x_cardkit::theme::TAG_TIMING
+			ax_kit_cards::theme::TAG_TIMING
 		} else {
-			arbiter_x_cardkit::theme::CARD_GROUND_NEUTRAL
+			ax_kit_cards::theme::CARD_GROUND_NEUTRAL
 		};
-		canvas.draw_rrect(
-			rounded(art, arbiter_x_cardkit::sizes::RADIUS_TAG),
-			&fill(ground),
-		);
+		canvas.draw_rrect(rounded(art, ax_kit_cards::sizes::RADIUS_TAG), &fill(ground));
 		// A unit's strength; a spell's amount.
 		let big = match card.effect {
 			_ if !card.spell => card.strength.to_string(),
@@ -944,17 +935,13 @@ impl Table {
 				rect.width() - 40.0 * scale,
 				22.0 * scale,
 			),
-			Look::new(
-				arbiter_x_cardkit::sizes::TYPE_CARD_NAME_HAND * scale,
-				theme::INK,
-			)
-			.display(),
+			Look::new(ax_kit_cards::sizes::TYPE_CARD_NAME_HAND * scale, theme::INK).display(),
 		);
 		// What it is, in a word; a hurt unit says how much instead.
 		let (word, ink) = if look.damage > 0 {
 			(format!("{} damage", look.damage), theme::DANGER_INK)
 		} else {
-			(Self::word(kind), arbiter_x_cardkit::theme::INK_TAG)
+			(Self::word(kind), ax_kit_cards::theme::INK_TAG)
 		};
 		Self::sacrifice(canvas, rect, card.sacrifice, scale);
 		self.text.draw(
@@ -980,14 +967,14 @@ impl Table {
 				18.0 * scale,
 			),
 			Look::new(
-				arbiter_x_cardkit::sizes::TYPE_CARD_TEXT * scale,
+				ax_kit_cards::sizes::TYPE_CARD_TEXT * scale,
 				theme::INK_MUTED,
 			)
 			.center(),
 		);
 		canvas.draw_rrect(
 			shape,
-			&stroke(theme::LINE_BUTTON, arbiter_x_cardkit::sizes::CARD_EDGE_W),
+			&stroke(theme::LINE_BUTTON, ax_kit_cards::sizes::CARD_EDGE_W),
 		);
 	}
 
@@ -1040,11 +1027,11 @@ impl Table {
 
 	/// A card's back: every card of the game has the same.
 	fn back(canvas: &Canvas, rect: Rect) {
-		let scale = rect.width() / arbiter_x_cardkit::sizes::CARD_HAND_W;
-		let radius = arbiter_x_cardkit::sizes::RADIUS_CARD_HAND * scale;
+		let scale = rect.width() / ax_kit_cards::sizes::CARD_HAND_W;
+		let radius = ax_kit_cards::sizes::RADIUS_CARD_HAND * scale;
 		let shape = rounded(rect, radius);
 		shadow(canvas, shape, 6.0, 3.0, 0.3);
-		canvas.draw_rrect(shape, &fill(arbiter_x_cardkit::theme::CARD_GROUND_NEUTRAL));
+		canvas.draw_rrect(shape, &fill(ax_kit_cards::theme::CARD_GROUND_NEUTRAL));
 		let inner = rect.with_inset((7.0 * scale, 7.0 * scale));
 		canvas.draw_rrect(
 			rounded(inner, radius * 0.6),
@@ -1059,7 +1046,7 @@ impl Table {
 		canvas.draw_circle(rect.center(), 5.0 * scale, &fill(theme::INK_MUTED));
 		canvas.draw_rrect(
 			shape,
-			&stroke(theme::LINE_BUTTON, arbiter_x_cardkit::sizes::CARD_EDGE_W),
+			&stroke(theme::LINE_BUTTON, ax_kit_cards::sizes::CARD_EDGE_W),
 		);
 	}
 
@@ -1212,11 +1199,11 @@ impl Table {
 	/// A player's deck and discard pile: a back and the top card, each with its count.
 	fn draw_piles(&self, canvas: &Canvas, piles: [Rect; 2], player: PlayerId, seat: &SeatView) {
 		let [deck, discard] = piles;
-		let radius = arbiter_x_cardkit::sizes::RADIUS_CARD_SMALL;
+		let radius = ax_kit_cards::sizes::RADIUS_CARD_SMALL;
 		for (rect, name) in [(deck, "Deck"), (discard, "Discard")] {
 			canvas.draw_rrect(
 				rounded(rect, radius),
-				&stroke(arbiter_x_cardkit::theme::LINE_MAT, theme::LINE_HAIR_W),
+				&stroke(ax_kit_cards::theme::LINE_MAT, theme::LINE_HAIR_W),
 			);
 			self.text.draw(
 				canvas,
@@ -1226,7 +1213,7 @@ impl Table {
 			);
 		}
 		let count = |rect: Rect, cards: usize| {
-			arbiter_x_cardkit::marks::medallion(
+			ax_kit_cards::marks::medallion(
 				&self.text,
 				canvas,
 				Point::new(rect.center_x(), rect.bottom - 2.0),
@@ -1234,7 +1221,7 @@ impl Table {
 				&cards.to_string(),
 			);
 		};
-		if arbiter_x_cardkit::piles::stack(canvas, deck, seat.deck, (0.0, 3.0), Self::back) {
+		if ax_kit_cards::piles::stack(canvas, deck, seat.deck, (0.0, 3.0), Self::back) {
 			count(deck, seat.deck);
 		}
 		if let Some(top) = seat.discard.last() {
@@ -1250,12 +1237,12 @@ impl Table {
 
 	fn field(&self, canvas: &Canvas, hand: &Hand<ObjectId>, mat: Rect, top: f32, units: &[Unit]) {
 		canvas.draw_rrect(
-			rounded(mat, arbiter_x_cardkit::sizes::RADIUS_MAT),
-			&fill(arbiter_x_cardkit::theme::MAT),
+			rounded(mat, ax_kit_cards::sizes::RADIUS_MAT),
+			&fill(ax_kit_cards::theme::MAT),
 		);
 		canvas.draw_rrect(
-			rounded(mat, arbiter_x_cardkit::sizes::RADIUS_MAT),
-			&stroke(arbiter_x_cardkit::theme::LINE_MAT, theme::LINE_HAIR_W),
+			rounded(mat, ax_kit_cards::sizes::RADIUS_MAT),
+			&stroke(ax_kit_cards::theme::LINE_MAT, theme::LINE_HAIR_W),
 		);
 		let legal = self.legal();
 		for (unit, rect) in units.iter().zip(self.row(units.len(), top)) {
@@ -1937,7 +1924,7 @@ mod tests {
 			table.stage.moves.progress(Spot::Card(drawn)).is_none(),
 			"the flight is how it comes: it does not fade in too"
 		);
-		table.stage.age(arbiter_x_cardkit::fx::FLY_TIME);
+		table.stage.age(ax_kit_cards::fx::FLY_TIME);
 		assert!(!table.stage.waiting(Spot::Card(drawn)), "it has landed");
 	}
 }

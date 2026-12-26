@@ -26,9 +26,9 @@ pub struct WebApp {
 	density: f32,
 	dirty: bool,
 	/// When the last frame was drawn.
-	drawn: arbiter_x_kit::time::Instant,
+	drawn: ax_kit::time::Instant,
 	/// When the page's size last changed, until the game was told it settled.
-	resized: Option<arbiter_x_kit::time::Instant>,
+	resized: Option<ax_kit::time::Instant>,
 }
 
 /// How long after the page's last change of size the game still draws without its kept
@@ -97,7 +97,7 @@ impl WebApp {
 			size: (0, 0),
 			density: 1.0,
 			dirty: true,
-			drawn: arbiter_x_kit::time::Instant::now(),
+			drawn: ax_kit::time::Instant::now(),
 			resized: None,
 		})
 	}
@@ -206,7 +206,7 @@ impl WebApp {
 		self.density = density.max(0.1);
 		// A new size (not the first): pictures kept by size wait until it settles.
 		if size != self.size && self.size != (0, 0) {
-			self.resized = Some(arbiter_x_kit::time::Instant::now());
+			self.resized = Some(ax_kit::time::Instant::now());
 			self.app.set_resizing(true);
 		}
 		if size != self.size
@@ -321,7 +321,7 @@ impl WebApp {
 	/// deletes, copies or cuts. False when the key is not one of a field's: it types, or
 	/// the browser acts on it (Ctrl+V pastes through the page).
 	pub fn edit_key(&mut self, key: &str, shift: bool, command: bool, alt: bool) -> bool {
-		use arbiter_x_kit::keys::{self, Mods, Named, TextAsk};
+		use ax_kit::keys::{self, Mods, Named, TextAsk};
 		let app = &mut self.app;
 		if !app.wants_text() {
 			return false;
@@ -351,7 +351,7 @@ impl WebApp {
 
 	/// The pointer's look where it is now, as a CSS cursor.
 	pub fn cursor(&self) -> String {
-		use arbiter_x_kit::hits::Cursor;
+		use ax_kit::hits::Cursor;
 		match self.app.cursor() {
 			Cursor::Arrow => "default",
 			Cursor::Text => "text",
@@ -362,7 +362,7 @@ impl WebApp {
 
 	/// A key by its `KeyboardEvent.key` name; returns whether the game used it.
 	pub fn key(&mut self, key: &str) -> bool {
-		use arbiter_x_kit::keys::{self, Mods, Named};
+		use ax_kit::keys::{self, Mods, Named};
 		let app = &mut self.app;
 		let used = match Named::of_dom(key) {
 			Some(Named::Return) if app.wants_text() => {
@@ -452,7 +452,7 @@ impl WebApp {
 		if !self.dirty && self.app.ambient_only() && self.drawn.elapsed() < AMBIENT_FRAME {
 			return false;
 		}
-		self.drawn = arbiter_x_kit::time::Instant::now();
+		self.drawn = ax_kit::time::Instant::now();
 		self.dirty = false;
 		let (_, scale, offset_x, offset_y) = fit(self.size.0 as f32, self.size.1 as f32);
 		let app = &self.app;
@@ -480,7 +480,7 @@ impl WebApp {
 	/// The sounds asked since the last call, for the page to play: each cue's number, then
 	/// how loud (0 to 1).
 	pub fn take_sounds(&mut self, in_front: bool) -> Vec<f32> {
-		arbiter_x_kit::sound::take()
+		ax_kit::sound::take()
 			.into_iter()
 			.filter(|cue| crate::sound::heard(*cue, in_front))
 			.filter_map(|cue| Some([f32::from(cue.0), crate::sound::gain(cue)?]))
@@ -490,7 +490,7 @@ impl WebApp {
 
 	/// The samples of the sound of that number (16 bits, one channel, `sound_rate` a second).
 	pub fn sound_samples(&self, cue: u8) -> Vec<i16> {
-		crate::sound::samples(arbiter_x_kit::sound::Cue(cue)).unwrap_or_default()
+		crate::sound::samples(ax_kit::sound::Cue(cue)).unwrap_or_default()
 	}
 
 	pub fn sound_rate(&self) -> u32 {

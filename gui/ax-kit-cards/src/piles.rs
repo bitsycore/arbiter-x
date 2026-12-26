@@ -2,9 +2,9 @@
 //! empty place of a pile, a hand as overlapping backs. A game draws its own back: every
 //! function here takes it as a closure.
 
-use arbiter_x_kit::draw::rounded;
-use arbiter_x_kit::theme;
-use arbiter_x_kit::ui::dashed;
+use ax_kit::draw::rounded;
+use ax_kit::theme;
+use ax_kit::ui::dashed;
 use skia_safe::{Canvas, Rect};
 
 /// A pile of `cards` face down at `rect`: a back, with a second one `under` it (an offset)

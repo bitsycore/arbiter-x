@@ -3,8 +3,8 @@
 # program puts the toolkit in a window. The `cards` feature adds the card layer and a tab
 # for it.
 [package]
-name = "arbiter-x-kit-demo"
-description = "The toolkit's gallery in a window (SDL3 + Skia on the CPU): every widget of arbiter-x-kit on one screen."
+name = "ax-kit-demo"
+description = "The toolkit's gallery in a window (SDL3 + Skia on the CPU): every widget of ax-kit on one screen."
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -12,18 +12,18 @@ license.workspace = true
 publish = false
 
 [[bin]]
-name = "AxKit"
+name = "AxKitDemo"
 path = "src/main.rs"
 doctest = false
 
 [features]
 # The card layer's gallery (`src/gallery/cards.rs`): its marks and its effects, on a tab
 # of their own. Off by default, so the program is the toolkit's alone.
-cards = ["dep:arbiter-x-cardkit"]
+cards = ["dep:ax-kit-cards"]
 
 [dependencies]
-arbiter-x-kit.workspace = true
-arbiter-x-cardkit = { workspace = true, optional = true }
+ax-kit.workspace = true
+ax-kit-cards = { workspace = true, optional = true }
 skia-safe.workspace = true
 sdl3 = { workspace = true, features = ["build-from-source"] }
 

@@ -65,10 +65,10 @@ the kernel by path with the version it was written for (`arbiter-x-core = { path
   is committed there.
 - `gui/` (`axtable`, SDL3 + Skia on the GPU, its own workspace): the shell, a library that
   knows no game (the window hosts, the screen that chooses a game, the player's files, the
-  one sound, a bot's thread: `thinker.rs`), with `kit/` (`arbiter-x-kit`: the Skia toolkit,
-  no game code), `cardkit/` (`arbiter-x-cardkit`: what card games share on a table, no game
-  code), `kit-demo/`
-  (program `AxKit`, the toolkit's gallery), `scripts/` (`ax.py gui`) and the page of the
+  one sound, a bot's thread: `thinker.rs`), with `ax-kit/` (`ax-kit`: the Skia toolkit,
+  no game code), `ax-kit-cards/` (`ax-kit-cards`: what card games share on a table, no game
+  code), `ax-kit-demo/`
+  (program `AxKitDemo`, the toolkit's gallery), `scripts/` (`ax.py gui`) and the page of the
   browser build (`gui/web/page/`). A game's client is a crate in its game's folder
   (`games/<id>/client`) that depends on the shell and gives one `axtable::games::Entry`;
   the shell calls it only through that and `client.rs` (`trait Client`). The program that
@@ -94,7 +94,9 @@ the user's app data (`SDL_GetPrefPath`), not in the repo.
 
 - **Names**: the project is **Arbiter X**; every library or tool crate is `arbiter-x-*`. A
   program built on them carries an `Ax` name: the client is **AxTable** (crate `axtable`,
-  files the player sees `AxTable.*`, packs `.axpak`, environment variables `AX_*`). The org
+  files the player sees `AxTable.*`, packs `.axpak`, environment variables `AX_*`), its
+  toolkit is **AxKit** (crate `ax-kit`), with **AxKitCards** (`ax-kit-cards`) and the
+  gallery **AxKitDemo**. The org
   (`bitsycore`) and the commit identity (Bitsy) are not the project's name and stay.
 - **Rust**: edition 2024, `rust-version` 1.100 (set once in each workspace's `Cargo.toml`),
   resolver 3. Let-chains (`if let Some(x) = a && cond`) are the norm: clippy rejects the
@@ -167,7 +169,7 @@ command of `ax.py verify` can also be run alone (`tools/verify.py`).
   in both, `cargo fmt --all` and clippy (`--workspace --all-targets`); the program with
   every game and the wasm code are compiled by `ax.py gui desktop` and `ax.py gui web`
   only; screenshots (`AxTable --game ID --shot FILE.png`; the gallery: `cargo run -p
-  arbiter-x-kit-demo`, `--shot` too).
+  ax-kit-demo`, `--shot` too).
 
 ## Status (numbers of 2026-12-26)
 
@@ -181,10 +183,10 @@ command of `ax.py verify` can also be run alone (`tools/verify.py`).
   rules, section 2 what every table keeps, section 3 the code decisions, section 4 sound;
   a game's table has its own design page beside its notes) and `docs/gui/GUI.md` ("Not built") for what comes next. In
   short: colors and sizes only from a theme (the kit's `theme.rs` for what any screen uses,
-  `cardkit::sizes` and `cardkit::theme` for a card table's, a game's own `theme.rs` and
+  `ax_kit_cards::sizes` and `ax_kit_cards::theme` for a card table's, a game's own `theme.rs` and
   `sizes.rs` for what only it has); shared elements only from the kit's `ui` (a new one
   goes there first); one gold accent for "you can act here"; card actions by drag
-  and drop only; Inter and Fraunces built in (`gui/kit/assets/fonts/`, OFL). One sound only
+  and drop only; Inter and Fraunces built in (`gui/ax-kit/assets/fonts/`, OFL). One sound only
   (2026-12-25, the owner's call: more was too much): the game calls you, and the window
   blinks if it is not in front. Apple systems draw with Metal (`gui/src/metal.rs`; `AX_GL=1`
   for OpenGL), the others with OpenGL. Building, packaging and each platform:

@@ -2,11 +2,11 @@
 //! diamonds, a medallion, the tray cards rest in, the chip on what was picked, and the icon
 //! of each kind of question.
 
-use arbiter_x_kit::draw as paint;
-use arbiter_x_kit::draw::with_alpha;
-use arbiter_x_kit::text::{Look, Text};
-use arbiter_x_kit::theme;
-use arbiter_x_kit::ui::*;
+use ax_kit::draw as paint;
+use ax_kit::draw::with_alpha;
+use ax_kit::text::{Look, Text};
+use ax_kit::theme;
+use ax_kit::ui::*;
 use skia_safe::{Canvas, Color, Point, Rect};
 
 /// A tray on the table (a row of cards with no mat of its own): sunk a little, darker than

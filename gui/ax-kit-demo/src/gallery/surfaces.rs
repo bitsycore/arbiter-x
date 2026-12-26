@@ -3,15 +3,15 @@
 //! with a button apart), the places a screen draws itself, and the kit's rings, glows,
 //! lines and frames.
 
-use arbiter_x_kit::draw::{fill, rounded};
-use arbiter_x_kit::input::Host;
-use arbiter_x_kit::layout::{Anchor, Area, Cut, FILL, Flow, centered_within, split_row};
-use arbiter_x_kit::para::Set;
-use arbiter_x_kit::text::Look;
-use arbiter_x_kit::theme::{self, look};
-use arbiter_x_kit::ui::{self, Style};
-use arbiter_x_kit::widgets::{Dialog, Ui};
-use arbiter_x_kit::{cols, rows};
+use ax_kit::draw::{fill, rounded};
+use ax_kit::input::Host;
+use ax_kit::layout::{Anchor, Area, Cut, FILL, Flow, centered_within, split_row};
+use ax_kit::para::Set;
+use ax_kit::text::Look;
+use ax_kit::theme::{self, look};
+use ax_kit::ui::{self, Style};
+use ax_kit::widgets::{Dialog, Ui};
+use ax_kit::{cols, rows};
 use skia_safe::{Point, Rect};
 
 use super::{Gallery, Layer, Pick, SPEEDS};

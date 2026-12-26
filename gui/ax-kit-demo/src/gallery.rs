@@ -3,19 +3,19 @@
 //! `Input`, `Ui` and the layout's `Cut`: its state, its drawing and its events, with nothing
 //! else. Its tests are the toolkit's from end to end (clicks, keys, a dialog over a page).
 
-use arbiter_x_kit::text::Look;
+use ax_kit::text::Look;
 use skia_safe::{Canvas, Point, Rect};
 
-use arbiter_x_kit::edit::EditKey;
-use arbiter_x_kit::hits::Cursor;
-use arbiter_x_kit::input::{Act, Host, Input, Key, Kind};
-use arbiter_x_kit::layout::{Anchor, Area, Cut, FILL, Flow, split_column, split_row};
-use arbiter_x_kit::para::{Run, Set};
-use arbiter_x_kit::text::Text;
-use arbiter_x_kit::theme::{self, look};
-use arbiter_x_kit::ui::{self, Style};
-use arbiter_x_kit::widgets::{Dialog, Entry, Ui};
-use arbiter_x_kit::{cols, rows};
+use ax_kit::edit::EditKey;
+use ax_kit::hits::Cursor;
+use ax_kit::input::{Act, Host, Input, Key, Kind};
+use ax_kit::layout::{Anchor, Area, Cut, FILL, Flow, split_column, split_row};
+use ax_kit::para::{Run, Set};
+use ax_kit::text::Text;
+use ax_kit::theme::{self, look};
+use ax_kit::ui::{self, Style};
+use ax_kit::widgets::{Dialog, Entry, Ui};
+use ax_kit::{cols, rows};
 
 #[cfg(feature = "cards")]
 mod cards;
@@ -354,7 +354,7 @@ impl Gallery {
 		for (index, label) in CHIPS.iter().enumerate() {
 			let wide = ui
 				.text
-				.width(label, theme::TYPE_BUTTON, arbiter_x_kit::text::Face::Bold)
+				.width(label, theme::TYPE_BUTTON, ax_kit::text::Face::Bold)
 				+ 34.0;
 			ui.chip(
 				chips.take(wide),
@@ -829,7 +829,7 @@ mod tests {
 
 	/// What a frame of each page asks of the allocator once the page has been drawn (its
 	/// texts measured and kept): run by hand before and after a change
-	/// (`cargo test -p arbiter-x-kit-demo frame_allocations -- --ignored --nocapture`).
+	/// (`cargo test -p ax-kit-demo frame_allocations -- --ignored --nocapture`).
 	#[test]
 	#[ignore = "a measurement, run by hand"]
 	fn frame_allocations() {
@@ -864,7 +864,7 @@ mod tests {
 			let each = started.elapsed().as_secs_f64() * 1e6 / TIMES as f64;
 			println!("{name:<24} {each:>8.0} µs");
 		};
-		let input = arbiter_x_kit::input::Input::<Pick>::default();
+		let input = ax_kit::input::Input::<Pick>::default();
 		let half = Rect::from_xywh(40.0, 140.0, 540.0, 560.0);
 		timed("the table", &mut || {
 			ui::background(&text, surface.canvas(), BOUNDS)

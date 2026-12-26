@@ -57,8 +57,8 @@ pub struct Closes;
 /// and only that one is shown, so a dialog nobody can leave does not build.
 ///
 /// ```no_run
-/// use arbiter_x_kit::ui::Style;
-/// use arbiter_x_kit::widgets::{Dialog, Ui};
+/// use ax_kit::ui::Style;
+/// use ax_kit::widgets::{Dialog, Ui};
 /// fn show(ui: &Ui<u8>) {
 ///     ui.dialog(Dialog::new("Saved").text("Kept beside your decks.").button("OK", Style::Primary, 1));
 /// }
@@ -67,7 +67,7 @@ pub struct Closes;
 /// Without a button or a click outside, it is refused:
 ///
 /// ```compile_fail
-/// use arbiter_x_kit::widgets::{Dialog, Ui};
+/// use ax_kit::widgets::{Dialog, Ui};
 /// fn show(ui: &Ui<u8>) {
 ///     ui.dialog(Dialog::new("Saved").text("Kept beside your decks."));
 /// }

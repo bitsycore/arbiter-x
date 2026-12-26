@@ -1,4 +1,4 @@
-//! What a card table adds to the kit's theme (`arbiter_x_kit::theme`): the colors of mats
+//! What a card table adds to the kit's theme (`ax_kit::theme`): the colors of mats
 //! and trays, of a card's ground and shadows, of keyword tags. A card's sizes are in `sizes`.
 
 use skia_safe::Color;

@@ -2,8 +2,8 @@
 //! several things ("Play here", "Hide here"). The game gives the items and says what each
 //! is called; the menu places itself by the pointer, inside the table.
 
-use arbiter_x_kit::text::Text;
-use arbiter_x_kit::ui::{self, State, Style};
+use ax_kit::text::Text;
+use ax_kit::ui::{self, State, Style};
 use skia_safe::{Canvas, Contains, Point, Rect};
 
 /// The widest a menu is, and each row's height (its button is 4 less).

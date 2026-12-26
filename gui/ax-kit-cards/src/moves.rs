@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::time::Duration;
 
-use arbiter_x_kit::time::Instant;
+use ax_kit::time::Instant;
 use skia_safe::Rect;
 
 /// How long a card takes to reach its place.

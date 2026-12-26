@@ -1,6 +1,6 @@
 //! What differs between the desktop and the browser below the host: the clock, a random seed,
 //! files and the clipboard. The browser (`wasm32`) has no `std::time::Instant` and no process
-//! id, so it reads the page's clock. (The fonts are the toolkit's: `arbiter_x_kit::fonts`.)
+//! id, so it reads the page's clock. (The fonts are the toolkit's: `ax_kit::fonts`.)
 
 /// A phone or tablet build (Android, iOS): smaller caches, as the system ends an app that
 /// holds too much memory.
@@ -27,8 +27,8 @@ pub fn open_link(address: &str) {
 	let _ = address;
 }
 
-/// The clock: `std::time::Instant`, or the page's in a browser (`arbiter_x_kit::time`).
-pub use arbiter_x_kit::time::Instant;
+/// The clock: `std::time::Instant`, or the page's in a browser (`ax_kit::time`).
+pub use ax_kit::time::Instant;
 
 /// A number that differs from run to run (a random opponent).
 pub fn entropy() -> u64 {

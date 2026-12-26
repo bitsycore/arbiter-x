@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::time::Duration;
 
-use arbiter_x_kit::text::Text;
+use ax_kit::text::Text;
 use skia_safe::{Canvas, Rect};
 
 use crate::fx::{Effect, Effects, FLY_TIME, Lanes, Waits};

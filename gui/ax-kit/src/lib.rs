@@ -1,4 +1,4 @@
-//! arbiter-x-kit: the reusable layer under the graphical client, on Skia, with no game in it.
+//! ax-kit: the reusable layer under the graphical client, on Skia, with no game in it.
 //!
 //! The client draws in *design units*: a fixed design height (900 for AxTable) and a width
 //! that follows the window's shape. Everything here works in those units.

@@ -178,7 +178,7 @@ struct Host<'a> {
 	app: Box<dyn Client>,
 	screen: Screen,
 	raster: Raster<'a>,
-	timing: arbiter_x_kit::anim::FrameStats,
+	timing: ax_kit::anim::FrameStats,
 	/// The window's size changed a moment ago: until then, and whether the game was told.
 	resize_until: std::time::Instant,
 	resizing: bool,
@@ -483,7 +483,7 @@ pub fn run_window(
 			surface: None,
 			size: (0, 0),
 		},
-		timing: arbiter_x_kit::anim::FrameStats::default(),
+		timing: ax_kit::anim::FrameStats::default(),
 		resize_until: std::time::Instant::now(),
 		resizing: false,
 	});
@@ -499,10 +499,7 @@ pub fn run_window(
 	let mut logged_size = (0, 0);
 	let mut dirty = true;
 	// The pointer's look as last set, and the system's cursor kept while it shows.
-	let mut cursor = (
-		arbiter_x_kit::hits::Cursor::Arrow,
-		None::<sdl3::mouse::Cursor>,
-	);
+	let mut cursor = (ax_kit::hits::Cursor::Arrow, None::<sdl3::mouse::Cursor>);
 	let mut chime = crate::alert::Chime::new();
 	let mut sounds = crate::sound::Player::new();
 	let mut typing = false;
@@ -775,7 +772,7 @@ pub fn run_window(
 					let named = named(key).or_else(|| {
 						scancode
 							.filter(|_| mods.command)
-							.and_then(|code| arbiter_x_kit::keys::Named::of_letter(code.name()))
+							.and_then(|code| ax_kit::keys::Named::of_letter(code.name()))
 					});
 					if let Some(named) = named
 						&& (!repeat || repeats(named, app.wants_text()))
@@ -803,7 +800,7 @@ pub fn run_window(
 		let ticked = app.tick();
 		let wanted = app.cursor();
 		if wanted != cursor.0 {
-			use arbiter_x_kit::hits::Cursor;
+			use ax_kit::hits::Cursor;
 			use sdl3::mouse::SystemCursor;
 			let system = match wanted {
 				Cursor::Arrow => SystemCursor::Arrow,
@@ -821,7 +818,7 @@ pub fn run_window(
 		}
 		// What the game asked to be heard calls the player: it plays whether the window
 		// shows or not, and the window's entry blinks while it is not in front.
-		for cue in arbiter_x_kit::sound::take() {
+		for cue in ax_kit::sound::take() {
 			let window = screen.window().raw();
 			if crate::sound::heard(cue, crate::alert::in_front(window)) {
 				sounds.play(cue);
@@ -864,15 +861,15 @@ pub fn run_window(
 	// What the thread keeps of pictures drawn on the GPU goes before the GPU does: left to the
 	// thread's end, it would be freed with no OpenGL context, where Skia waits forever for
 	// OpenGL to report no error (the program stayed, windowless, a core busy).
-	arbiter_x_kit::cache::forget_thread();
+	ax_kit::cache::forget_thread();
 	drop(screen);
 	failure.map_or(Ok(()), Err)
 }
 
 /// Frame times on a phone, logged every 120 frames (`adb logcat -s SDL/APP`): the drawing,
-/// and the whole frame with the copy to the screen (`arbiter_x_kit::anim::FrameStats`).
+/// and the whole frame with the copy to the screen (`ax_kit::anim::FrameStats`).
 fn log_frames(
-	stats: &mut arbiter_x_kit::anim::FrameStats,
+	stats: &mut ax_kit::anim::FrameStats,
 	drawn: std::time::Duration,
 	total: std::time::Duration,
 ) {
@@ -894,8 +891,8 @@ fn log_frames(
 }
 
 /// A key by what is written on it; none for one the client does nothing with.
-fn named(key: Keycode) -> Option<arbiter_x_kit::keys::Named> {
-	use arbiter_x_kit::keys::Named;
+fn named(key: Keycode) -> Option<ax_kit::keys::Named> {
+	use ax_kit::keys::Named;
 	Some(match key {
 		Keycode::Left => Named::Left,
 		Keycode::Right => Named::Right,
@@ -917,8 +914,8 @@ fn named(key: Keycode) -> Option<arbiter_x_kit::keys::Named> {
 
 /// Whether `key` acts again while it is held down: every key but Escape in a text, and on
 /// a screen only the keys that move (a held Return or letter acts once).
-fn repeats(key: arbiter_x_kit::keys::Named, typing: bool) -> bool {
-	use arbiter_x_kit::keys::Named;
+fn repeats(key: ax_kit::keys::Named, typing: bool) -> bool {
+	use ax_kit::keys::Named;
 	match key {
 		Named::Escape => false,
 		Named::Left
@@ -933,9 +930,9 @@ fn repeats(key: arbiter_x_kit::keys::Named, typing: bool) -> bool {
 }
 
 /// What is held with a key.
-fn mods(keymod: sdl3::keyboard::Mod) -> arbiter_x_kit::keys::Mods {
+fn mods(keymod: sdl3::keyboard::Mod) -> ax_kit::keys::Mods {
 	use sdl3::keyboard::Mod;
-	arbiter_x_kit::keys::Mods::of(
+	ax_kit::keys::Mods::of(
 		keymod.intersects(Mod::LSHIFTMOD | Mod::RSHIFTMOD),
 		keymod.intersects(Mod::LCTRLMOD | Mod::RCTRLMOD),
 		keymod.intersects(Mod::LALTMOD | Mod::RALTMOD),

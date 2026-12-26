@@ -3,7 +3,7 @@
 //! draws each hand card in its plain rect; presses keep using the plain rects. [`Hand`] says
 //! how each card stands, which is drawn last and which is faint; [`row`] lines cards up.
 
-use arbiter_x_kit::draw::{rounded, shadow};
+use ax_kit::draw::{rounded, shadow};
 use skia_safe::{Canvas, Rect};
 
 /// How a hand card stands.

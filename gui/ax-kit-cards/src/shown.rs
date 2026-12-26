@@ -4,10 +4,10 @@
 
 use std::time::Duration;
 
-use arbiter_x_kit::draw;
-use arbiter_x_kit::text::{Look, Text};
-use arbiter_x_kit::theme;
-use arbiter_x_kit::ui;
+use ax_kit::draw;
+use ax_kit::text::{Look, Text};
+use ax_kit::theme;
+use ax_kit::ui;
 use skia_safe::{Canvas, Point, Rect};
 
 // ==================

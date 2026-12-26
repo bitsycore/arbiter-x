@@ -3,7 +3,7 @@
 //! hands it the samples). A recording by HaelDB ("UI Sounds", OpenGameArt), CC0; made by
 //! `gui/scripts/sounds.py` from the pack, whose file form [`decode`] reads.
 
-use arbiter_x_kit::sound::Cue;
+use ax_kit::sound::Cue;
 
 /// The game waits for the player after another player acted: in their turn, or as the
 /// player's own turn begins.
@@ -36,7 +36,7 @@ pub fn heard(cue: Cue, in_front: bool) -> bool {
 /// How loud `cue` plays now (its own level and the player's), or none when it has no
 /// recording or sound is off.
 pub fn gain(cue: Cue) -> Option<f32> {
-	let level = f32::from(arbiter_x_kit::sound::level()) / 100.0;
+	let level = f32::from(ax_kit::sound::level()) / 100.0;
 	BANK.iter()
 		.find(|(known, ..)| *known == cue)
 		.map(|(.., gain)| gain * level)
@@ -101,7 +101,7 @@ pub use player::Player;
 mod player {
 	use std::collections::HashMap;
 
-	use arbiter_x_kit::sound::Cue;
+	use ax_kit::sound::Cue;
 	use sdl3::sys::audio::{
 		SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, SDL_AUDIO_S16, SDL_AudioSpec, SDL_AudioStream,
 		SDL_ClearAudioStream, SDL_FlushAudioStream, SDL_GetAudioStreamQueued,

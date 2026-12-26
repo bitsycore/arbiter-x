@@ -1,6 +1,6 @@
-//! `AxKit`: the toolkit's gallery in a window.
+//! `AxKitDemo`: the gallery of the toolkit (AxKit) in a window.
 //!
-//! `AxKit [--shot FILE.png [--size WxH] [--page N] [--dialog] [--over sheet|note|form]
+//! `AxKitDemo [--shot FILE.png [--size WxH] [--page N] [--dialog] [--over sheet|note|form]
 //! [--boxes]]`. With `--shot`, a picture is written and no window opens. The pages are
 //! counted from 0 (`Gallery::show`); the last one, the card layer's, is in a build with
 //! `--features cards` only.
@@ -10,9 +10,9 @@
 //! the CPU here and the picture is copied to the window: simple, and enough for menus (a
 //! game's client draws on the GPU, see AxTable's hosts).
 
-use arbiter_x_kit::hits::Cursor;
-use arbiter_x_kit::keys::{self, Mods, Named, TextAsk};
-use arbiter_x_kit::text::Text;
+use ax_kit::hits::Cursor;
+use ax_kit::keys::{self, Mods, Named, TextAsk};
+use ax_kit::text::Text;
 use sdl3::event::Event;
 use sdl3::keyboard::{Keycode, Mod};
 use sdl3::mouse::{MouseButton, SystemCursor};
@@ -59,7 +59,7 @@ fn surface(width: i32, height: i32) -> Option<Surface> {
 fn draw(gallery: &Gallery, text: &Text, surface: &mut Surface, (width, height): (f32, f32)) {
 	let (design, scale, x, y) = place(width, height);
 	let canvas = surface.canvas();
-	canvas.clear(arbiter_x_kit::theme::TABLE);
+	canvas.clear(ax_kit::theme::TABLE);
 	canvas.save();
 	canvas.translate((x, y));
 	canvas.scale((scale, scale));
@@ -221,7 +221,7 @@ fn window(gallery: Gallery, text: &Text) -> Result<(), String> {
 	let sdl = sdl3::init().map_err(|error| error.to_string())?;
 	let video = sdl.video().map_err(|error| error.to_string())?;
 	let window = video
-		.window("AxKit", 1280, 720)
+		.window("AxKitDemo", 1280, 720)
 		.resizable()
 		.high_pixel_density()
 		.position_centered()

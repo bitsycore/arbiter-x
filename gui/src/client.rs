@@ -7,11 +7,11 @@ use std::path::PathBuf;
 
 use skia_safe::{Canvas, Rect};
 
-pub use arbiter_x_kit::edit::EditKey;
+pub use ax_kit::edit::EditKey;
 
 /// A key outside a text field (the kit's, with letters): what it does is the game's to say.
-pub use arbiter_x_kit::input::Key;
-use arbiter_x_kit::keys::{self, Mods, Named, TextAsk};
+pub use ax_kit::input::Key;
+use ax_kit::keys::{self, Mods, Named, TextAsk};
 
 /// A key went down on a host with a keyboard: Tab and Escape first, then the text that has
 /// the keyboard (its moves, its shortcuts; a letter is typed by the host's text event), then
@@ -144,8 +144,8 @@ pub trait Client {
 	/// Tab (`back`: with Shift): the keyboard goes to the next field of the screen.
 	fn tab(&mut self, _back: bool) {}
 	/// What the pointer looks like where it is now.
-	fn cursor(&self) -> arbiter_x_kit::hits::Cursor {
-		arbiter_x_kit::hits::Cursor::Arrow
+	fn cursor(&self) -> ax_kit::hits::Cursor {
+		ax_kit::hits::Cursor::Arrow
 	}
 	/// Up or Down in the focused field (a text of several lines).
 	fn edit_step(&mut self, _down: bool, _shift: bool) {}

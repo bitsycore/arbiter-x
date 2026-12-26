@@ -566,7 +566,7 @@ mod tests {
 	}
 
 	/// How long the text calls of a frame take: run by hand before and after a change
-	/// (`cargo test --release -p arbiter-x-kit text_speed -- --ignored --nocapture`).
+	/// (`cargo test --release -p ax-kit text_speed -- --ignored --nocapture`).
 	#[test]
 	#[ignore = "a measurement, run by hand"]
 	fn text_speed() {

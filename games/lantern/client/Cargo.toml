@@ -18,8 +18,8 @@ doctest = false
 axtable.workspace = true
 arbiter-x-core.workspace = true
 arbiter-x-lantern = { path = "../engine" }
-arbiter-x-kit.workspace = true
-arbiter-x-cardkit.workspace = true
+ax-kit.workspace = true
+ax-kit-cards.workspace = true
 skia-safe.workspace = true
 
 [lints]

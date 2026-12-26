@@ -4,9 +4,9 @@
 use crate::text::Look;
 use std::cell::Cell;
 
-use arbiter_x_kit::draw::rounded;
-use arbiter_x_kit::input::Input;
-use arbiter_x_kit::widgets::Ui;
+use ax_kit::draw::rounded;
+use ax_kit::input::Input;
+use ax_kit::widgets::Ui;
 use skia_safe::{Canvas, Point, Rect};
 
 use crate::client::{Client, Key};

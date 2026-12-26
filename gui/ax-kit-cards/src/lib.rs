@@ -1,5 +1,5 @@
-//! arbiter-x-cardkit: what card games share on a table. It sits above the toolkit
-//! (`arbiter-x-kit`: Skia, the theme, text, widgets) and under each game's client, and names
+//! ax-kit-cards: what card games share on a table. It sits above the toolkit
+//! (`ax-kit`: Skia, the theme, text, widgets) and under each game's client, and names
 //! no game: a game says what its cards are and draws their faces.
 //!
 //! - [`hold`]: a card held by the pointer (dragged, aimed with an arrow, or picked up by a
@@ -43,8 +43,8 @@ pub mod theme;
 /// The looks of the table's words, settled when the program is built (`kit::text::Look`): an
 /// effect changes only the size as it pops.
 pub mod looks {
-	use arbiter_x_kit::text::Look;
-	use arbiter_x_kit::theme;
+	use ax_kit::text::Look;
+	use ax_kit::theme;
 
 	/// "−3" on its red pill.
 	pub const DAMAGE: Look = Look::new(22.0, theme::ON_DAMAGE).bold().center();

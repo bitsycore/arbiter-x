@@ -9,12 +9,12 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::time::Duration;
 
-use arbiter_x_kit::anim::{ease_in, ease_in_out, ease_out};
-use arbiter_x_kit::draw::{fade, fill, rounded, shadow, stroke, with_alpha};
-use arbiter_x_kit::layout::Area;
-use arbiter_x_kit::text::Text;
-use arbiter_x_kit::theme;
-use arbiter_x_kit::time::Instant;
+use ax_kit::anim::{ease_in, ease_in_out, ease_out};
+use ax_kit::draw::{fade, fill, rounded, shadow, stroke, with_alpha};
+use ax_kit::layout::Area;
+use ax_kit::text::Text;
+use ax_kit::theme;
+use ax_kit::time::Instant;
 use skia_safe::{Canvas, Color, Path, Point, Rect};
 
 use crate::looks;
@@ -325,7 +325,7 @@ fn damage_pill(text: &Text, canvas: &Canvas, rect: Rect, words: &str, t: f32) {
 	let pop = 1.0 + 0.35 * (1.0 - (t * 6.0).min(1.0));
 	let size = 22.0 * pop;
 	let center = Point::new(rect.center_x(), rect.center_y() - rise);
-	let width = text.width(words, size, arbiter_x_kit::text::Face::Bold) + 16.0;
+	let width = text.width(words, size, ax_kit::text::Face::Bold) + 16.0;
 	let pill = Rect::from_xywh(
 		center.x - width / 2.0,
 		center.y - size * 0.75,
@@ -557,7 +557,7 @@ fn gain_pill(text: &Text, canvas: &Canvas, rect: Rect, words: &str, from: Option
 	let pop = 1.0 + 0.4 * (1.0 - (u * 5.0).min(1.0));
 	let size = 20.0 * pop;
 	let rise = 28.0 * ease_out(u);
-	let width = text.width(words, size, arbiter_x_kit::text::Face::Bold) + size * 1.6 + 16.0;
+	let width = text.width(words, size, ax_kit::text::Face::Bold) + size * 1.6 + 16.0;
 	// Inside the plate, so it is on screen at the window's edge.
 	let pill = Rect::from_xywh(
 		to.x - width / 2.0,

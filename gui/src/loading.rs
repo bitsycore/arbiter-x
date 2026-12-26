@@ -4,7 +4,7 @@
 use crate::text::Look;
 use skia_safe::{Canvas, Rect};
 
-use arbiter_x_kit::draw::fill;
+use ax_kit::draw::fill;
 
 use crate::design::HEIGHT;
 use crate::text::Text;

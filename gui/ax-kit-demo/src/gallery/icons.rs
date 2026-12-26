@@ -1,12 +1,12 @@
 //! The Icons tab: every icon the kit draws under its name, then icons on buttons (they sink
 //! with the button's face and take its ink), at several sizes and in several inks.
 
-use arbiter_x_kit::input::Host;
-use arbiter_x_kit::layout::{Area, FILL, Grid, split_row};
-use arbiter_x_kit::rows;
-use arbiter_x_kit::theme::{self, look};
-use arbiter_x_kit::ui::{self, Style};
-use arbiter_x_kit::widgets::Ui;
+use ax_kit::input::Host;
+use ax_kit::layout::{Area, FILL, Grid, split_row};
+use ax_kit::rows;
+use ax_kit::theme::{self, look};
+use ax_kit::ui::{self, Style};
+use ax_kit::widgets::Ui;
 use skia_safe::{Canvas, Color, Point, Rect};
 
 use super::{Gallery, Pick, named};
