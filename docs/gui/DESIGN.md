@@ -79,6 +79,16 @@ these, and lists its own decisions beside them.
   terminal shows stderr (the windowed Windows program, the macOS app opened from the Finder,
   a phone) (`logfile.rs`).
 - Generic layout lives in the toolkit (`ax_kit::layout`).
+- A screen asks for its canvas (`Client::canvas`, asked before every frame). A table asks
+  for one height (`design::TABLE`: 900 units, scaled to fit, as a table should). A page (a
+  menu, a list, a form) asks for a range (`design::pages(size)`): a unit is a
+  density-independent pixel times the player's UI size, so a larger window shows more of
+  the page, never less than a table's canvas, and no bar is left between the wide and the
+  upright layout. A page lays out from the canvas's width and height (`Client::set_size`),
+  never from a constant, and picks its shape from a size class (`ax_kit::place::SizeClass`).
+- A part that only its values change is not made again each frame: a layout in a `Memo`,
+  plain drawing in a `Scene`, costly pixels in an image cache (`ax_kit::memo`,
+  `ax_kit::cache`).
 
 On the CPU path what costs is pixels touched per frame, not shapes. The rules:
 

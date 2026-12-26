@@ -1,7 +1,9 @@
 //! Where the design area goes in a window, and the window's insets as padding.
 //!
-//! The app draws in design units: a fixed design height and a width that follows the window's
-//! shape (`design_width`). A phone's window runs under its status bar, navigation bar and
+//! The app draws in design units. Each screen says the canvas it wants (`Canvas`): a card table
+//! one height, scaled to fit; a menu a range, so a unit stays a density-independent pixel
+//! times the player's UI size and a larger window shows more. What the canvas is like is
+//! named by its size classes (`SizeClass`). A phone's window runs under its status bar, navigation bar and
 //! camera cutout ("edge to edge"); their size reaches the app as padding in design units
 //! (`Placement::safe`), so its layout keeps controls out of it while backgrounds fill the
 //! whole window (`Placement::frame`).
@@ -20,10 +22,14 @@ pub struct Insets {
 /// Where the design area goes in a window.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Placement {
-	/// The design width for this window.
+	/// The design width for this window, and its height.
 	pub design: f32,
+	pub height: f32,
 	/// Pixels per design unit.
 	pub scale: f32,
+	/// Density-independent pixels per design unit: under the canvas's `size`, the window
+	/// could not give the player's UI size (a screen laid out for more room than it has).
+	pub zoom: f32,
 	/// The design area's top left corner, in pixels.
 	pub x: f32,
 	pub y: f32,
@@ -39,24 +45,153 @@ impl Placement {
 	pub fn to_design(&self, x: f32, y: f32) -> (f32, f32) {
 		((x - self.x) / self.scale, (y - self.y) / self.scale)
 	}
+
+	/// The design area's size classes.
+	pub fn classes(&self) -> Classes {
+		Classes::of(self.design, self.height)
+	}
 }
 
-/// The design width, the scale and the design area's corner for a window of `width` by
-/// `height` pixels, centered, at `design_height` units tall (`design_width` picks the width
-/// from the window's size).
-pub fn fit(
-	width: f32,
-	height: f32,
-	design_height: f32,
-	design_width: impl Fn(f32, f32) -> f32,
-) -> (f32, f32, f32, f32) {
-	let design = design_width(width, height);
-	let scale = (width / design).min(height / design_height);
+/// How wide or tall a canvas is, in three steps: what a layout chooses its shape from, in
+/// place of a width or a height of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SizeClass {
+	/// An upright phone's width, a phone on its side's height.
+	Compact,
+	Medium,
+	/// Room for one more column, or one more row.
+	Expanded,
+}
+
+/// A canvas narrower than this, in units, is compact; from `WIDTH_EXPANDED`, expanded.
+pub const WIDTH_MEDIUM: f32 = 1000.0;
+pub const WIDTH_EXPANDED: f32 = 1600.0;
+/// A canvas shorter than this, in units, is compact; from `HEIGHT_EXPANDED`, expanded.
+pub const HEIGHT_MEDIUM: f32 = 800.0;
+pub const HEIGHT_EXPANDED: f32 = 1100.0;
+
+impl SizeClass {
+	pub fn of_width(units: f32) -> SizeClass {
+		SizeClass::of(units, WIDTH_MEDIUM, WIDTH_EXPANDED)
+	}
+
+	pub fn of_height(units: f32) -> SizeClass {
+		SizeClass::of(units, HEIGHT_MEDIUM, HEIGHT_EXPANDED)
+	}
+
+	fn of(units: f32, medium: f32, expanded: f32) -> SizeClass {
+		if units < medium {
+			SizeClass::Compact
+		} else if units < expanded {
+			SizeClass::Medium
+		} else {
+			SizeClass::Expanded
+		}
+	}
+
+	/// One of three values, by class: `pick(1, 2, 3)` columns.
+	pub fn pick<T>(self, compact: T, medium: T, expanded: T) -> T {
+		match self {
+			SizeClass::Compact => compact,
+			SizeClass::Medium => medium,
+			SizeClass::Expanded => expanded,
+		}
+	}
+}
+
+/// A canvas's two size classes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Classes {
+	pub width: SizeClass,
+	pub height: SizeClass,
+}
+
+impl Classes {
+	pub fn of(width: f32, height: f32) -> Classes {
+		Classes {
+			width: SizeClass::of_width(width),
+			height: SizeClass::of_height(height),
+		}
+	}
+}
+
+/// The canvas a screen asks for, in design units. A unit is `size` density-independent
+/// pixels when the window lets it; the bounds say how far the window may bend that: never
+/// less canvas than `min` (the scale goes down: a screen laid out for it always fits),
+/// never more than `max` in both directions at once (the scale goes up: a large screen
+/// shows more, then larger). A screen that scales to fit, as a card table does, gives one
+/// height for both.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Canvas {
+	/// The least width and height.
+	pub min: (f32, f32),
+	/// The most width and height.
+	pub max: (f32, f32),
+	/// The upright layout: a canvas that would be narrower than `.0` keeps its own width,
+	/// down to `.1`, in place of `min`'s.
+	pub narrow: Option<(f32, f32)>,
+	/// The player's UI size: 1 is a unit for a density-independent pixel.
+	pub size: f32,
+}
+
+impl Canvas {
+	/// A canvas always `height` units tall, between two widths: it scales to fit.
+	pub const fn fixed(height: f32, width: (f32, f32)) -> Canvas {
+		Canvas {
+			min: (width.0, height),
+			max: (width.1, height),
+			narrow: None,
+			size: 1.0,
+		}
+	}
+
+	/// With an upright layout for a canvas narrower than `below`, down to `least` wide.
+	pub const fn narrow(mut self, below: f32, least: f32) -> Canvas {
+		self.narrow = Some((below, least));
+		self
+	}
+
+	/// At the player's UI size.
+	pub const fn sized(mut self, size: f32) -> Canvas {
+		self.size = size;
+		self
+	}
+
+	/// Pixels per unit in a window of `width` by `height` pixels where a unit would be
+	/// `unit` pixels, with `least` as the least width.
+	fn scale(&self, width: f32, height: f32, unit: f32, least: f32) -> f32 {
+		let most = (height / self.min.1).min(width / least);
+		let fewest = (height / self.max.1).max(width / self.max.0).min(most);
+		unit.clamp(fewest, most)
+	}
+}
+
+/// The design width and height, the scale and the design area's corner for a window of
+/// `width` by `height` pixels, centered, where a density-independent pixel is `density`
+/// pixels.
+pub fn fit(width: f32, height: f32, density: f32, canvas: &Canvas) -> (f32, f32, f32, f32, f32) {
+	let (width, height) = (width.max(1.0), height.max(1.0));
+	let unit = (density * canvas.size).max(0.01);
+	let wide = || canvas.scale(width, height, unit, canvas.min.0);
+	let scale = match canvas.narrow {
+		Some((below, least)) => {
+			let upright = canvas.scale(width, height, unit, least);
+			if width / upright < below {
+				upright
+			} else {
+				wide()
+			}
+		}
+		None => wide(),
+	};
+	let design = (width / scale).min(canvas.max.0);
+	let tall = (height / scale).min(canvas.max.1);
 	(
 		design,
+		tall,
 		scale,
 		(width - design * scale) / 2.0,
-		(height - design_height * scale) / 2.0,
+		(height - tall * scale) / 2.0,
 	)
 }
 
@@ -65,27 +200,21 @@ pub fn fit(
 /// (`Placement::safe`); otherwise it stays inside the safe area, and only the background
 /// fills the rest (`Placement::frame`). Upright, the side insets (rounded corners) are
 /// ignored.
-pub fn place(
-	width: f32,
-	height: f32,
-	insets: Insets,
-	design_height: f32,
-	design_width: impl Fn(f32, f32) -> f32,
-) -> Placement {
+pub fn place(width: f32, height: f32, insets: Insets, density: f32, canvas: &Canvas) -> Placement {
 	let edge = height > width;
-	let (design, scale, x, y) = if edge {
-		fit(width, height, design_height, &design_width)
+	let (design, tall, scale, x, y) = if edge {
+		fit(width, height, density, canvas)
 	} else {
-		let (design, scale, x, y) = fit(
+		let (design, tall, scale, x, y) = fit(
 			width - insets.left - insets.right,
 			height - insets.top - insets.bottom,
-			design_height,
-			&design_width,
+			density,
+			canvas,
 		);
-		(design, scale, x + insets.left, y + insets.top)
+		(design, tall, scale, x + insets.left, y + insets.top)
 	};
 	let safe = if edge {
-		let below = height - (y + design_height * scale);
+		let below = height - (y + tall * scale);
 		(
 			((insets.top - y) / scale).max(0.0),
 			((insets.bottom - below) / scale).max(0.0),
@@ -95,7 +224,9 @@ pub fn place(
 	};
 	Placement {
 		design,
+		height: tall,
 		scale,
+		zoom: scale / density.max(0.01),
 		x,
 		y,
 		frame: Rect::from_ltrb(
@@ -112,6 +243,16 @@ pub fn place(
 mod tests {
 	use super::*;
 
+	/// A card table: 900 units tall, scaled to fit, upright under 1000 units wide.
+	const TABLE: Canvas = Canvas::fixed(900.0, (1280.0, 2400.0)).narrow(1000.0, 400.0);
+	/// A menu: it follows the window between its bounds.
+	const PAGES: Canvas = Canvas {
+		min: (1280.0, 900.0),
+		max: (2400.0, 2000.0),
+		narrow: Some((1000.0, 400.0)),
+		size: 1.0,
+	};
+
 	#[test]
 	fn a_phone_runs_edge_to_edge_with_its_bars_as_padding() {
 		let insets = Insets {
@@ -119,7 +260,7 @@ mod tests {
 			bottom: 95.0,
 			..Insets::default()
 		};
-		let placed = place(1264.0, 2780.0, insets, 900.0, |w, h| 900.0 * w / h);
+		let placed = place(1264.0, 2780.0, insets, 3.0, &TABLE);
 		assert!((placed.scale - 2780.0 / 900.0).abs() < 0.01);
 		assert!((placed.safe.0 - 176.0 / placed.scale).abs() < 0.01);
 		assert!((placed.safe.1 - 95.0 / placed.scale).abs() < 0.01);
@@ -132,10 +273,58 @@ mod tests {
 			top: 30.0,
 			..Insets::default()
 		};
-		let placed = place(1600.0, 930.0, insets, 900.0, |_, _| 1600.0);
+		let placed = place(1600.0, 930.0, insets, 1.0, &TABLE);
 		assert_eq!(placed.safe, (0.0, 0.0));
 		assert!(placed.y >= 30.0);
 		let (x, y) = placed.to_design(placed.x, placed.y);
 		assert!(x.abs() < 0.001 && y.abs() < 0.001);
+	}
+
+	#[test]
+	fn a_table_scales_to_fit_whatever_the_density() {
+		let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+		for density in [0.5, 1.0, 3.0] {
+			let (design, tall, scale, ..) = fit(1920.0, 1080.0, density, &TABLE);
+			assert!(near(design, 1600.0) && near(tall, 900.0) && near(scale, 1.2));
+			// Upright: its own width; too narrow for anything: the least one.
+			assert!(near(fit(500.0, 1000.0, density, &TABLE).0, 450.0));
+			assert!(near(fit(300.0, 1000.0, density, &TABLE).0, 400.0));
+			// Between the two layouts, the wide one at its least width.
+			assert!(near(fit(1200.0, 1000.0, density, &TABLE).0, 1280.0));
+		}
+	}
+
+	#[test]
+	fn a_menu_follows_the_window_between_its_bounds() {
+		// A unit is a pixel: a larger window shows more.
+		let (design, tall, scale, x, y) = fit(1920.0, 1080.0, 1.0, &PAGES);
+		assert_eq!((design, tall, scale, x, y), (1920.0, 1080.0, 1.0, 0.0, 0.0));
+		// A small window never shows less than the least canvas: the scale goes down.
+		let (design, tall, scale, ..) = fit(1280.0, 720.0, 1.0, &PAGES);
+		assert_eq!((design, tall, scale), (1600.0, 900.0, 0.8));
+		// A very large one shows the most canvas, larger.
+		let (design, _, scale, ..) = fit(3840.0, 2160.0, 1.0, &PAGES);
+		assert_eq!((design, scale), (2400.0, 1.6));
+		// A dense screen, and a larger UI size, show less of it, larger.
+		assert_eq!(fit(3840.0, 2160.0, 2.0, &PAGES).2, 2.0);
+		assert_eq!(fit(2560.0, 1440.0, 1.0, &PAGES.sized(1.25)).2, 1.25);
+		// No bar between the two layouts: the wide one takes the height the window has.
+		let (design, tall, _, x, y) = fit(1100.0, 1400.0, 1.0, &PAGES);
+		assert_eq!(design, 1280.0);
+		assert!(tall > 1600.0 && x.abs() < 0.01 && y.abs() < 0.01);
+		// Upright: the window's own width and height.
+		assert_eq!(fit(412.0, 915.0, 1.0, &PAGES).0, 412.0);
+		assert_eq!(fit(412.0, 915.0, 1.0, &PAGES).1, 915.0);
+	}
+
+	#[test]
+	fn size_classes_name_a_canvas() {
+		let classes = Classes::of(412.0, 915.0);
+		assert_eq!(
+			(classes.width, classes.height),
+			(SizeClass::Compact, SizeClass::Medium)
+		);
+		assert_eq!(SizeClass::of_width(1920.0), SizeClass::Expanded);
+		assert_eq!(SizeClass::of_width(1280.0).pick(1, 2, 3), 2);
 	}
 }

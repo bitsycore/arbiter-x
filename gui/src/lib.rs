@@ -50,7 +50,6 @@ pub mod web;
 use std::path::{Path, PathBuf};
 
 pub(crate) use ax_kit::{text, theme, ui};
-use design::HEIGHT;
 pub use games::{Entry, Game};
 
 /// The build's version (`ax.py gui version`, given by `build.rs`), for a game's own pages.
@@ -94,21 +93,20 @@ pub fn locate(name: &str) -> PathBuf {
 		.unwrap_or(here)
 }
 
-/// The design width, scale and offset that fit the design canvas in a window of
-/// `width`×`height` pixels.
-pub fn fit(width: f32, height: f32) -> (f32, f32, f32, f32) {
-	ax_kit::place::fit(width, height, HEIGHT, design::design_width)
-}
+use ax_kit::place::{Canvas, Placement};
 
-use ax_kit::place::Placement;
-
-/// Places the design area in a window of `width` by `height` pixels whose own bars and cutout
-/// cover `insets` (left, top, right, bottom, in pixels): `ax_kit::place::place` at the
-/// design height, with the board's design width. Upright (a phone), the app fills the whole
-/// window and is told what the bars cover as padding (`safe`): the game layout and the menu
-/// pages keep their content out of it, their backgrounds run under it.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-pub fn place(width: f32, height: f32, insets: (f32, f32, f32, f32)) -> Placement {
+/// Places a screen's `canvas` in a window of `width` by `height` pixels whose own bars and
+/// cutout cover `insets` (left, top, right, bottom, in pixels), where a density-independent
+/// pixel is `density` pixels (`ax_kit::place::place`). Upright (a phone), the app fills the
+/// whole window and is told what the bars cover as padding (`safe`): the game layout and the
+/// menu pages keep their content out of it, their backgrounds run under it.
+pub fn place(
+	width: f32,
+	height: f32,
+	insets: (f32, f32, f32, f32),
+	density: f32,
+	canvas: &Canvas,
+) -> Placement {
 	let (left, top, right, bottom) = insets;
 	ax_kit::place::place(
 		width,
@@ -119,13 +117,21 @@ pub fn place(width: f32, height: f32, insets: (f32, f32, f32, f32)) -> Placement
 			right,
 			bottom,
 		},
-		HEIGHT,
-		design::design_width,
+		density,
+		canvas,
 	)
 }
 
+/// Tells a client where it stands: its canvas's size, the whole window and its padding.
+pub fn settle(client: &mut dyn client::Client, placed: &Placement) {
+	client.set_size(placed.design, placed.height);
+	client.set_zoom(placed.zoom);
+	client.set_frame(placed.frame, placed.safe);
+}
+
 /// Draws a client offscreen, on a screen of `width` by `height` pixels whose own bars cover
-/// `insets` (top, bottom) pixels, and returns PNG bytes (the design width follows the size).
+/// `insets` (top, bottom) pixels, and returns PNG bytes (the canvas is the one the client asks
+/// for, on a screen where a density-independent pixel is a pixel).
 pub fn shot_png(
 	client: &mut dyn client::Client,
 	width: i32,
@@ -150,21 +156,19 @@ pub fn shot_draw(
 	insets: (f32, f32),
 ) {
 	let (width, height) = (surface.width(), surface.height());
-	let Placement {
-		design,
-		scale,
-		x,
-		y,
-		frame,
-		safe,
-	} = place(width as f32, height as f32, (0.0, insets.0, 0.0, insets.1));
-	client.set_width(design);
-	client.set_frame(frame, safe);
+	let placed = place(
+		width as f32,
+		height as f32,
+		(0.0, insets.0, 0.0, insets.1),
+		1.0,
+		&client.canvas(),
+	);
+	settle(client, &placed);
 	let canvas = surface.canvas();
 	canvas.clear(theme::TABLE);
 	canvas.save();
-	canvas.translate((x, y));
-	canvas.scale((scale, scale));
+	canvas.translate((placed.x, placed.y));
+	canvas.scale((placed.scale, placed.scale));
 	client.draw(canvas);
 	canvas.restore();
 }

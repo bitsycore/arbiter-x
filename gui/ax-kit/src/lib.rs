@@ -1,10 +1,14 @@
 //! ax-kit: the reusable layer under the graphical client, on Skia, with no game in it.
 //!
-//! The client draws in *design units*: a fixed design height (900 for AxTable) and a width
-//! that follows the window's shape. Everything here works in those units.
+//! The client draws in *design units*: each screen asks for a canvas (a table one height,
+//! scaled to fit; a menu a range that follows the window), and everything here works in
+//! its units.
 //!
-//! - [`place`]: where the design area goes in a window, and the window's insets (status and
+//! - [`place`]: the canvas a screen asks for (`Canvas`), where it goes in a window, what it
+//!   is like (`SizeClass`: compact, medium, expanded), and the window's insets (status and
 //!   navigation bars, a camera cutout) handed to the layout as padding.
+//! - [`memo`]: what is kept while its values do not change: a value (`Memo`), a part's
+//!   drawing (`Scene`).
 //! - [`cache`]: an image cache that draws a costly thing once at its size on screen and copies
 //!   it at whole device pixels afterward; least recently used images go first.
 //! - [`hits`]: clickable rects registered while drawing, looked up on a press, and the
@@ -42,6 +46,7 @@ pub mod hits;
 pub mod input;
 pub mod keys;
 pub mod layout;
+pub mod memo;
 pub mod para;
 pub mod place;
 pub mod scroll;

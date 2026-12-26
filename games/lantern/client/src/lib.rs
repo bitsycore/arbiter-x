@@ -1561,7 +1561,7 @@ impl Client for Table {
 		self.fullscreen = !self.fullscreen;
 	}
 
-	fn set_width(&mut self, width: f32) {
+	fn set_size(&mut self, width: f32, _height: f32) {
 		if width != self.width {
 			self.width = width;
 			self.frame = Rect::from_wh(width, HEIGHT);

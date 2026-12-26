@@ -3,14 +3,16 @@
 
 use crate::text::Look;
 use std::cell::Cell;
+use std::rc::Rc;
 
 use ax_kit::draw::rounded;
 use ax_kit::input::Input;
+use ax_kit::memo::{Memo, Scene};
 use ax_kit::widgets::Ui;
 use skia_safe::{Canvas, Point, Rect};
 
 use crate::client::{Client, Key};
-use crate::design::{HEIGHT, is_compact};
+use crate::design::{self, HEIGHT, is_compact};
 use crate::games::{Game, Open};
 use crate::text::Text;
 use crate::{theme, ui};
@@ -24,7 +26,12 @@ pub struct Chooser {
 	text: Text,
 	games: Vec<(&'static Game, Open)>,
 	width: f32,
+	height: f32,
 	frame: Rect,
+	/// What only a new size changes: the panels' boxes, and the words above them (their
+	/// code runs once, not at every frame).
+	boxes: Memo<(u32, u32), Rc<Vec<Rect>>>,
+	heading: Scene<(u32, u32)>,
 	/// The pointer on the panels (the kit's input), and the panel the arrows went to.
 	input: Input<usize>,
 	keyed: Option<usize>,
@@ -46,7 +53,10 @@ impl Chooser {
 			text: Text::new(),
 			games,
 			width: 1600.0,
+			height: HEIGHT,
 			frame: Rect::from_wh(1600.0, HEIGHT),
+			boxes: Memo::new(),
+			heading: Scene::new(),
 			input: Input::default(),
 			keyed: None,
 			picked: None,
@@ -67,12 +77,23 @@ impl Chooser {
 		}
 	}
 
+	/// The canvas's size as a key: what the layout depends on.
+	fn size_key(&self) -> (u32, u32) {
+		(self.width.to_bits(), self.height.to_bits())
+	}
+
+	/// Each game's panel, kept until the canvas's size changes.
+	fn panels(&self) -> Rc<Vec<Rect>> {
+		self.boxes
+			.get(self.size_key(), || Rc::new(self.place_panels()))
+	}
+
 	/// Each game's panel: a row, or a column where the window is narrow.
-	fn panels(&self) -> Vec<Rect> {
+	fn place_panels(&self) -> Vec<Rect> {
 		let count = self.games.len() as f32;
 		if is_compact(self.width) {
 			let width = (self.width - 2.0 * MARGIN).min(PANEL_W);
-			let top = (HEIGHT - count * (PANEL_H + GAP)) / 2.0 + 40.0;
+			let top = (self.height - count * (PANEL_H + GAP)) / 2.0 + 40.0;
 			return (0..self.games.len())
 				.map(|index| {
 					Rect::from_xywh(
@@ -89,7 +110,7 @@ impl Chooser {
 			.map(|index| {
 				Rect::from_xywh(
 					left + index as f32 * (PANEL_W + GAP),
-					HEIGHT / 2.0 - 40.0,
+					self.height / 2.0 - 40.0,
 					PANEL_W,
 					PANEL_H,
 				)
@@ -115,10 +136,15 @@ impl Client for Chooser {
 		self.fullscreen = !self.fullscreen;
 	}
 
-	fn set_width(&mut self, width: f32) {
-		if width != self.width {
+	fn canvas(&self) -> design::Canvas {
+		design::pages(1.0)
+	}
+
+	fn set_size(&mut self, width: f32, height: f32) {
+		if (width, height) != (self.width, self.height) {
 			self.width = width;
-			self.frame = Rect::from_wh(width, HEIGHT);
+			self.height = height;
+			self.frame = Rect::from_wh(width, height);
 			self.text.forget_layers();
 		}
 	}
@@ -158,20 +184,23 @@ impl Client for Chooser {
 		let kit = Ui::new(canvas, &self.text, &self.input, self.frame);
 		ui::background(&self.text, canvas, self.frame);
 		let panels = self.panels();
-		let top = panels.first().map_or(HEIGHT / 2.0, |panel| panel.top);
-		self.text.draw(
-			canvas,
-			"AxTable",
-			Rect::from_xywh(0.0, top - 150.0, self.width, 56.0),
-			Look::new(theme::TEXT_HERO, theme::INK).display().center(),
-		);
-		self.text.draw(
-			canvas,
-			"Choose a game",
-			Rect::from_xywh(0.0, top - 84.0, self.width, 24.0),
-			Look::new(theme::TEXT_LEAD, theme::INK_MUTED).center(),
-		);
-		for (index, ((game, _), rect)) in self.games.iter().zip(&panels).enumerate() {
+		let top = panels.first().map_or(self.height / 2.0, |panel| panel.top);
+		let words = Rect::from_xywh(0.0, top - 150.0, self.width, 90.0);
+		self.heading.draw(canvas, words, self.size_key(), |canvas| {
+			self.text.draw(
+				canvas,
+				"AxTable",
+				Rect::from_xywh(0.0, top - 150.0, self.width, 56.0),
+				Look::new(theme::TEXT_HERO, theme::INK).display().center(),
+			);
+			self.text.draw(
+				canvas,
+				"Choose a game",
+				Rect::from_xywh(0.0, top - 84.0, self.width, 24.0),
+				Look::new(theme::TEXT_LEAD, theme::INK_MUTED).center(),
+			);
+		});
+		for (index, ((game, _), rect)) in self.games.iter().zip(panels.iter()).enumerate() {
 			let rect = *rect;
 			ui::panel(canvas, rect, true);
 			if self.picked.is_none() {
@@ -218,7 +247,9 @@ impl Client for Chooser {
 				);
 			}
 		}
-		let bottom = panels.last().map_or(HEIGHT / 2.0, |panel| panel.bottom);
+		let bottom = panels
+			.last()
+			.map_or(self.height / 2.0, |panel| panel.bottom);
 		let note = Rect::from_xywh(MARGIN, bottom + 30.0, self.width - 2.0 * MARGIN, 24.0);
 		if let Some(index) = self.picked {
 			self.text.draw(
@@ -316,5 +347,24 @@ impl Client for Chooser {
 
 	fn worker_ready(&mut self, on: bool) {
 		self.worker = on;
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn what_only_a_size_changes_is_made_once_a_size() {
+		let mut chooser = Chooser::new(Vec::new());
+		// A page follows the window: a larger one gives it more canvas, not a larger picture.
+		let small = crate::shot_png(&mut chooser, 1280, 720, (0.0, 0.0));
+		assert_eq!((chooser.width, chooser.height), (1600.0, 900.0));
+		crate::shot_png(&mut chooser, 1280, 720, (0.0, 0.0));
+		assert_eq!((chooser.boxes.made(), chooser.heading.drawn()), (1, 1));
+		let large = crate::shot_png(&mut chooser, 1920, 1080, (0.0, 0.0));
+		assert_eq!((chooser.width, chooser.height), (1920.0, 1080.0));
+		assert_eq!((chooser.boxes.made(), chooser.heading.drawn()), (2, 2));
+		assert!(small.len() > 1000 && large.len() > 1000);
 	}
 }

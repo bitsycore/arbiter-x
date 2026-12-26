@@ -6,27 +6,20 @@ use skia_safe::{Canvas, Rect};
 
 use ax_kit::draw::fill;
 
-use crate::design::HEIGHT;
 use crate::text::Text;
-use crate::{fit, theme, ui};
+use crate::{design, theme, ui};
 
 /// Draws the loading screen on a canvas of `width` by `height` pixels: the lit table over the
 /// whole window, the name and a line saying what is happening, in the middle.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn draw(canvas: &Canvas, width: f32, height: f32) {
 	let painter = Text::new();
-	let (design, scale, x, y) = fit(width, height);
+	let placed = crate::place(width, height, (0.0, 0.0, 0.0, 0.0), 1.0, &design::TABLE);
 	canvas.clear(theme::TABLE);
 	canvas.save();
-	canvas.translate((x, y));
-	canvas.scale((scale, scale));
-	let frame = Rect::from_ltrb(
-		-x / scale,
-		-y / scale,
-		(width - x) / scale,
-		(height - y) / scale,
-	);
-	scene(&painter, canvas, frame, design);
+	canvas.translate((placed.x, placed.y));
+	canvas.scale((placed.scale, placed.scale));
+	scene(&painter, canvas, placed.frame, placed.design);
 	canvas.restore();
 }
 
@@ -34,7 +27,7 @@ pub fn draw(canvas: &Canvas, width: f32, height: f32) {
 /// app that already draws and still waits for something.
 pub fn scene(painter: &Text, canvas: &Canvas, frame: Rect, design: f32) {
 	ui::background(painter, canvas, frame);
-	let middle = HEIGHT / 2.0;
+	let middle = frame.center_y();
 	painter.draw(
 		canvas,
 		"AxTable",

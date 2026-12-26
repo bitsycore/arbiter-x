@@ -10,7 +10,6 @@ use skia_safe::{AlphaType, ColorType, ImageInfo, Surface, surfaces};
 use wasm_bindgen::prelude::*;
 
 use crate::client::Client;
-use crate::fit;
 use crate::gpu::Gpu;
 use crate::theme;
 
@@ -226,17 +225,29 @@ impl WebApp {
 			);
 			self.dirty = true;
 		}
-		let (design, ..) = fit(size.0 as f32, size.1 as f32);
-		self.app.set_width(design);
+		self.settle();
+	}
+
+	/// Where the screen shown now stands in the page's canvas.
+	fn placed(&self) -> ax_kit::place::Placement {
+		crate::place(
+			self.size.0 as f32,
+			self.size.1 as f32,
+			(0.0, 0.0, 0.0, 0.0),
+			self.density,
+			&self.app.canvas(),
+		)
+	}
+
+	/// Tells the app where it stands (its screen may ask for another canvas at any frame).
+	fn settle(&mut self) {
+		let placed = self.placed();
+		crate::settle(self.app.as_mut(), &placed);
 	}
 
 	/// A page position (CSS pixels from the canvas's corner) in design units.
 	fn to_design(&self, x: f32, y: f32) -> (f32, f32) {
-		let (_, scale, offset_x, offset_y) = fit(self.size.0 as f32, self.size.1 as f32);
-		(
-			(x * self.density - offset_x) / scale,
-			(y * self.density - offset_y) / scale,
-		)
+		self.placed().to_design(x * self.density, y * self.density)
 	}
 
 	pub fn pointer_move(&mut self, x: f32, y: f32) {
@@ -305,9 +316,9 @@ impl WebApp {
 	/// The bottom of the field that has the keyboard, in page pixels from the canvas's top
 	/// (a screen keyboard must not cover it); negative when no field has it.
 	pub fn text_focus_bottom(&self) -> f32 {
-		let (_, scale, _, offset_y) = fit(self.size.0 as f32, self.size.1 as f32);
+		let placed = self.placed();
 		self.app.text_focus_rect().map_or(-1.0, |field| {
-			(offset_y + field.bottom() * scale) / self.density
+			(placed.y + field.bottom() * placed.scale) / self.density
 		})
 	}
 
@@ -436,8 +447,6 @@ impl WebApp {
 		// The game chosen on the first screen takes the page.
 		if let Some(next) = self.app.next() {
 			self.app = next;
-			let (design, ..) = fit(self.size.0 as f32, self.size.1 as f32);
-			self.app.set_width(design);
 			self.dirty = true;
 		}
 		if !(self.dirty || self.app.animating()) {
@@ -454,7 +463,13 @@ impl WebApp {
 		}
 		self.drawn = ax_kit::time::Instant::now();
 		self.dirty = false;
-		let (_, scale, offset_x, offset_y) = fit(self.size.0 as f32, self.size.1 as f32);
+		self.settle();
+		let ax_kit::place::Placement {
+			scale,
+			x: offset_x,
+			y: offset_y,
+			..
+		} = self.placed();
 		let app = &self.app;
 		let draw = |canvas: &skia_safe::Canvas| {
 			canvas.clear(theme::TABLE);

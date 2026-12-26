@@ -62,8 +62,16 @@ pub trait Client {
 	fn close(&mut self);
 	fn fullscreen(&self) -> bool;
 	fn toggle_fullscreen(&mut self);
-	/// The design width the window's shape gives (`design::design_width`).
-	fn set_width(&mut self, width: f32);
+	/// The canvas the screen shown now wants (`design::TABLE`, `design::pages`): asked
+	/// before every frame, so a client that goes from a menu to its table is placed again.
+	fn canvas(&self) -> ax_kit::place::Canvas {
+		crate::design::TABLE
+	}
+	/// The canvas's size in design units: what the window gives of what `canvas` asks.
+	fn set_size(&mut self, width: f32, height: f32);
+	/// Density-independent pixels per design unit (`Placement::zoom`): a client that asked
+	/// for a UI size the window could not give makes its text larger instead.
+	fn set_zoom(&mut self, _zoom: f32) {}
 	/// The whole window in design units, and what the system's bars cover at the top and
 	/// bottom.
 	fn set_frame(&mut self, frame: Rect, safe: (f32, f32));

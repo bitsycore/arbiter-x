@@ -12,6 +12,7 @@
 
 use ax_kit::hits::Cursor;
 use ax_kit::keys::{self, Mods, Named, TextAsk};
+use ax_kit::place::Canvas;
 use ax_kit::text::Text;
 use sdl3::event::Event;
 use sdl3::keyboard::{Keycode, Mod};
@@ -23,22 +24,19 @@ mod gallery;
 
 use gallery::{Gallery, Layer};
 
-/// The design height: the screen is laid out in these units, then scaled to the window.
-const HEIGHT: f32 = 900.0;
-/// The narrowest design: a phone held upright.
-const MIN_WIDTH: f32 = 400.0;
+/// The gallery's canvas: a unit is a pixel while the window is between these sizes, so a
+/// larger window shows more of the gallery; a smaller one scales it down, a larger one up.
+const CANVAS: Canvas = Canvas {
+	min: (400.0, 700.0),
+	max: (2400.0, 1600.0),
+	narrow: None,
+	size: 1.0,
+};
 
-/// Where the design area is in a window of `width` by `height` pixels: its width in design
-/// units, pixels per unit, and its top left corner.
-fn place(width: f32, height: f32) -> (f32, f32, f32, f32) {
-	let design = (HEIGHT * width / height.max(1.0)).max(MIN_WIDTH);
-	let scale = (width / design).min(height / HEIGHT);
-	(
-		design,
-		scale,
-		(width - design * scale) / 2.0,
-		(height - HEIGHT * scale) / 2.0,
-	)
+/// Where the design area is in a window of `width` by `height` pixels: its width and height
+/// in design units, pixels per unit, and its top left corner.
+fn place(width: f32, height: f32) -> (f32, f32, f32, f32, f32) {
+	ax_kit::place::fit(width, height, 1.0, &CANVAS)
 }
 
 /// A CPU surface in the byte order of the SDL texture it is copied into.
@@ -57,7 +55,7 @@ fn surface(width: i32, height: i32) -> Option<Surface> {
 
 /// Draws the gallery on a surface of `width` by `height` pixels.
 fn draw(gallery: &Gallery, text: &Text, surface: &mut Surface, (width, height): (f32, f32)) {
-	let (design, scale, x, y) = place(width, height);
+	let (design, tall, scale, x, y) = place(width, height);
 	let canvas = surface.canvas();
 	canvas.clear(ax_kit::theme::TABLE);
 	canvas.save();
@@ -65,7 +63,7 @@ fn draw(gallery: &Gallery, text: &Text, surface: &mut Surface, (width, height): 
 	canvas.scale((scale, scale));
 	// The whole window in design units: the background fills it, past the design area.
 	let frame = Rect::from_xywh(-x / scale, -y / scale, width / scale, height / scale);
-	gallery.draw(canvas, text, frame, Rect::from_wh(design, HEIGHT));
+	gallery.draw(canvas, text, frame, Rect::from_wh(design, tall));
 	canvas.restore();
 }
 
@@ -270,7 +268,7 @@ fn window(gallery: Gallery, text: &Text) -> Result<(), String> {
 		let (window_w, _) = screen.window().size();
 		// The pointer comes in window units; the design area is placed in pixels.
 		let density = pixel_w as f32 / window_w.max(1) as f32;
-		let (_, scale, left, top) = place(pixel_w as f32, pixel_h as f32);
+		let (_, _, scale, left, top) = place(pixel_w as f32, pixel_h as f32);
 		let design =
 			|x: f32, y: f32| Point::new((x * density - left) / scale, (y * density - top) / scale);
 		for event in events {

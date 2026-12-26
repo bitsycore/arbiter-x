@@ -192,7 +192,7 @@ struct Stand {
 	placed: crate::Placement,
 }
 
-fn stand(screen: &Screen) -> Stand {
+fn standing(screen: &Screen, canvas: &ax_kit::place::Canvas) -> Stand {
 	let (window_w, _) = screen.window().size();
 	let (pixel_w, pixel_h) = screen.window().size_in_pixels();
 	let density = pixel_w as f32 / window_w.max(1) as f32;
@@ -217,7 +217,14 @@ fn stand(screen: &Screen) -> Stand {
 	Stand {
 		pixels: (pixel_w, pixel_h),
 		density,
-		placed: crate::place(pixel_w as f32, pixel_h as f32, insets),
+		placed: crate::place(
+			pixel_w as f32,
+			pixel_h as f32,
+			insets,
+			// What the system says a density-independent pixel is here, in pixels.
+			screen.window().display_scale().max(0.1),
+			canvas,
+		),
 	}
 }
 
@@ -360,9 +367,8 @@ impl Watch {
 			host.resizing = true;
 			host.app.set_resizing(true);
 		}
-		let stand = stand(&host.screen);
-		host.app.set_width(stand.placed.design);
-		host.app.set_frame(stand.placed.frame, stand.placed.safe);
+		let stand = standing(&host.screen, &host.app.canvas());
+		crate::settle(host.app.as_mut(), &stand.placed);
 		// A frame that could not be shown here is the loop's to report.
 		let _ = draw_frame(&mut host, &stand, 0.0);
 	}
@@ -569,7 +575,8 @@ pub fn run_window(
 			held.app.set_resizing(false);
 			dirty = true;
 		}
-		let stand = stand(&held.screen);
+		let canvas = held.app.canvas();
+		let stand = standing(&held.screen, &canvas);
 		let Host {
 			app,
 			screen,
@@ -604,8 +611,7 @@ pub fn run_window(
 			_ => 0.0,
 		};
 		let offset_y = offset_y - lift;
-		app.set_width(stand.placed.design);
-		app.set_frame(stand.placed.frame, stand.placed.safe);
+		crate::settle(app.as_mut(), &stand.placed);
 		let to_design = |x: f32, y: f32| {
 			(
 				(x * density - offset_x) / scale,
@@ -846,6 +852,15 @@ pub fn run_window(
 				held.app.set_resizing(true);
 			}
 		}
+		// The screen changed in this turn of the loop (a menu to its table): it is placed
+		// again before it is drawn.
+		let stand = if held.app.canvas() == canvas {
+			stand
+		} else {
+			let stand = standing(&held.screen, &held.app.canvas());
+			crate::settle(held.app.as_mut(), &stand.placed);
+			stand
+		};
 		if let Err(error) = draw_frame(&mut held, &stand, lift) {
 			failure = Some(error);
 			break;

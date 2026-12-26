@@ -98,7 +98,8 @@ gui/src/
 	web.rs         the browser host (page in web/page/main.js); gpu.rs: Graphite on wgpu
 	gl.rs, metal.rs   Skia on OpenGL (desktop, Android) and on Metal (Apple systems)
 	platform.rs    clock, randomness, files: what differs between desktop and browser
-	design.rs      the design canvas: 900 units high, the width follows the window
+	design.rs      the canvases: a table's (900 units high, scaled to fit) and a page's
+	               (it follows the window at the player's UI size)
 	(ax-kit)       theme: colors, sizes, type scale; text: the fonts and plain text; ui: the
 	               shared widgets; scroll: scroll areas (gui/ax-kit/src, named here crate::theme,
 	               crate::text, crate::ui)
@@ -176,9 +177,14 @@ Three crates, from the most general: `ax-kit` (any Skia client), `ax-kit-cards`
 **`ax-kit`** (`gui/ax-kit`, a crate of its own with no game code; only `skia-safe`, and
 `js-sys` / `web-sys` on wasm). What any Skia client needs:
 
-- `place`: fitting a fixed-height design into a window (`fit`), and `place` with the window's
-  insets (`Insets`, `Placement`: scale, corner, the whole window and the safe band, in design
-  units).
+- `place`: the canvas a screen asks for (`Canvas`: its least and most size, an upright
+  layout under a width, the player's UI size), fitted in a window (`fit`), and `place` with
+  the window's insets (`Insets`, `Placement`: the canvas's size, scale, corner, the whole
+  window and the safe band, in design units, and `zoom`); what a canvas is like, in three
+  steps a side (`SizeClass`, `Classes`: compact, medium, expanded).
+- `memo`: what is kept while its values do not change. `Memo` keeps a value by its key (a
+  layout's boxes); `Scene` keeps what a part draws as a recorded picture and plays it, so
+  the part's code does not run (no pixels kept; hits are added beside it).
 - `cache`: `ImageCache`, pictures drawn once at their size on screen and blitted at whole
   device pixels after; least recently used dropped first past a byte budget; made on the GPU
   when the canvas draws there.
