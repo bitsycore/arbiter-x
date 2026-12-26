@@ -90,7 +90,9 @@ these, and lists its own decisions beside them.
   toolkit generic over its theme would be compiled once a game, against small programs,
   for a cost no frame shows.
 - A screen asks for its canvas (`Client::canvas`, asked before every frame). A table asks
-  for one height (`design::TABLE`: 900 units, scaled to fit, as a table should). A page (a
+  for one height (`design::TABLE`: 900 units, scaled to fit, as a table should), or says
+  how much taller it can be laid out (`design::table(tallest)`): it then takes the height
+  a window leaves at its least width, and no bar stands above and below it. A page (a
   menu, a list, a form) asks for a range (`design::pages(size)`): a unit is a
   density-independent pixel times the player's UI size, so a larger window shows more of
   the page, never less than a table's canvas, and no bar is left between the wide and the

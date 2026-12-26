@@ -145,6 +145,18 @@ impl Canvas {
 		}
 	}
 
+	/// A canvas scaled to fit as `fixed` is, that also takes the height the window has left
+	/// when its width is the least one, up to `tallest`: no bar above and below it.
+	pub const fn fitted(height: (f32, f32), width: (f32, f32)) -> Canvas {
+		Canvas {
+			min: (width.0, height.0),
+			max: (width.1, height.1),
+			narrow: None,
+			// Never a pixel a unit: as large as the least canvas allows.
+			size: f32::INFINITY,
+		}
+	}
+
 	/// With an upright layout for a canvas narrower than `below`, down to `least` wide.
 	pub const fn narrow(mut self, below: f32, least: f32) -> Canvas {
 		self.narrow = Some((below, least));
@@ -291,6 +303,24 @@ mod tests {
 			assert!(near(fit(300.0, 1000.0, density, &TABLE).0, 400.0));
 			// Between the two layouts, the wide one at its least width.
 			assert!(near(fit(1200.0, 1000.0, density, &TABLE).0, 1280.0));
+		}
+	}
+
+	#[test]
+	fn a_fitted_table_takes_the_height_a_narrow_window_leaves() {
+		let table = Canvas::fitted((900.0, 1200.0), (1280.0, 2400.0)).narrow(1000.0, 400.0);
+		let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+		for density in [1.0, 2.5] {
+			// A wide window: as a fixed table.
+			let (design, tall, scale, ..) = fit(1920.0, 1080.0, density, &table);
+			assert!(near(design, 1600.0) && near(tall, 900.0) && near(scale, 1.2));
+			// Between the two layouts: the least width, and the height the window has.
+			let (design, tall, _, x, y) = fit(1032.0, 900.0, density, &table);
+			assert!(near(design, 1280.0) && near(tall, 900.0 * 1280.0 / 1032.0));
+			assert!(near(x, 0.0) && near(y, 0.0));
+			// A very tall phone: the least width, taller than a table.
+			let (design, tall, ..) = fit(360.0, 900.0, density, &table);
+			assert!(near(design, 400.0) && near(tall, 1000.0));
 		}
 	}
 

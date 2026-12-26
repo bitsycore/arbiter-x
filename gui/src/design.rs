@@ -18,6 +18,13 @@ pub const MAX_HEIGHT: f32 = 2000.0;
 pub const TABLE: Canvas =
 	Canvas::fixed(HEIGHT, (MIN_WIDTH, MAX_WIDTH)).narrow(COMPACT_WIDTH, PHONE_WIDTH);
 
+/// A table's canvas that also takes the height a window leaves when its width is the least
+/// one (a window between the two layouts, a very tall phone), up to `tallest`: for a table
+/// laid out from its height (`Client::set_size`), no bar is left above and below.
+pub const fn table(tallest: f32) -> Canvas {
+	Canvas::fitted((HEIGHT, tallest), (MIN_WIDTH, MAX_WIDTH)).narrow(COMPACT_WIDTH, PHONE_WIDTH)
+}
+
 /// A page's canvas (a menu, a list, a form) at the player's UI size: a unit is a
 /// density-independent pixel times `size`, so a larger window shows more of the page, never
 /// less than a table's canvas.
