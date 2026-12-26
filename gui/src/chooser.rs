@@ -1,5 +1,5 @@
 //! The first screen of a build that holds several games: one panel a game, and the one
-//! chosen takes the window (`Client::next`).
+//! chosen takes the window (`Client::next`). Its About says what the program is built from.
 
 use crate::text::Look;
 use std::cell::Cell;
@@ -8,6 +8,7 @@ use std::rc::Rc;
 use ax_kit::draw::rounded;
 use ax_kit::input::Input;
 use ax_kit::memo::{Memo, Scene};
+use ax_kit::ui::Style;
 use ax_kit::widgets::Ui;
 use skia_safe::{Canvas, Point, Rect};
 
@@ -21,6 +22,18 @@ const PANEL_W: f32 = 400.0;
 const PANEL_H: f32 = 170.0;
 const GAP: f32 = 24.0;
 const MARGIN: f32 = 24.0;
+const ABOUT_W: f32 = 560.0;
+
+/// What can be clicked here.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Hit {
+	Game(usize),
+	/// Shows what the program is built from.
+	About,
+	/// Puts that on the clipboard.
+	Copy,
+	Close,
+}
 
 pub struct Chooser {
 	text: Text,
@@ -33,8 +46,12 @@ pub struct Chooser {
 	boxes: Memo<(u32, u32), Rc<Vec<Rect>>>,
 	heading: Scene<(u32, u32)>,
 	/// The pointer on the panels (the kit's input), and the panel the arrows went to.
-	input: Input<usize>,
+	input: Input<Hit>,
 	keyed: Option<usize>,
+	/// The About panel is shown in place of the games.
+	about: bool,
+	/// What the last Copy said.
+	copied: Option<&'static str>,
 	/// The game being opened, once a frame has said so (opening one may take a moment).
 	picked: Option<usize>,
 	said: Cell<bool>,
@@ -59,6 +76,8 @@ impl Chooser {
 			heading: Scene::new(),
 			input: Input::default(),
 			keyed: None,
+			about: false,
+			copied: None,
 			picked: None,
 			said: Cell::new(false),
 			error: None,
@@ -70,11 +89,59 @@ impl Chooser {
 	}
 
 	fn pick(&mut self, index: usize) {
-		if self.picked.is_none() {
+		if self.picked.is_none() && !self.about {
 			self.picked = Some(index);
 			self.said.set(false);
 			self.error = None;
 		}
+	}
+
+	fn act(&mut self, hit: Hit) {
+		match hit {
+			Hit::Game(index) => self.pick(index),
+			Hit::About => {
+				self.about = true;
+				self.copied = None;
+			}
+			Hit::Copy => {
+				let text = crate::about::report(&crate::about::sections());
+				self.copied = Some(match crate::platform::clipboard::set(&text) {
+					Ok(()) => "Copied",
+					Err(_) => "The clipboard refused the text",
+				});
+			}
+			Hit::Close => self.about = false,
+		}
+	}
+
+	/// The About panel: what the program is built from, Copy and Close.
+	fn draw_about(&self, kit: &Ui<Hit>, canvas: &Canvas) {
+		let sections = crate::about::sections();
+		let width = (self.width - 2.0 * MARGIN).min(ABOUT_W);
+		let height = crate::about::height(&sections) + 2.0 * GAP + 44.0 + GAP;
+		let panel = Rect::from_xywh(
+			(self.width - width) / 2.0,
+			((self.height - height) / 2.0).max(MARGIN),
+			width,
+			height,
+		);
+		ui::panel(canvas, panel, false);
+		let inner = panel.with_inset((GAP, GAP));
+		crate::about::draw(kit, inner, &sections);
+		let half = (inner.width() - GAP) / 2.0;
+		let top = inner.bottom - 44.0;
+		kit.button(
+			Rect::from_xywh(inner.left, top, half, 44.0),
+			self.copied.unwrap_or("Copy"),
+			Style::Normal,
+			Hit::Copy,
+		);
+		kit.button(
+			Rect::from_xywh(inner.left + half + GAP, top, half, 44.0),
+			"Close",
+			Style::Normal,
+			Hit::Close,
+		);
 	}
 
 	/// The canvas's size as a key: what the layout depends on.
@@ -183,6 +250,10 @@ impl Client for Chooser {
 		self.input.begin();
 		let kit = Ui::new(canvas, &self.text, &self.input, self.frame);
 		ui::background(&self.text, canvas, self.frame);
+		if self.about {
+			self.draw_about(&kit, canvas);
+			return;
+		}
 		let panels = self.panels();
 		let top = panels.first().map_or(self.height / 2.0, |panel| panel.top);
 		let words = Rect::from_xywh(0.0, top - 150.0, self.width, 90.0);
@@ -205,7 +276,7 @@ impl Client for Chooser {
 			ui::panel(canvas, rect, true);
 			if self.picked.is_none() {
 				let shape = rounded(rect, theme::RADIUS_PANEL);
-				let lit = kit.spot(rect, index).hover || self.keyed == Some(index);
+				let lit = kit.spot(rect, Hit::Game(index)).hover || self.keyed == Some(index);
 				ui::act_ring(canvas, shape, lit);
 			}
 			let inner = rect.with_inset((22.0, 0.0));
@@ -251,6 +322,15 @@ impl Client for Chooser {
 			.last()
 			.map_or(self.height / 2.0, |panel| panel.bottom);
 		let note = Rect::from_xywh(MARGIN, bottom + 30.0, self.width - 2.0 * MARGIN, 24.0);
+		if self.picked.is_none() {
+			kit.chip(
+				Rect::from_xywh(self.width - MARGIN - 84.0, MARGIN, 84.0, 30.0),
+				"About",
+				false,
+				None,
+				Hit::About,
+			);
+		}
 		if let Some(index) = self.picked {
 			self.text.draw(
 				canvas,
@@ -320,16 +400,25 @@ impl Client for Chooser {
 	}
 
 	fn released(&mut self, x: f32, y: f32) {
-		if let Some(index) = self.input.release(Point::new(x, y)) {
-			self.pick(index);
+		if let Some(hit) = self.input.release(Point::new(x, y)) {
+			self.act(hit);
 		}
 	}
 
-	fn escape(&mut self) {}
+	fn escape(&mut self) {
+		self.about = false;
+	}
 
 	fn key(&mut self, key: Key) -> bool {
 		let count = self.games.len();
-		let lit = self.keyed.or(self.input.hover().copied());
+		if self.about {
+			return false;
+		}
+		let hover = match self.input.hover() {
+			Some(Hit::Game(index)) => Some(*index),
+			_ => None,
+		};
+		let lit = self.keyed.or(hover);
 		let at = lit.unwrap_or(0);
 		match key {
 			Key::Confirm => self.pick(at),

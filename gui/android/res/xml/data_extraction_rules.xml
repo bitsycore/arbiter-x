@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Backup and device transfer from Android 12 (android:dataExtractionRules): the same as
      backup_rules.xml. The player's files in decks/ go along; the packs copied out of the APK,
-     the installed packs and the log stay behind. -->
+     the installed packs, what a game downloads again by itself and the log stay behind. -->
 <data-extraction-rules>
 	<cloud-backup>
 		<!-- packs -->

@@ -14,6 +14,8 @@ NAME may be left out:
 	verify_client(step, count)
 	                the checks of its client, after the shell's (skipped with --no-gui;
 	                `count(output)` prints how many tests passed)
+	verify_slow(step, count)
+	                its slow tests, for `ax.py verify --slow`
 	CLIENT, CLIENT_CRATE
 	                its table in AxTable: the folder and the name of the crate that gives
 	                its `ENTRY`. `ax.py gui` writes the program that links the shell with
@@ -27,7 +29,10 @@ NAME may be left out:
 	                build_tools(run) and zip_packs(run, out)
 	ART, ART_BUILT, ART_LINKS
 	                the art pack's name in a build, and where the built one and the pack of
-	                image addresses are
+	                image addresses are; a build to give away (--no-art) takes the second,
+	                written by art_links(run) when it is missing
+	BACKUP_SKIP     the parts of the player's folder an Android backup leaves out (what
+	                the game downloads again by itself)
 	HOSTED          a public page holds it, with art_links(run), art_static(run, out) and
 	                art_embedded(run, out)
 	ART_HOST        the one host a browser's page may fetch its card images from

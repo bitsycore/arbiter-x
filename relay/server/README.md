@@ -14,6 +14,7 @@ the game and being its authority, is not built.
 cargo run --release -p arbiter-x-relay-server             # listens on 127.0.0.1:8765
 ./target/release/axserver --listen 127.0.0.1:8765 --trust-proxy
 ./target/release/axserver --help
+./target/release/axserver --version                       # axserver X.Y.Z
 ```
 
 It speaks plain WebSocket and listens on this machine only by default. **Put a reverse

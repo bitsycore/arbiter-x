@@ -2,7 +2,8 @@
 <!-- Auto Backup up to Android 11 (android:fullBackupContent): the player's files in decks/
      (settings, decks, kept games, the running game) are backed up; the packs copied out of the
      APK at start (tens of MB, past the 25 MB a backup may hold, and copied again anyway), the
-     packs the player installed (installed again from their files) and the log are not. The build writes a line for each file a game adds in place of the packs' mark. -->
+     packs the player installed (installed again from their files) and the log are not. The build writes, in place of the packs' mark, a line for each file a game
+     adds and for each part of the player's folder a game downloads again by itself. -->
 <full-backup-content>
 	<!-- packs -->
 	<exclude domain="file" path="decks/packs" />

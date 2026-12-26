@@ -129,6 +129,8 @@ No script names a game. `ax.py`, `verify`, `selfplay` and the client's build rea
 | `COMMAND`, `SCRIPT`, `HELP`, `EXAMPLE`, `README` | a command of its own, `ax.py COMMAND ...`, and its place in `ax.py -h` |
 | `verify(step)` | its checks in `ax.py verify`, after the root's: fmt, clippy, tests and the release build of its workspace, then what only it has (rules tests, a pack check) |
 | `verify_client(step, count)` | its table's checks, after the shell's |
+| `verify_slow(step, count)` | its slow tests, for `ax.py verify --slow` |
+| `BACKUP_SKIP` | the parts of the player's folder an Android backup leaves out (what the game downloads again by itself) |
 | `selfplay(runs)` | its long runs in `ax.py selfplay` |
 | `CLIENT`, `CLIENT_CRATE`, `CLIENT_KINDS`, `RANK` | its table (section 6) |
 | `PACK`, `build_tools(run)`, `zip_packs(run, out)` | its packs in a build (section 7) |
@@ -144,7 +146,9 @@ the kit and the card layer:
 1. A type that implements `axtable::client::Client` (draw, pointer, keys, time): the shell's
    window hosts call nothing else.
 2. One `pub const ENTRY` (`axtable::games::Entry`): its id and name, its files, its theme if
-   it has one (`Entry::theme`, a constant `ax_kit::theme::Theme`), and how it opens on a
+   it has one (`Entry::theme`, a constant `ax_kit::theme::Theme`), the libraries it is
+   built from for an About page (`Entry::libraries`: each crate's `version_info()`, a
+   two-line function every library of the project has), and how it opens on a
    desktop, a phone and a page. `games/lantern/client/src/lib.rs` is both in one
    file.
 3. `#[cfg(test)] axtable::games!(ENTRY);` in the library, so its tests link.

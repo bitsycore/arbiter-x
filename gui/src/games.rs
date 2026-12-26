@@ -40,6 +40,12 @@ pub trait Entry: Sync {
 		None
 	}
 
+	/// The libraries this game is built from (its rules, its bots, its table: each one's
+	/// `version_info()`), for an About page.
+	fn libraries(&self) -> Vec<crate::about::Library> {
+		Vec::new()
+	}
+
 	/// The desktop program for this game, from the rest of the command line: a window, or
 	/// what the line asks for instead (a screenshot).
 	#[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]

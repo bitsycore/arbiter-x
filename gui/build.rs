@@ -1,5 +1,7 @@
-//! Gives the client its build version (`AX_BUILD`, as `ax.py gui version` prints
-//! it). The Windows program's icon is the desktop wrapper's (`desktop/build.rs`).
+//! Gives the client its build version (`AX_BUILD`). `ax.py gui` sets it for every program
+//! it builds (`ax.py gui version`: the shell's version, then the commit of each game that is
+//! a repository of its own); a plain `cargo` build reads this repository's git alone. The
+//! Windows program's icon is the desktop wrapper's (`desktop/build.rs`).
 
 use std::process::Command;
 

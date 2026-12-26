@@ -123,8 +123,8 @@ How it is made (no Gradle, no Android Studio project):
   backup and device transfer after): the player's files in `decks/` (settings, decks, kept
   games, the running game) go along; the packs copied out of the APK into internal storage
   (each game's `ID.axpak` and `ID.art.axpak`: tens of MB, over the 25 MB a backup holds, which
-  would stop it; the build writes their names in the two rule files), the installed packs (`decks/packs`, installed again from their files) and the
-  log stay behind.
+  would stop it; the build writes their names in the two rule files), the installed packs (`decks/packs`, installed again from their files), what a game
+  downloads again by itself (its `BACKUP_SKIP`: the pictures it fetched) and the log stay behind.
 - **Start without black**: the window theme (`gui/android/res/values*/styles.xml`, `AxTable`)
   gives the window and Android 12's splash screen a dark color (`#15110D`; the table's own,
   `theme::table()` in Midnight gold, is `#0C0F18`). `AxTableActivity` keeps the splash up (a pre-draw listener that

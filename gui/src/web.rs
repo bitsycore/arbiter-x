@@ -89,6 +89,7 @@ impl WebApp {
 	/// (one `*.axpak`, a zip) read from `pack`; art packs in it are used too.
 	#[wasm_bindgen(constructor)]
 	pub fn new(pack: Vec<u8>, seed: u32, game: &str) -> Result<WebApp, String> {
+		crate::about::set_drawing(crate::about::Drawing::Cpu);
 		Ok(WebApp {
 			app: crate::games::web(pack, seed, game)?,
 			surface: None,
@@ -188,6 +189,7 @@ impl WebApp {
 
 	/// Draws on the GPU from now on (the canvas then has no 2D context to copy frames into).
 	pub fn use_gpu(&mut self, gpu: Gpu) {
+		crate::about::set_drawing(crate::about::Drawing::Web);
 		self.surface = None;
 		self.gpu = Some(gpu);
 		self.size = (0, 0);

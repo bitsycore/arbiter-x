@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Builds, packages and ships the graphical client, on Windows, Linux and macOS (Python 3.9+).
 
-	python3 ax.py gui desktop [FOLDER] [--universal]
+	python3 ax.py gui desktop [FOLDER] [--universal] [--no-art]
 	python3 ax.py gui web [--serve [PORT]]
 	python3 ax.py gui export-web [FOLDER] [--no-build]
 	python3 ax.py gui release-web [FOLDER] [--art]
-	python3 ax.py gui apk [--install]
+	python3 ax.py gui apk [--install] [--no-art]
 	python3 ax.py gui install-apk APK
-	python3 ax.py gui ios [--install]
-	python3 ax.py gui ship [FOLDER] [--install]
+	python3 ax.py gui ios [--install] [--no-art]
+	python3 ax.py gui ship [FOLDER] [--install] [--no-art]
+	python3 ax.py gui check
 	python3 ax.py gui version
 	python3 ax.py gui icon
 	python3 ax.py gui fonts FOLDER
@@ -16,8 +17,9 @@
 
 Run from anywhere: every path is taken from the repository root. What each command does and
 what it needs: `gui/scripts/README.md`. What these commands build holds the packs of the games
-found, an art pack too when one is built, and stays on your machine, but for `release-web`:
-the page for a public site, with no card image in it (gui/web/README.md).
+found, an art pack too when one is built, and stays on your machine, but for `release-web`
+(the page for a public site, gui/web/README.md) and a build made with `--no-art`: those hold
+no card image and may be given away.
 """
 
 import argparse
@@ -153,13 +155,43 @@ def client_version():
 	return vMatch.group(1)
 
 
+def game_commits():
+	"""Each game that is a repository of its own (cloned into games/<id>) with its commit, and
+	-dirty when its tracked files are changed: `mygame-be54531`."""
+	vParts = []
+	for vGame in GAMES:
+		vFolder = ROOT / "games" / vGame.ID
+		if not (vFolder / ".git").exists():
+			continue
+		vHash = run("git", "rev-parse", "--short", "HEAD", cwd=vFolder, check=False, capture=True)
+		if vHash.returncode != 0:
+			continue
+		vClean = run("git", "diff", "--quiet", "HEAD", "--", cwd=vFolder, check=False).returncode == 0
+		vParts.append(f"{vGame.ID}-{vHash.stdout.strip()}{'' if vClean else '-dirty'}")
+	return vParts
+
+
+def with_games(version, commits):
+	"""`version` with each game's commit after it (`game_commits`):
+	0.6.0+9-main-362728a.mygame-be54531, or 0.6.0+mygame-be54531 after an exact tag."""
+	if not commits:
+		return version
+	return version + ("." if "+" in version else "+") + ".".join(commits)
+
+
 def build_version():
-	"""The build version, as gui/build.rs gives the program: the last gui-vX.Y.Z tag's version,
-	then, unless the code is exactly that tag, +COMMITS-BRANCH-HASH and -dirty when tracked files
-	are changed (0.1.0+25-main-88391af-dirty). Without git or a tag: gui/Cargo.toml's version.
-	AX_BUILD, when set, wins."""
+	"""The build version, given to the program as AX_BUILD (gui/build.rs): the shell's
+	(`shell_version`), then the commit of each game that is a repository of its own
+	(0.1.0+25-main-88391af.mygame-be54531). AX_BUILD, when set, wins."""
 	if os.environ.get("AX_BUILD"):
 		return os.environ["AX_BUILD"]
+	return with_games(shell_version(), game_commits())
+
+
+def shell_version():
+	"""The last gui-vX.Y.Z tag's version, then, unless the code is exactly that tag,
+	+COMMITS-BRANCH-HASH and -dirty when tracked files are changed
+	(0.1.0+25-main-88391af-dirty). Without git or a tag: gui/Cargo.toml's version."""
 	vTag = run("git", "describe", "--tags", "--match", "gui-v*", "--abbrev=0", check=False, capture=True)
 	if vTag.returncode != 0:
 		return client_version()
@@ -189,23 +221,35 @@ def zip_packs(folder, games):
 		os.replace(vNew, folder / vGame.PACK)
 
 
+# False for a build to give away (--no-art): never the art pack, the pack of image addresses
+# in its place.
+WITH_ART = True
+# A pack of addresses holds no card image: well under this size.
+LINKS_MAX = 2_000_000
+
+
 def copy_art(folder, games, link=False):
 	"""The art pack of each game of `games` beside its packs, when it was built; else the
 	pack of image addresses, with which the client can fetch each image when the player
-	allows it. Another game's file there is removed."""
+	allows it. A build to give away (--no-art) never takes the art pack: the pack of
+	addresses, written first when it is missing. Another game's file there is removed."""
 	folder = Path(folder)
 	for vGame in ARTFUL:
 		vTarget = folder / vGame.ART
 		if vGame not in games:
 			remove(vTarget)
 			continue
-		if not vGame.ART_BUILT.is_file():
+		if not WITH_ART and not vGame.ART_LINKS.is_file() and hasattr(vGame, "art_links"):
+			vGame.art_links(run)
+		if not WITH_ART or not vGame.ART_BUILT.is_file():
 			if vGame.ART_LINKS.is_file():
 				replace_file(vGame.ART_LINKS, vTarget)
-				print(f"{vGame.NAME}: no art pack built, the pack of image addresses instead")
+				if vTarget.stat().st_size > LINKS_MAX:
+					fail(f"{vTarget} is {vTarget.stat().st_size / 1e6:.1f} MB: not the pack of addresses")
+				print(f"{vGame.NAME}: the pack of image addresses (no card image)")
 				continue
 			remove(vTarget)
-			print(f"{vGame.NAME}: no art pack built, cards are drawn")
+			print(f"{vGame.NAME}: no art pack, cards are drawn")
 			continue
 		if link:
 			remove(vTarget)
@@ -215,18 +259,6 @@ def copy_art(folder, games, link=False):
 			except OSError:
 				pass  # Windows without the right to make links: a copy.
 		replace_file(vGame.ART_BUILT, vTarget)
-
-
-def copy_built_art(folder, games):
-	"""The art pack of each game of `games` into `folder`, when it was built (an app carries
-	no pack of addresses)."""
-	for vGame in ARTFUL:
-		if vGame not in games:
-			continue
-		if vGame.ART_BUILT.is_file():
-			shutil.copy2(vGame.ART_BUILT, folder)
-		else:
-			print(f"{vGame.NAME}: no art pack built, cards are drawn")
 
 
 # ==================
@@ -352,6 +384,14 @@ def program(kind, only=None):
 def game_files():
 	"""The names of the files the games add to a build."""
 	return [g.PACK for g in PACKED] + [g.ART for g in ARTFUL]
+
+
+def backup_lines(files, skipped):
+	"""The lines of an Android backup rule file that keep out of a backup what the games add:
+	`files` copied out of the APK at start, and the parts `skipped` of the player's folder a
+	game fills again by itself (BACKUP_SKIP: what it downloaded)."""
+	return ("".join(f'<exclude domain="file" path="{n}" />' for n in files)
+		+ "".join(f'<exclude domain="file" path="decks/{n}" />' for n in skipped))
 
 
 def mark_page(out, games, hosted):
@@ -564,16 +604,24 @@ def wasm_bindgen_wanted():
 	return vMatch.group(1)
 
 
-def web(serve, port, hosted=False):
-	"""The client for the browser in target/web (WebAssembly, Skia compiled from source with the
-	WASI SDK, GPU drawing on WebGPU or WebGL2). Needs (python3 ax.py setup --web installs them): the
-	Rust target wasm32-unknown-unknown, the WASI SDK 33 (WASI_SDK_PATH, else /opt/wasi-sdk or
-	~/.local/share/wasi-sdk-33*), ninja, and wasm-bindgen-cli at the version of the wasm-bindgen
-	crate in the program's lock file. The first build compiles Skia (about 75 seconds on 14 cores). Packs
-	are loaded by the page at runtime: each game's packs are zipped into target/web, and its
-	art pack linked there if it exists. --serve: http://127.0.0.1:PORT (Ctrl-C stops).
-	`hosted`: the page for a public site, in target/web-release (release_web)."""
-	vOut = ROOT / "target" / ("web-release" if hosted else "web")
+def web_tools_missing():
+	"""Why the browser's program cannot be compiled here (None: it can)."""
+	vClang = f"clang{EXE}"
+	vPath = os.environ.get("WASI_SDK_PATH")
+	vCandidates = [vPath] if vPath else ["/opt/wasi-sdk", *sorted(glob.glob(os.path.expanduser("~/.local/share/wasi-sdk-33*")))]
+	if not any((Path(c) / "bin" / vClang).is_file() for c in vCandidates):
+		return "no WASI SDK (ax.py setup --web)"
+	if not shutil.which("ninja"):
+		return "no ninja (ax.py setup --web)"
+	vTargets = run("rustup", "target", "list", "--installed", check=False, capture=True)
+	if vTargets.returncode != 0 or "wasm32-unknown-unknown" not in vTargets.stdout.split():
+		return "no Rust target wasm32-unknown-unknown (ax.py setup --web)"
+	return None
+
+
+def web_env():
+	"""What cargo needs around it to compile the browser's program (Skia from source with
+	the WASI SDK)."""
 	vWasi = find_wasi_sdk()
 	vEnv = {"WASI_SDK_PATH": str(vWasi)}
 	if WINDOWS:
@@ -587,13 +635,6 @@ def web(serve, port, hosted=False):
 			vEnv["BINDGEN_EXTRA_CLANG_ARGS"] = f"-resource-dir={vResource.as_posix()}"
 	if not shutil.which("ninja"):
 		fail("ninja not found (brew install ninja; scoop install ninja on Windows)")
-	vWanted = wasm_bindgen_wanted()
-	vHave = run("wasm-bindgen", "--version", check=False, capture=True) if shutil.which("wasm-bindgen") else None
-	vHave = vHave.stdout.split()[1] if vHave and vHave.returncode == 0 else "none"
-	if vHave != vWanted:
-		fail(f"wasm-bindgen-cli {vWanted} needed (found: {vHave}):\n"
-			f"  cargo install wasm-bindgen-cli --version {vWanted} --locked")
-
 	# WebAssembly SIMD for Skia's raster pipeline, the bindings and the Rust code: frames draw
 	# about four times faster (every current browser has it). Only here: on the desktop,
 	# SKIA_GN_ARGS would turn off the prebuilt Skia.
@@ -609,6 +650,54 @@ def web(serve, port, hosted=False):
 		"CXXFLAGS_wasm32_unknown_unknown": "-msimd128",
 		"CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS": "-C target-feature=+simd128",
 	})
+	return vEnv
+
+
+def check():
+	"""Compiles what ships, without building it: the desktop program with every game found
+	(no test links it), then the browser's when its tools are here. In the profile of a build
+	that leaves the machine, so what `desktop` and `web` compiled for it is not made again."""
+	vManifest, vPackage = program("desktop")
+	compiles("the desktop program", "cargo", "check", "-q", "--manifest-path", vManifest, "--profile", PROFILE,
+		"-p", vPackage, "--features", "windowed", cwd=ROOT / "gui")
+	vMissing = web_tools_missing()
+	if vMissing:
+		print(f"the browser's program is not checked: {vMissing}")
+		return
+	vEnv = web_env()
+	vManifest, vPackage = program("web")
+	compiles("the browser's program", "cargo", "check", "-q", "--manifest-path", vManifest, "--profile", PROFILE,
+		"--target", "wasm32-unknown-unknown", "-p", vPackage, cwd=ROOT / "gui", env=vEnv)
+
+
+def compiles(what, *command, cwd, env=None):
+	"""Runs a cargo check of `what`; an error or a warning fails (code only a test uses is
+	one in the program)."""
+	vResult = run(*command, cwd=cwd, env=env, check=False, capture=True)
+	vSaid = vResult.stdout + vResult.stderr
+	if vResult.returncode != 0 or "warning:" in vSaid:
+		print(vSaid)
+		fail(f"{what} does not compile clean")
+	print(f"{what} compiles")
+
+
+def web(serve, port, hosted=False):
+	"""The client for the browser in target/web (WebAssembly, Skia compiled from source with the
+	WASI SDK, GPU drawing on WebGPU or WebGL2). Needs (python3 ax.py setup --web installs them): the
+	Rust target wasm32-unknown-unknown, the WASI SDK 33 (WASI_SDK_PATH, else /opt/wasi-sdk or
+	~/.local/share/wasi-sdk-33*), ninja, and wasm-bindgen-cli at the version of the wasm-bindgen
+	crate in the program's lock file. The first build compiles Skia (about 75 seconds on 14 cores). Packs
+	are loaded by the page at runtime: each game's packs are zipped into target/web, and its
+	art pack linked there if it exists. --serve: http://127.0.0.1:PORT (Ctrl-C stops).
+	`hosted`: the page for a public site, in target/web-release (release_web)."""
+	vOut = ROOT / "target" / ("web-release" if hosted else "web")
+	vWanted = wasm_bindgen_wanted()
+	vHave = run("wasm-bindgen", "--version", check=False, capture=True) if shutil.which("wasm-bindgen") else None
+	vHave = vHave.stdout.split()[1] if vHave and vHave.returncode == 0 else "none"
+	if vHave != vWanted:
+		fail(f"wasm-bindgen-cli {vWanted} needed (found: {vHave}):\n"
+			f"  cargo install wasm-bindgen-cli --version {vWanted} --locked")
+	vEnv = web_env()
 	rust_target("wasm32-unknown-unknown")
 	# A public page holds one game.
 	vHosted = hosted_game() if hosted else None
@@ -844,12 +933,12 @@ def apk(install):
 	#  Assets: the packs (copied into the app's storage on first start) and the icon
 	vGames = held("android")
 	zip_packs(vWork / "assets", vGames)
-	copy_built_art(vWork / "assets", vGames)
+	copy_art(vWork / "assets", vGames)
 	shutil.copy2(ROOT / "gui" / "assets" / "icon" / "icon.png", vWork / "res" / "mipmap-xxxhdpi" / "ic_launcher.png")
 	# The window theme (the table's color before the first frame).
 	shutil.copytree(ROOT / "gui" / "android" / "res", vWork / "res", dirs_exist_ok=True)
 	# The files the games add stay out of a backup: one line each in the two rule files.
-	vKept = "".join(f'<exclude domain="file" path="{n}" />' for n in game_files())
+	vKept = backup_lines(game_files(), [n for g in GAMES for n in getattr(g, "BACKUP_SKIP", ())])
 	for vRules in ("backup_rules.xml", "data_extraction_rules.xml"):
 		vFile = vWork / "res" / "xml" / vRules
 		vText = vFile.read_text(encoding="utf-8")
@@ -990,7 +1079,7 @@ def ios(install):
 	#  The packs (read from the bundle) and the icons
 	vGames = held("ios")
 	zip_packs(vApp, vGames)
-	copy_built_art(vApp, vGames)
+	copy_art(vApp, vGames)
 	# Loose icon files named by Info.plist (no asset catalog): iPhone 60 pt, iPad 76 and 83.5 pt.
 	for vName, vSize in IOS_ICONS:
 		run("sips", "-z", vSize, vSize, ROOT / "gui" / "assets" / "icon" / "icon.png",
@@ -1148,7 +1237,7 @@ def ship(folder, install):
 	shutil.copy2(ROOT / "target" / "apk" / "AxTable.apk", vOut / f"{vName}.apk")
 	vIos = vOut / f"{vName}-ios.app"
 	remove(vIos)
-	vResult = subprocess.run([sys.executable, __file__, "ios"])
+	vResult = subprocess.run([sys.executable, __file__, "ios"] + ([] if WITH_ART else ["--no-art"]))
 	if vResult.returncode == 0:
 		shutil.copytree(ROOT / "target" / "ios" / "AxTable.app", vIos, symlinks=True)
 	else:
@@ -1184,6 +1273,8 @@ def main():
 	vDesktop = vCommands.add_parser("desktop", help="a play folder for this computer")
 	vDesktop.add_argument("folder", nargs="?", help="default: ~/Desktop/AxTable/AxTable-VERSION-SYSTEM")
 	vDesktop.add_argument("--universal", action="store_true", help="macOS: Apple silicon and Intel in one program")
+	vNoArt = "to give away: never the art pack, the pack of image addresses in its place"
+	vDesktop.add_argument("--no-art", action="store_true", help=vNoArt + " (default folder: ~/Desktop/AxTable/release)")
 	vWeb = vCommands.add_parser("web", help="the browser build in target/web")
 	vWeb.add_argument("--serve", nargs="?", const=8000, type=int, metavar="PORT")
 	vExport = vCommands.add_parser("export-web", help="the browser build in a self-contained folder")
@@ -1194,13 +1285,17 @@ def main():
 	vRelease.add_argument("--art", action="store_true", help="with the card images as files under art/ (hosting the art)")
 	vApk = vCommands.add_parser("apk", help="the Android APK in target/apk")
 	vApk.add_argument("--install", action="store_true")
+	vApk.add_argument("--no-art", action="store_true", help=vNoArt)
 	vInstall = vCommands.add_parser("install-apk", help="install an APK on the phone and start it")
 	vInstall.add_argument("apk")
 	vIos = vCommands.add_parser("ios", help="the iOS app in target/ios (macOS)")
 	vIos.add_argument("--install", action="store_true")
+	vIos.add_argument("--no-art", action="store_true", help=vNoArt)
 	vShip = vCommands.add_parser("ship", help="every local release in one folder (macOS)")
 	vShip.add_argument("folder", nargs="?", default="~/Desktop/AxTable")
 	vShip.add_argument("--install", action="store_true")
+	vShip.add_argument("--no-art", action="store_true", help=vNoArt)
+	vCommands.add_parser("check", help="compile what ships without building it (the desktop program, the browser's)")
 	vCommands.add_parser("version", help="print the build version")
 	vCommands.add_parser("icon", help="draw the icon and the logo again (needs Pillow)")
 	vFonts = vCommands.add_parser("fonts", help="cut the fonts the client carries again (needs fontTools)")
@@ -1208,12 +1303,18 @@ def main():
 	vSounds = vCommands.add_parser("sounds", help="make the client's sounds again from the CC0 pack (needs ffmpeg)")
 	vSounds.add_argument("folder", help="where the pack's WAV files are")
 	vArgs = vParser.parse_args()
+	# One version for every program a command builds: the shell's, and each game's commit.
+	os.environ["AX_BUILD"] = build_version()
+	if getattr(vArgs, "no_art", False):
+		global WITH_ART
+		WITH_ART = False
 
 	if vArgs.command == "desktop":
 		if vArgs.folder:
 			desktop(vArgs.folder, vArgs.universal)
 		else:
-			desktop_named("~/Desktop/AxTable", vArgs.universal)
+			# A build to give away has a folder of its own: the play folder keeps its art.
+			desktop_named("~/Desktop/AxTable" if WITH_ART else "~/Desktop/AxTable/release", vArgs.universal)
 	elif vArgs.command == "web":
 		web(vArgs.serve is not None, vArgs.serve or 8000)
 	elif vArgs.command == "export-web":
@@ -1228,6 +1329,8 @@ def main():
 		ios(vArgs.install)
 	elif vArgs.command == "ship":
 		ship(vArgs.folder, vArgs.install)
+	elif vArgs.command == "check":
+		check()
 	elif vArgs.command == "version":
 		print(build_version())
 	elif vArgs.command == "fonts":

@@ -65,7 +65,8 @@ the kernel by path with the version it was written for (`arbiter-x-core = { path
   is committed there.
 - `gui/` (`axtable`, SDL3 + Skia on the GPU, its own workspace): the shell, a library that
   knows no game (the window hosts, the screen that chooses a game, the player's files, the
-  one sound, a bot's thread: `thinker.rs`), with `ax-kit/` (`ax-kit`: the Skia toolkit,
+  one sound, a bot's thread: `thinker.rs`, what a program is built from for an About page:
+  `about.rs`), with `ax-kit/` (`ax-kit`: the Skia toolkit,
   no game code), `ax-kit-cards/` (`ax-kit-cards`: what card games share on a table, no game
   code), `ax-kit-demo/`
   (program `AxKitDemo`, the toolkit's gallery), `scripts/` (`ax.py gui`) and the page of the
@@ -76,11 +77,13 @@ the kernel by path with the version it was written for (`arbiter-x-core = { path
   `ax.py gui ...` copies the shell's program of that platform (`gui/desktop`, `web`,
   `android`, `ios`: a few lines, with Lantern Duel alone) into `target/gui-programs/` with
   every game's `ENTRY` in its `axtable::games!(...)` (`build.py`, `program`; `AX_GAME=ID[,ID]`
-  names the games instead). No manifest in git names a game that may be missing. What is
+  names the games instead). A build's version is the shell's, then the commit of each game
+  that is a repository of its own (`ax.py gui version`:
+  `0.15.8+15-main-17525e5.mygame-be54531`); a plain `cargo` build shows the shell's alone. No manifest in git names a game that may be missing. What is
   plain UI goes in the kit, what any card game would want goes in the card layer, and only
   what is one game's stays in its client (`docs/gui/CODE.md` section 2).
 - `ax.py`: the one entry for everything outside cargo (`python3 ax.py -h`): `ax.py setup`,
-  `verify`, `selfplay` (`tools/`), `ax.py gui ...` (`gui/scripts/build.py`), and a game's own
+  `verify`, `selfplay`, `audit` (`tools/`, their tests in `tools/tests/`), `ax.py gui ...` (`gui/scripts/build.py`), and a game's own
   command when it has one (`ax.py -h` lists them). Every command runs from any directory. No
   script names a game: each game says what it adds in `games/<id>/ax_game.py` (its command
   and help, its checks, its long runs, its client's crate and what a build takes;
@@ -104,6 +107,11 @@ the user's app data (`SDL_GetPrefPath`), not in the repo.
   `cargo clippy --workspace --all-targets -- -D warnings`; the extra lints are set once per
   workspace (`[workspace.lints]` in `Cargo.toml` and `gui/Cargo.toml`, copied by a game's
   two: let-else, inline format arguments, method paths, nested or-patterns, no implicit clone).
+- **Version info**: every library says what it is, `version_info()` (its crate's name and
+  version; a new crate gets one). A program lists them with its build, its system and how
+  it draws (`axtable::about`: the shell's own, then each game's, `Entry::libraries`): the
+  About of the screen that chooses a game, and of a game's menu, with a Copy for a report.
+  `axserver --version` prints the server's.
 - **Line endings**: `.gitattributes` keeps every text file LF and marks the binary types.
   With CRLF, a game's snapshots report every outcome as changed. Python on Windows writes
   CRLF in text mode: open files with `newline='\n'` (or as bytes).
@@ -121,14 +129,17 @@ the user's app data (`SDL_GetPrefPath`), not in the repo.
 - **Releases**: one annotated tag per component, component first: `gui-vX.Y.Z`,
   `core-vX.Y.Z`, `server-relay-vX.Y.Z` (a game has its own, in its
   repository). The versions live in `gui/Cargo.toml` (`[workspace.package]`: the shell and
-  its four programs), `core/Cargo.toml` and `relay/server/Cargo.toml`. Cutting one: `cargo audit`
-  and `cargo deny check` in each workspace (`deny.toml`), the checks below, the version
-  set and committed, then `git tag -a gui-vX.Y.Z -m "..."` and the tag pushed; a tag a game
+  its four programs), `core/Cargo.toml` and `relay/server/Cargo.toml`. Cutting one:
+  `python3 ax.py audit` (`cargo audit` and `cargo deny check` in each workspace, the root's
+  `deny.toml`), the checks below with `ax.py verify --slow`, the version set and committed
+  (a kernel version raised: `cargo update -p arbiter-x-core` in each workspace, a game's
+  two too, or `--locked` fails), then `git tag -a gui-vX.Y.Z -m "..."` and the tag pushed; a tag a game
   needs comes before the game's. An APK that is given away: `gui/android/VERSION_CODE`
   raised by one first. There is no releases page: what a release holds is `git log`.
 - **Data policy**: a publisher's data is loaded at runtime from packs, never compiled in;
   card art is never committed; a build that is given away never holds an art pack (asked
-  2026-12-16); win rates from bot games are never published. What it means for a game:
+  2026-12-16: `ax.py gui desktop|apk|ios|ship --no-art` puts the pack of image addresses
+  in its place, `release-web` always does); win rates from bot games are never published. What it means for a game:
   its notes.
 - **No teaching** (decided 2026-12-23): no tutorial, no first-game guide in the client.
 - **No CI** (off since 2026-12-17, its workflow removed 2026-12-26: unused, it would not
@@ -152,9 +163,12 @@ the user's app data (`SDL_GetPrefPath`), not in the repo.
 ## Verification (all must be clean before a commit)
 
 ```bash
-python3 ax.py verify     # fmt, clippy -D warnings, tests, release build of the root
-                         # workspace, then each game's own checks, then the client
-                         # (--no-gui skips it)
+python3 ax.py verify     # the scripts' tests, fmt, clippy -D warnings, tests, release
+                         # build of the root workspace, then each game's own checks,
+                         # then the client and what ships compiled (--no-gui skips both)
+python3 ax.py verify --slow   # before a release: only the slow tests the others leave
+                         # out (#[ignore]: here the 45-second network test, then each
+                         # game's own), minutes
 python3 ax.py selfplay   # engine or bot changes: each game's long runs (thousands of
                          # bot games with rule checks, 0 errors: minutes)
 ```
@@ -164,11 +178,12 @@ failing game prints its own seed. Both run in any terminal and from any director
 command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 - **The client**: `cd gui && cargo test` (the shell, the toolkit, the card layer, the
-  gallery and Lantern Duel's table: 113 tests and two doc tests) and `cargo test` in a
+  gallery and Lantern Duel's table: 114 tests and two doc tests) and `cargo test` in a
   game's `client` (its table's);
   in both, `cargo fmt --all` and clippy (`--workspace --all-targets`); the program with
-  every game and the wasm code are compiled by `ax.py gui desktop` and `ax.py gui web`
-  only; screenshots (`AxTable --game ID --shot FILE.png`; the gallery: `cargo run -p
+  every game and the wasm code, which no test links, are compiled by `ax.py gui check`
+  (the last step of `verify`: an error or a warning fails; the browser's is left out where
+  its tools are missing) and built by `ax.py gui desktop` and `ax.py gui web`; screenshots (`AxTable --game ID --shot FILE.png`; the gallery: `cargo run -p
   ax-kit-demo`, `--shot` too).
 
 ## Status (numbers of 2026-12-26)

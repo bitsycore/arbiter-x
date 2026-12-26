@@ -446,17 +446,14 @@ pub fn run_window(
 	};
 	#[cfg(not(any(target_os = "macos", target_os = "ios")))]
 	let metal = None::<std::convert::Infallible>;
-	let drawing = format!(
-		"drawing on the {}",
-		if metal.is_some() {
-			"GPU (Metal)"
-		} else if gl.is_some() {
-			"GPU (OpenGL)"
-		} else {
-			"CPU"
-		}
-	);
-	crate::note(&drawing);
+	crate::about::set_drawing(if metal.is_some() {
+		crate::about::Drawing::Metal
+	} else if gl.is_some() {
+		crate::about::Drawing::OpenGl
+	} else {
+		crate::about::Drawing::Cpu
+	});
+	crate::note(&format!("drawing on the {}", crate::about::drawing()));
 	let mut screen = match (gl, metal) {
 		(Some(gl), _) => Screen::Gl(gl, window),
 		#[cfg(any(target_os = "macos", target_os = "ios"))]

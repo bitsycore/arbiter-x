@@ -164,6 +164,14 @@ impl Entry for Duel {
 		&GAME
 	}
 
+	fn libraries(&self) -> Vec<axtable::about::Library> {
+		vec![
+			version_info(),
+			arbiter_x_lantern::version_info(),
+			ax_kit_cards::version_info(),
+		]
+	}
+
 	fn theme(&self) -> &'static Theme {
 		&LANTERN_DUSK
 	}
@@ -1760,6 +1768,12 @@ impl Client for Table {
 // The tests link no program: they hold this game.
 #[cfg(test)]
 axtable::games!(ENTRY);
+
+/// This library's name and version, for a page or a report that lists what a program is
+/// built from.
+pub const fn version_info() -> (&'static str, &'static str) {
+	(env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"))
+}
 
 #[cfg(test)]
 mod tests {

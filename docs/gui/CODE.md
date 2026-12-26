@@ -94,6 +94,8 @@ gui/src/
 	               host opens one: asked for, alone, or chosen
 	android.rs, ios.rs   a phone's start: the packs copied out of the APK, SDL_RunApp
 	chooser.rs     the first screen of a build with several games: one panel a game
+	about.rs       what a program is built from (build, system, drawing, every library's
+	               version_info): the sections an About page draws and copies
 	desktop.rs     the desktop and phone host: SDL3 window, GPU or CPU frames, events
 	web.rs         the browser host (page in web/page/main.js); gpu.rs: Graphite on wgpu
 	gl.rs, metal.rs   Skia on OpenGL (desktop, Android) and on Metal (Apple systems)

@@ -1,6 +1,8 @@
-# cargo-deny: what the dependencies may be (both workspaces: the root, and `gui/`).
+# cargo-deny: what the dependencies may be, in every workspace (the root's, `gui/`, and each
+# game that is a workspace of its own with its client's).
 #
-#   cargo deny check
+#   python3 ax.py audit       # cargo audit, then cargo deny check, in each of them
+#   cargo deny check          # the root's alone
 #   cd gui && cargo deny --config ../deny.toml check
 #
 # `cargo audit` reads the same advisories alone. Both are run before a release

@@ -8,7 +8,7 @@ use arbiter_x_relay_server::Limits;
 
 const USAGE: &str =
 	"usage: axserver [--listen ADDRESS:PORT] [--status ADDRESS:PORT] [--trust-proxy]
-                [--connections N] [--per-address N]
+                [--connections N] [--per-address N] | axserver --version
 
   --listen ADDRESS:PORT  where to listen (default 127.0.0.1:8765: this machine only, for a
                          reverse proxy that adds TLS; clients refuse a server without it)
@@ -48,6 +48,11 @@ fn main() {
 				Some(count) => limits.per_address = count,
 				None => fail("--per-address needs a number"),
 			},
+			"--version" => {
+				let (name, version) = arbiter_x_relay_server::version_info();
+				println!("axserver {version} ({name})");
+				return;
+			}
 			"-h" | "--help" => {
 				println!("{USAGE}");
 				return;

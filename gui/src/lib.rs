@@ -19,6 +19,7 @@
 	allow(dead_code, unused_imports)
 )]
 
+pub mod about;
 #[cfg(not(target_arch = "wasm32"))]
 mod alert;
 #[cfg(target_os = "android")]
@@ -231,3 +232,9 @@ pub fn run_desktop(args: Vec<String>) -> Result<(), String> {
 // The shell's own tests link no program: they hold no game.
 #[cfg(test)]
 games!();
+
+/// This library's name and version, for a page or a report that lists what a program is
+/// built from.
+pub const fn version_info() -> (&'static str, &'static str) {
+	(env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"))
+}

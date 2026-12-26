@@ -1,0 +1,168 @@
+"""Tests of the project's scripts: what they work out, without building anything.
+
+	python3 -m unittest discover -s tools/tests
+
+`ax.py verify` runs them.
+"""
+
+import importlib.util
+import io
+import contextlib
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def load(name, path):
+	"""A script as a module (none of them is a package)."""
+	vSpec = importlib.util.spec_from_file_location(name, ROOT / path)
+	vModule = importlib.util.module_from_spec(vSpec)
+	sys.modules[name] = vModule
+	vSpec.loader.exec_module(vModule)
+	return vModule
+
+
+BUILD = load("ax_build", "gui/scripts/build.py")
+AUDIT = load("ax_audit", "tools/audit.py")
+VERIFY = load("ax_verify", "tools/verify.py")
+AXGAMES = load("ax_games", "tools/axgames.py")
+
+
+class BuildVersion(unittest.TestCase):
+	def test_a_game_commit_follows_the_shell_version(self):
+		self.assertEqual(BUILD.with_games("0.6.0+9-main-362728a", ["mygame-be54531"]),
+			"0.6.0+9-main-362728a.mygame-be54531")
+
+	def test_an_exact_tag_takes_a_plus(self):
+		self.assertEqual(BUILD.with_games("0.6.0", ["a-1", "b-2-dirty"]), "0.6.0+a-1.b-2-dirty")
+
+	def test_no_game_of_its_own_changes_nothing(self):
+		self.assertEqual(BUILD.with_games("0.6.0+9-main-362728a-dirty", []), "0.6.0+9-main-362728a-dirty")
+
+	def test_the_version_is_one_word_for_a_folder_name(self):
+		vVersion = BUILD.build_version()
+		self.assertRegex(vVersion, r"^\d+\.\d+\.\d+[0-9A-Za-z+.\-]*$")
+
+	def test_names_sort_by_their_numbers(self):
+		vNames = ["ndk/28.2", "ndk/9.1", "ndk/27.0"]
+		self.assertEqual(sorted(vNames, key=BUILD.version_key), ["ndk/9.1", "ndk/27.0", "ndk/28.2"])
+
+
+class BuildParts(unittest.TestCase):
+	def test_backup_rules_name_the_files_and_the_skipped_parts(self):
+		vLines = BUILD.backup_lines(["a.axpak"], ["cache"])
+		self.assertEqual(vLines, '<exclude domain="file" path="a.axpak" />'
+			'<exclude domain="file" path="decks/cache" />')
+		self.assertEqual(BUILD.backup_lines([], []), "")
+
+	def test_the_rule_files_have_the_mark_the_build_writes_on(self):
+		for vName in ("backup_rules.xml", "data_extraction_rules.xml"):
+			vText = (ROOT / "gui" / "android" / "res" / "xml" / vName).read_text(encoding="utf-8")
+			self.assertIn("<!-- packs -->", vText, vName)
+
+	def test_manifest_sections_are_found_by_prefix(self):
+		vText = "[package]\nname = \"x\"\n\n[profile.dist]\nlto = true\n\n[profile.dev]\nopt-level = 1\n[dependencies]\n"
+		vFound = BUILD.manifest_sections(vText, ("[profile.",))
+		self.assertEqual(list(vFound), ["[profile.dist]", "[profile.dev]"])
+		self.assertEqual(vFound["[profile.dev]"], ["[profile.dev]", "opt-level = 1"])
+
+	def test_each_program_kind_has_one_place_for_the_games(self):
+		for vKind in BUILD.KINDS:
+			vManifest = (ROOT / "gui" / vKind / "Cargo.toml").read_text(encoding="utf-8")
+			self.assertEqual(vManifest.count("axtable-lantern.workspace = true\n"), 1, vKind)
+			vListed = sum(len(BUILD.re.findall(r"axtable::games!\([^)]*\);", p.read_text(encoding="utf-8")))
+				for p in (ROOT / "gui" / vKind / "src").glob("*.rs"))
+			self.assertEqual(vListed, 1, vKind)
+
+	def test_a_program_holds_the_example_when_asked(self):
+		vGames = BUILD.held("desktop", only=next(g for g in BUILD.GAMES if g.ID == "lantern"))
+		self.assertEqual([g.ID for g in vGames], ["lantern"])
+
+
+class Art(unittest.TestCase):
+	"""What a build takes as a game's art: the art pack, or the pack of addresses."""
+
+	def build(self, temp, with_art, built=True, links=True):
+		vTemp = Path(temp)
+		vGame = type("Game", (), {"ID": "x", "NAME": "X", "ART": "x.art.axpak",
+			"ART_BUILT": vTemp / "built.axpak", "ART_LINKS": vTemp / "links.axpak"})()
+		if built:
+			vGame.ART_BUILT.write_bytes(b"art" * 10)
+		if links:
+			vGame.ART_LINKS.write_bytes(b"links")
+		vOut = vTemp / "out"
+		vOut.mkdir()
+		vKept = BUILD.ARTFUL, BUILD.WITH_ART
+		BUILD.ARTFUL, BUILD.WITH_ART = [vGame], with_art
+		try:
+			with contextlib.redirect_stdout(io.StringIO()):
+				BUILD.copy_art(vOut, [vGame])
+		finally:
+			BUILD.ARTFUL, BUILD.WITH_ART = vKept
+		vFile = vOut / "x.art.axpak"
+		return vFile.read_bytes() if vFile.is_file() else None
+
+	def test_a_play_folder_takes_the_art_pack(self):
+		with tempfile.TemporaryDirectory() as vTemp:
+			self.assertEqual(self.build(vTemp, True), b"art" * 10)
+
+	def test_a_build_to_give_away_never_takes_it(self):
+		with tempfile.TemporaryDirectory() as vTemp:
+			self.assertEqual(self.build(vTemp, False), b"links")
+		with tempfile.TemporaryDirectory() as vTemp:
+			self.assertIsNone(self.build(vTemp, False, links=False))
+
+	def test_without_an_art_pack_the_addresses_go(self):
+		with tempfile.TemporaryDirectory() as vTemp:
+			self.assertEqual(self.build(vTemp, True, built=False), b"links")
+
+
+class Audit(unittest.TestCase):
+	def test_the_workspaces_are_the_root_the_client_and_each_game_of_its_own(self):
+		with tempfile.TemporaryDirectory() as vTemp:
+			vRoot = Path(vTemp)
+			vOwn, vMember = vRoot / "games" / "own", vRoot / "games" / "member"
+			for vFolder in (vOwn, vOwn / "client", vMember, vMember / "client"):
+				vFolder.mkdir(parents=True)
+			(vOwn / "Cargo.toml").write_text("[workspace]\nmembers = []\n", encoding="utf-8")
+			(vOwn / "client" / "Cargo.toml").write_text("[package]\n\n[workspace]\n", encoding="utf-8")
+			# A member of another workspace is checked with it.
+			(vMember / "client" / "Cargo.toml").write_text("[package]\nname = \"x\"\n", encoding="utf-8")
+			vFound = AUDIT.workspaces(vRoot, [(vOwn, vOwn / "client"), (vMember, vMember / "client"), (vMember, None)])
+			self.assertEqual(vFound, [vRoot, vRoot / "gui", vOwn, vOwn / "client"])
+
+	def test_this_checkout_starts_with_its_two_workspaces(self):
+		vFound = AUDIT.here()
+		self.assertEqual(vFound[:2], [ROOT, ROOT / "gui"])
+		for vPlace in vFound:
+			self.assertTrue(AUDIT.is_workspace(vPlace), vPlace)
+			self.assertTrue((vPlace / "Cargo.lock").is_file(), vPlace)
+
+
+class Verify(unittest.TestCase):
+	def test_test_counts_are_added_up(self):
+		vOutput = "test result: ok. 12 passed; 0 failed; 1 ignored\ntest result: FAILED. 3 passed; 2 failed;\n"
+		with contextlib.redirect_stdout(io.StringIO()) as vSaid:
+			VERIFY.test_count(vOutput)
+		self.assertEqual(vSaid.getvalue().strip(), "15 passed, 2 failed")
+
+
+class Games(unittest.TestCase):
+	def test_every_game_found_has_an_id_that_is_its_folder(self):
+		vGames = AXGAMES.found()
+		self.assertIn("lantern", [g.ID for g in vGames])
+		for vGame in vGames:
+			self.assertTrue((ROOT / "games" / vGame.ID / "ax_game.py").is_file(), vGame.ID)
+			self.assertTrue(vGame.NAME)
+
+	def test_a_game_with_a_client_names_its_crate(self):
+		for vGame in AXGAMES.having("CLIENT"):
+			vManifest = (Path(vGame.CLIENT) / "Cargo.toml").read_text(encoding="utf-8")
+			self.assertIn(f'name = "{vGame.CLIENT_CRATE}"', vManifest, vGame.ID)
+
+
+if __name__ == "__main__":
+	unittest.main()

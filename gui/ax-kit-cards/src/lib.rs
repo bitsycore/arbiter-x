@@ -67,3 +67,9 @@ pub mod looks {
 		drop().color(theme::danger_ink())
 	}
 }
+
+/// This library's name and version, for a page or a report that lists what a program is
+/// built from.
+pub const fn version_info() -> (&'static str, &'static str) {
+	(env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"))
+}
