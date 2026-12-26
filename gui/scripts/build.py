@@ -174,23 +174,31 @@ def build_version():
 	return f"{vBase}+{vCommits}-{vBranch}-{vHash}{vDirty}"
 
 
-def zip_packs(folder):
-	"""Each game's packs in `folder`, zipped into its one file, built with its own tools."""
+def zip_packs(folder, games):
+	"""The packs of each game of `games` (the ones the program holds) in `folder`, zipped
+	into its one file, built with its own tools. Another game's file there is removed."""
 	folder = Path(folder)
 	folder.mkdir(parents=True, exist_ok=True)
 	for vGame in PACKED:
+		if vGame not in games:
+			remove(folder / vGame.PACK)
+			continue
 		vGame.build_tools(run)
 		vNew = folder / f"{vGame.PACK}.new"
 		vGame.zip_packs(run, vNew)
 		os.replace(vNew, folder / vGame.PACK)
 
 
-def copy_art(folder, link=False):
-	"""Each game's art pack beside its packs, when it was built; else the pack of image
-	addresses, with which the client can fetch each image when the player allows it."""
+def copy_art(folder, games, link=False):
+	"""The art pack of each game of `games` beside its packs, when it was built; else the
+	pack of image addresses, with which the client can fetch each image when the player
+	allows it. Another game's file there is removed."""
 	folder = Path(folder)
 	for vGame in ARTFUL:
 		vTarget = folder / vGame.ART
+		if vGame not in games:
+			remove(vTarget)
+			continue
 		if not vGame.ART_BUILT.is_file():
 			if vGame.ART_LINKS.is_file():
 				replace_file(vGame.ART_LINKS, vTarget)
@@ -209,10 +217,12 @@ def copy_art(folder, link=False):
 		replace_file(vGame.ART_BUILT, vTarget)
 
 
-def copy_built_art(folder):
-	"""Each game's art pack into `folder`, when it was built (an app carries no pack of
-	addresses)."""
+def copy_built_art(folder, games):
+	"""The art pack of each game of `games` into `folder`, when it was built (an app carries
+	no pack of addresses)."""
 	for vGame in ARTFUL:
+		if vGame not in games:
+			continue
 		if vGame.ART_BUILT.is_file():
 			shutil.copy2(vGame.ART_BUILT, folder)
 		else:
@@ -411,8 +421,9 @@ def desktop(folder, universal):
 		desktop_universal(vPrograms)
 	else:
 		desktop_native(vPrograms)
-	zip_packs(vPacks)
-	copy_art(vPacks)
+	vGames = held("desktop")
+	zip_packs(vPacks, vGames)
+	copy_art(vPacks, vGames)
 	if MACOS:
 		mac_app(vApp)
 		listing(vOut, vPrograms, vPacks)
@@ -613,13 +624,14 @@ def web(serve, port, hosted=False):
 	for vFile in ("gui/web/page/index.html", "gui/web/page/main.js", "gui/web/page/bot.js", "gui/web/page/sw.js",
 			"gui/web/page/manifest.webmanifest", "gui/assets/icon/icon.png", "gui/assets/icon/icon-192.png"):
 		shutil.copy2(ROOT / vFile, vOut)
-	zip_packs(vOut)
-	mark_page(vOut, held("web", vHosted), hosted)
+	vGames = held("web", vHosted)
+	zip_packs(vOut, vGames)
+	mark_page(vOut, vGames, hosted)
 	if hosted:
 		# Never the art pack: the addresses of the card images, the backs and the icons.
 		replace_file(vHosted.ART_LINKS, vOut / vHosted.ART)
 	else:
-		copy_art(vOut, link=True)
+		copy_art(vOut, vGames, link=True)
 	listing(vOut, vOut / "pkg")
 	if serve:
 		print(f"serving {vOut} on http://127.0.0.1:{port} (local only)")
@@ -830,8 +842,9 @@ def apk(install):
 
 	# ============
 	#  Assets: the packs (copied into the app's storage on first start) and the icon
-	zip_packs(vWork / "assets")
-	copy_built_art(vWork / "assets")
+	vGames = held("android")
+	zip_packs(vWork / "assets", vGames)
+	copy_built_art(vWork / "assets", vGames)
 	shutil.copy2(ROOT / "gui" / "assets" / "icon" / "icon.png", vWork / "res" / "mipmap-xxxhdpi" / "ic_launcher.png")
 	# The window theme (the table's color before the first frame).
 	shutil.copytree(ROOT / "gui" / "android" / "res", vWork / "res", dirs_exist_ok=True)
@@ -975,8 +988,9 @@ def ios(install):
 
 	# ============
 	#  The packs (read from the bundle) and the icons
-	zip_packs(vApp)
-	copy_built_art(vApp)
+	vGames = held("ios")
+	zip_packs(vApp, vGames)
+	copy_built_art(vApp, vGames)
 	# Loose icon files named by Info.plist (no asset catalog): iPhone 60 pt, iPad 76 and 83.5 pt.
 	for vName, vSize in IOS_ICONS:
 		run("sips", "-z", vSize, vSize, ROOT / "gui" / "assets" / "icon" / "icon.png",
