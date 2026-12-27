@@ -17,6 +17,11 @@ pub const DRAG_START: f32 = 6.0;
 /// How far a card picked up by a tap stands above its place (`Hold::tapped`).
 pub const TAP_LIFT: f32 = 18.0;
 
+/// How far a card that aims stands above its place in the hand, and how much larger: little,
+/// so it does not stand on the table's cards just above the hand.
+const AIM_LIFT: f32 = 14.0;
+const AIM_GROWN: f32 = 1.08;
+
 /// How much of an aiming card shows where it stands on its target.
 const SEEN_THROUGH: f32 = 0.3;
 
@@ -170,8 +175,8 @@ impl<T> Hold<T> {
 			return self.home.with_offset((0.0, -TAP_LIFT));
 		}
 		if self.aiming() {
-			let lifted = self.home.with_offset((0.0, -60.0));
-			let (w, h) = (lifted.width() * 1.15, lifted.height() * 1.15);
+			let lifted = self.home.with_offset((0.0, -AIM_LIFT));
+			let (w, h) = (lifted.width() * AIM_GROWN, lifted.height() * AIM_GROWN);
 			return Rect::from_xywh(
 				lifted.center_x() - w / 2.0,
 				lifted.center_y() - h / 2.0,
@@ -378,8 +383,8 @@ mod tests {
 		assert!(hold.rect().center_y() > 600.0, "the card stays by the hand");
 		assert!(!hold.in_the_way());
 		hold.targets
-			.push(Drop::on(Rect::from_xywh(190.0, 560.0, 80.0, 110.0), "near"));
-		hold.move_to(Point::new(200.0, 570.0));
+			.push(Drop::on(Rect::from_xywh(190.0, 580.0, 80.0, 110.0), "near"));
+		hold.move_to(Point::new(200.0, 590.0));
 		assert!(hold.in_the_way(), "it stands on what it aims at");
 		hold.refused
 			.push((Rect::from_xywh(450.0, 0.0, 100.0, 100.0), "No".into()));

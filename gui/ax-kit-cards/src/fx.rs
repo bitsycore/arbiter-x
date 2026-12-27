@@ -469,9 +469,8 @@ pub fn aim_held(canvas: &Canvas, from: Point, rect: Rect) {
 	aim(canvas, from, rect, AIM_HELD);
 }
 
-/// How large the head of a held card's arrow is, and where along the curve its shaft ends.
+/// How large the head of a held card's arrow is.
 const ARROW_HEAD: f32 = 18.0;
-const ARROW_SHAFT: f32 = 0.93;
 /// Half the shaft's width where it leaves the card and where it meets the head.
 const ARROW_THIN: f32 = 1.5;
 const ARROW_WIDE: f32 = 5.0;
@@ -485,22 +484,25 @@ pub fn arrow(canvas: &Canvas, from: Point, to: Point, color: Color) {
 		from.y.min(to.y) - 60.0 - (from.x - to.x).abs() * 0.1,
 	);
 	let at = curve(from, control, to);
+	// The shaft ends inside the head, however long the curve is.
+	let reach = (control.x - to.x).hypot(control.y - to.y).max(1.0) * 2.0;
+	let shaft_end = (1.0 - ARROW_HEAD * 0.8 / reach).clamp(0.5, 0.98);
 	let steps = 24;
 	let mut left = Vec::with_capacity(steps + 1);
 	let mut right = Vec::with_capacity(steps + 1);
 	for step in 0..=steps {
-		let t = ARROW_SHAFT * step as f32 / steps as f32;
+		let t = shaft_end * step as f32 / steps as f32;
 		let (here, ahead, behind) = (at(t), at(t + 0.01), at((t - 0.01).max(0.0)));
 		let (dx, dy) = (ahead.x - behind.x, ahead.y - behind.y);
 		let length = dx.hypot(dy).max(0.001);
-		let half = ARROW_THIN + (ARROW_WIDE - ARROW_THIN) * t / ARROW_SHAFT;
+		let half = ARROW_THIN + (ARROW_WIDE - ARROW_THIN) * t / shaft_end;
 		let (nx, ny) = (-dy / length * half, dx / length * half);
 		left.push(Point::new(here.x + nx, here.y + ny));
 		right.push(Point::new(here.x - nx, here.y - ny));
 	}
 	left.extend(right.into_iter().rev());
 	let shaft = Path::polygon(&left, true, None, None);
-	let tip = head(to, at(ARROW_SHAFT), ARROW_HEAD);
+	let tip = head(to, at(shaft_end), ARROW_HEAD);
 	let mut rim = stroke(with_alpha(theme::rail(), 0.85), 4.0);
 	rim.set_stroke_join(skia_safe::paint::Join::Round);
 	canvas.draw_path(&shaft, &rim);
@@ -516,6 +518,22 @@ pub fn arrow(canvas: &Canvas, from: Point, to: Point, color: Color) {
 	canvas.draw_path(&tip, &fill(color));
 	canvas.draw_circle(from, 5.0, &fill(with_alpha(theme::rail(), 0.85)));
 	canvas.draw_circle(from, 3.0, &fill(color));
+}
+
+/// [`arrow`] to a card or a place at `rect`: it stops at the edge, on the side it comes
+/// from, so the head never stands on the card's face.
+pub fn arrow_to(canvas: &Canvas, from: Point, rect: Rect, color: Color) {
+	let center = rect.center();
+	let (dx, dy) = (from.x - center.x, from.y - center.y);
+	let reach = (rect.width() / 2.0 / dx.abs().max(0.001))
+		.min(rect.height() / 2.0 / dy.abs().max(0.001))
+		.min(1.0);
+	arrow(
+		canvas,
+		from,
+		Point::new(center.x + dx * reach, center.y + dy * reach),
+		color,
+	);
 }
 
 /// The mark of the target a held card aims at: four corners locked around `rect`, with a
