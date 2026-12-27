@@ -1,7 +1,7 @@
 [package]
 name = "arbiter-x-relay-server"
 description = "AxServer: the common server players meet on by a code. Today a relay: it pairs two clients and passes their messages without reading them. No game in it."
-version = "0.6.1"
+version = "0.6.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

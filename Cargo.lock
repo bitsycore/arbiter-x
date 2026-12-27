@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-relay-server"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "futures-util",
  "getrandom 0.4.4",
