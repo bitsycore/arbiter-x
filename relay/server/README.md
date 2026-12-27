@@ -67,18 +67,20 @@ The players' clients need its address. A game's client holds its default (one pa
 game, `wss://HOST/endpoints/GAME/`, so one host serves several). A player can name another
 in the game's settings, after a warning; one given as `https://…` is kept as `wss://…`.
 
-## The protocol (version 5)
+## The protocol (version 6)
 
 Text frames of JSON over one WebSocket.
 
 1. The client's first frame, within 10 seconds, at most 512 bytes:
-   `{"v":5,"host":true,"id":"…"}`, `{"v":5,"join":"ABCDEF","id":"…"}`,
-   `{"v":5,"back":"ABCDEF","id":"…"}` to come back to a game, or `{"v":5,"list":true}`
-   for the open rooms. The id is the player's: 32
-   lowercase hex digits the client drew once from a random source and keeps. Nothing else
+   `{"v":6,"host":true,"id":"…"}`, `{"v":6,"join":"ABCDEF","id":"…"}`,
+   `{"v":6,"back":"ABCDEF","id":"…","key":"…"}` to come back to a game, or
+   `{"v":6,"list":true}` for the open rooms. The id is the player's: 32
+   lowercase hex digits the client drew once from a random source and keeps. The key is
+   the game's: 32 hex digits the server drew when it linked the two players and told both
+   (`{"connected":true,"key":"…"}`), and nobody else. Nothing else
    is accepted: an unknown field, another type or an id of another shape is refused.
    The version is read first, alone: a hello of another version, whatever else it holds,
-   is answered `{"error":"…","protocol":5}`, the sentence saying which of the two is
+   is answered `{"error":"…","protocol":6}`, the sentence saying which of the two is
    older and the number being this server's version, so the client can tell its player
    which one to update.
 2. A host is answered `{"code":"ABCDEF"}` and waits (10 minutes at most). When a guest joins
@@ -88,7 +90,7 @@ Text frames of JSON over one WebSocket.
    the list of open rooms until its guest comes or it leaves. One that adds `"pass":"…"`
    (32 bytes at most) is joined only by a guest whose join carries the same `"pass"`;
    another is answered "wrong password", which counts as a code tried and leaves the host
-   waiting. `{"v":5,"list":true}`, with nothing else, is answered
+   waiting. `{"v":6,"list":true}`, with nothing else, is answered
    `{"rooms":[{"code":"ABCDEF","name":"…","locked":true}]}` (by name, 50 at most) and
    closed. What the two do before a game (AxTable: a waiting room where they talk, until
    the host starts) is theirs: to the server they are linked, as in a game.
@@ -96,13 +98,22 @@ Text frames of JSON over one WebSocket.
    it, `>`. The server does not read it. Its own notes (`away`, `back`, `connected`, an
    error) come bare, so a player can never write one in the server's name.
 4. **A player whose connection ends is waited for, 5 minutes.** The other is sent
-   `{"away":true}`. The player comes back with the game's code and the id they gave
-   (`back`): they are answered `{"connected":true}` and the other is sent `{"back":true}`.
-   Only that id gets the seat; another is answered "no game with this code". What was sent
+   `{"away":true}`. The player comes back with the game's code, the id they gave and the
+   game's key (`back`): they are answered `{"connected":true,"key":"…"}` and the other is
+   sent `{"back":true}`. Only that id with that key gets the seat; another is answered
+   "no game with this code". What was sent
    to an empty seat is not kept: the clients catch up between themselves
    (a game's client does it). A player whose app closed comes
    back the same way, from the game their client saved. After 5 minutes the one who stayed is told "the
-   other player left" and the game is forgotten. A player turned away (a frame too large
+   other player left" and the game is forgotten.
+   **A server that started again knows no game, and its players bring theirs back.** For
+   10 minutes after its start, a `back` to a code the server does not know opens that game
+   again with the key given: the player sits and waits as if the other were away, and the
+   other seat is kept for the first who comes back to that code with the same key (their
+   id is taken then). If nobody comes in 5 minutes the one waiting is told "no game with
+   this code", not that somebody left: a player back too late to a game that ended opens
+   such a room, and wins nothing by it. The clients do it by themselves, as after any cut. Nothing was
+   stored: what the two clients hold is all it takes. A player turned away (a frame too large
    or not text, a flood) is not waited for: the other is told at once.
 5. **One frame is the server's to answer.** A client that sends `{"there":true}`, exactly
    that text, is answered `{"here":true}`; the other player hears nothing of it. A client
@@ -138,11 +149,12 @@ All in `Limits` (`src/lib.rs`), with these defaults:
 | A hosted code waits | 10 minutes |
 | Silence before a connection is closed | 120 seconds (the server pings every 40) |
 | A player who dropped is waited for | 5 minutes |
+| A game of before a restart may be opened again | for 10 minutes after the start |
 | A game lasts | 8 hours |
 | A relayed frame | 64 KiB |
 | Frames from one player | 20 a second on average, 60 at once |
 | Frames waiting for a slow player | 256, then the game ends |
-| Codes one address may try (joining, a wrong password, or coming back with a wrong code or id) | 10 a minute |
+| Codes one address may try (joining, a wrong password, coming back with a wrong code, id or key, or opening a game again) | 10 a minute |
 | A room's name, its password | 24 characters, 32 bytes |
 | Rooms in a list, lists one address may ask | 50, 30 a minute |
 | The status listener: connections at once, a request, rooms told | 8, 2 seconds and 2,048 bytes, 200 |
@@ -167,7 +179,7 @@ well: 128 random bits, under the same limit on tries.
 - **It logs one line at its start and nothing after**: no address, no code, no message.
 - **Errors are fixed sentences**, so a client can't make the server say something to the
   other player.
-- Tests (`tests/relay.rs`, 22; rooms: a list holds names and never a password, a locked room opens only with its password, passwords and lists are not tried at will, names and passwords out of shape are refused): two players meet and talk both ways; wrong, malformed and
+- Tests (`tests/relay.rs`, 34; rooms: a list holds names and never a password, a locked room opens only with its password, passwords and lists are not tried at will, names and passwords out of shape are refused): two players meet and talk both ways; wrong, malformed and
   used codes; an unreadable first frame in eleven shapes; another version told which of the two is older, with the server's version and nothing of what the hello held, a version that is no number refused as unreadable; frames too large and binary frames;
   a flood; silence at each stage, and a quiet connection that answers pings kept; the limit
   on tries, per address and in all; random bytes in place of the handshake, of the first
@@ -176,8 +188,12 @@ well: 128 random bits, under the same limit on tries.
   code joined again are all refused and the other player hears nothing of it; a seat taken
   again closes the connection that held it; a seat is not kept past its time, and each
   drop is waited for from its own time; ids cannot be
-  guessed at will while coming back for real is never counted. The server goes on serving
-  after each.
+  guessed at will while coming back for real is never counted. After a restart: a game is
+  opened again by its two players and goes on as any other; it is entered only with its
+  key, by two players and no more, and the one waiting hears nothing of who is refused;
+  no game is opened long after the start, for a code out of shape, on a code a host waits
+  on or over a game going on; opening counts as a code tried; a game opened again that
+  nobody joins is forgotten at its time. The server goes on serving after each.
 
 ## What a relay does not protect
 
@@ -186,6 +202,11 @@ well: 128 random bits, under the same limit on tries.
   other player left"): since protocol 5 every frame passed from a player starts with a
   mark the server's own words never have (`SAID`). It can still stop the game, as it
   could by leaving.
+- **A game opened again after a restart is taken on its player's word.** The server kept
+  nothing, so the first to come back to a code it does not know sets that game's key. A
+  stranger who names a code before its players do (one in 148 million, ten tries a
+  minute, ten minutes after a start) holds a room nobody joins, and those two players
+  are told there is no such game; nobody ever enters a game without its key.
 - **The server sees the game.** It could read or change what passes. Players are told so
   before they name another server than the default.
 - **The other player's client is trusted as on a local network.** Both clients hold the

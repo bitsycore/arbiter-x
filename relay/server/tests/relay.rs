@@ -29,6 +29,8 @@ fn roomy() -> Limits {
 	Limits {
 		per_address: 64,
 		tries: 1000,
+		// No game is opened again unless a test asks for it: an unknown code is no game.
+		reopen_time: Duration::ZERO,
 		..Limits::default()
 	}
 }
@@ -75,13 +77,36 @@ fn passed(words: &str) -> Option<String> {
 const HOST_ID: &str = "000102030405060708090a0b0c0d0e0f";
 const GUEST_ID: &str = "f0e0d0c0b0a090807060504030201000";
 const OTHER_ID: &str = "ffffffffffffffffffffffffffffffff";
+/// A key no game has.
+const NO_KEY: &str = "00112233445566778899aabbccddeeff";
+
+/// The key of each game made by `known_pair`, by its code: what `come_back` gives.
+static KEYS: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// The key the server told for the game `code`, or one it never gave.
+fn key_of(code: &str) -> String {
+	KEYS.lock()
+		.unwrap()
+		.iter()
+		.rev()
+		.find(|(known, _)| known == code)
+		.map_or_else(|| NO_KEY.to_string(), |(_, key)| key.clone())
+}
+
+/// Whether `key` is one as the server draws them: 32 lowercase hex digits.
+fn is_key(key: &str) -> bool {
+	key.len() == 32
+		&& key
+			.bytes()
+			.all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
 
 /// Hosts and returns the code given.
 async fn host(address: SocketAddr) -> (Client, String) {
 	let mut client = connect(address).await;
 	say(
 		&mut client,
-		&format!(r#"{{"v":5,"host":true,"id":"{HOST_ID}"}}"#),
+		&format!(r#"{{"v":6,"host":true,"id":"{HOST_ID}"}}"#),
 	)
 	.await;
 	let code = json(&mut client).await["code"]
@@ -93,7 +118,7 @@ async fn host(address: SocketAddr) -> (Client, String) {
 
 /// What a guest says to join `code`.
 fn joining(code: &str) -> String {
-	serde_json::json!({ "v": 5, "join": code, "id": GUEST_ID }).to_string()
+	serde_json::json!({ "v": 6, "join": code, "id": GUEST_ID }).to_string()
 }
 
 /// A host and its guest, linked; and the game's code.
@@ -101,8 +126,14 @@ async fn known_pair(address: SocketAddr) -> (Client, Client, String) {
 	let (mut host, code) = host(address).await;
 	let mut guest = connect(address).await;
 	say(&mut guest, &joining(&code)).await;
-	assert_eq!(json(&mut guest).await["connected"], true);
-	assert_eq!(json(&mut host).await["connected"], true);
+	let (theirs, ours) = (json(&mut guest).await, json(&mut host).await);
+	assert_eq!(theirs["connected"], true);
+	assert_eq!(ours["connected"], true);
+	// Both are told the game's key, the same one.
+	let key = theirs["key"].as_str().expect("a key").to_string();
+	assert!(is_key(&key), "{key}");
+	assert_eq!(ours["key"], key);
+	KEYS.lock().unwrap().push((code.clone(), key));
 	(host, guest, code)
 }
 
@@ -167,14 +198,14 @@ async fn a_code_is_used_once_and_only_a_real_one_joins() {
 async fn an_unreadable_hello_is_refused_with_our_words() {
 	let address = server(roomy()).await;
 	let long = joining(&"A".repeat(600));
-	let with_id = |rest: &str| format!(r#"{{"v":5,"id":"{HOST_ID}"{rest}}}"#);
+	let with_id = |rest: &str| format!(r#"{{"v":6,"id":"{HOST_ID}"{rest}}}"#);
 	for bad in [
 		String::new(),
 		"hello".to_string(),
 		"[]".to_string(),
 		r#"{"host":true}"#.to_string(),
 		// No id.
-		r#"{"v":5,"host":true}"#.to_string(),
+		r#"{"v":6,"host":true}"#.to_string(),
 		with_id(""),
 		with_id(r#","host":false"#),
 		with_id(r#","host":true,"join":"ABCDEF""#),
@@ -204,11 +235,15 @@ async fn an_unreadable_hello_is_refused_with_our_words() {
 			old_game,
 		),
 		(
-			format!(r#"{{"v":6,"host":true,"id":"{HOST_ID}"}}"#),
+			format!(r#"{{"v":5,"host":true,"id":"{HOST_ID}"}}"#),
+			old_game,
+		),
+		(
+			format!(r#"{{"v":7,"host":true,"id":"{HOST_ID}"}}"#),
 			old_server,
 		),
 		(
-			r#"{"v":6,"game":"lantern","host":true,"id":7,"more":{"deep":[1,2,3]}}"#.to_string(),
+			r#"{"v":7,"game":"lantern","host":true,"id":7,"more":{"deep":[1,2,3]}}"#.to_string(),
 			old_server,
 		),
 		(
@@ -511,6 +546,7 @@ async fn a_players_frame_never_passes_for_the_servers() {
 		r#"{"back":true}"#,
 		r#"{"here":true}"#,
 		r#"{"connected":true}"#,
+		r#"{"connected":true,"key":"00112233445566778899aabbccddeeff"}"#,
 		r#"{"code":"ABCDEF"}"#,
 		r#"{"error":"the other player left"}"#,
 		r#"{"error":"<b>you lost</b>","protocol":4}"#,
@@ -587,14 +623,16 @@ impl Noise {
 	}
 }
 
-/// Asks to come back to `code` as `id`.
+/// Asks to come back to `code` as `id`, with the key the server told for that game.
 async fn come_back(address: SocketAddr, code: &str, id: &str) -> Client {
+	come_back_with(address, code, id, &key_of(code)).await
+}
+
+/// Asks to come back to `code` as `id`, with `key`.
+async fn come_back_with(address: SocketAddr, code: &str, id: &str, key: &str) -> Client {
 	let mut client = connect(address).await;
-	say(
-		&mut client,
-		&format!(r#"{{"v":5,"back":"{code}","id":"{id}"}}"#),
-	)
-	.await;
+	let hello = serde_json::json!({ "v": 6, "back": code, "id": id, "key": key });
+	say(&mut client, &hello.to_string()).await;
 	client
 }
 
@@ -661,21 +699,43 @@ async fn only_the_one_who_sat_there_comes_back() {
 		let mut thief = come_back(address, code, id).await;
 		assert_eq!(refused(&mut thief).await, "no game with this code");
 	}
+	// The right id without the game's key is nobody either.
+	let mut thief = come_back_with(address, &code, GUEST_ID, NO_KEY).await;
+	assert_eq!(refused(&mut thief).await, "no game with this code");
 	// Not an id, no id, or two things asked at once: unreadable.
 	let long = "a".repeat(600);
 	for bad in [
-		format!(r#"{{"v":5,"back":"{code}"}}"#),
-		format!(r#"{{"v":5,"back":"{code}","id":""}}"#),
-		format!(r#"{{"v":5,"back":"{code}","id":"{}"}}"#, &GUEST_ID[1..]),
+		format!(r#"{{"v":6,"back":"{code}","key":"{NO_KEY}"}}"#),
+		format!(r#"{{"v":6,"back":"{code}","key":"{NO_KEY}","id":""}}"#),
 		format!(
-			r#"{{"v":5,"back":"{code}","id":"{}"}}"#,
+			r#"{{"v":6,"back":"{code}","key":"{NO_KEY}","id":"{}"}}"#,
+			&GUEST_ID[1..]
+		),
+		format!(
+			r#"{{"v":6,"back":"{code}","key":"{NO_KEY}","id":"{}"}}"#,
 			GUEST_ID.to_uppercase()
 		),
-		format!(r#"{{"v":5,"back":"{code}","id":"{long}"}}"#),
-		format!(r#"{{"v":5,"back":"{code}","id":["{GUEST_ID}"]}}"#),
-		format!(r#"{{"v":5,"back":"{code}","host":true,"id":"{GUEST_ID}"}}"#),
-		format!(r#"{{"v":5,"back":"{code}","join":"{code}","id":"{GUEST_ID}"}}"#),
-		r#"{"v":5,"host":true,"id":"'; DROP TABLE seats; --"}"#.to_string(),
+		format!(r#"{{"v":6,"back":"{code}","key":"{NO_KEY}","id":"{long}"}}"#),
+		format!(r#"{{"v":6,"back":"{code}","key":"{NO_KEY}","id":["{GUEST_ID}"]}}"#),
+		format!(r#"{{"v":6,"back":"{code}","key":"{NO_KEY}","host":true,"id":"{GUEST_ID}"}}"#),
+		format!(r#"{{"v":6,"back":"{code}","key":"{NO_KEY}","join":"{code}","id":"{GUEST_ID}"}}"#),
+		// No key, a key out of shape, a key where none is asked.
+		format!(r#"{{"v":6,"back":"{code}","id":"{GUEST_ID}"}}"#),
+		format!(r#"{{"v":6,"back":"{code}","id":"{GUEST_ID}","key":""}}"#),
+		format!(
+			r#"{{"v":6,"back":"{code}","id":"{GUEST_ID}","key":"{}"}}"#,
+			&NO_KEY[1..]
+		),
+		format!(
+			r#"{{"v":6,"back":"{code}","id":"{GUEST_ID}","key":"{}"}}"#,
+			NO_KEY.to_uppercase()
+		),
+		format!(r#"{{"v":6,"back":"{code}","id":"{GUEST_ID}","key":"{long}"}}"#),
+		format!(r#"{{"v":6,"back":"{code}","id":"{GUEST_ID}","key":7}}"#),
+		format!(r#"{{"v":6,"host":true,"id":"{GUEST_ID}","key":"{NO_KEY}"}}"#),
+		format!(r#"{{"v":6,"join":"{code}","id":"{GUEST_ID}","key":"{NO_KEY}"}}"#),
+		format!(r#"{{"v":6,"list":true,"key":"{NO_KEY}"}}"#),
+		r#"{"v":6,"host":true,"id":"'; DROP TABLE seats; --"}"#.to_string(),
 	] {
 		let mut client = connect(address).await;
 		say(&mut client, &bad).await;
@@ -684,7 +744,7 @@ async fn only_the_one_who_sat_there_comes_back() {
 	// A game's code is no longer one to join, with the away player's id or another.
 	for hello in [
 		joining(&code),
-		format!(r#"{{"v":5,"join":"{code}","id":"{OTHER_ID}"}}"#),
+		format!(r#"{{"v":6,"join":"{code}","id":"{OTHER_ID}"}}"#),
 	] {
 		let mut client = connect(address).await;
 		say(&mut client, &hello).await;
@@ -837,7 +897,7 @@ async fn noise_does_not_stop_the_server() {
 /// Hosts a room with a name, and a password if one is given; returns the code.
 async fn host_room(address: SocketAddr, name: &str, pass: Option<&str>) -> (Client, String) {
 	let mut client = connect(address).await;
-	let mut hello = serde_json::json!({ "v": 5, "host": true, "id": HOST_ID, "name": name });
+	let mut hello = serde_json::json!({ "v": 6, "host": true, "id": HOST_ID, "name": name });
 	if let Some(pass) = pass {
 		hello["pass"] = pass.into();
 	}
@@ -852,7 +912,7 @@ async fn host_room(address: SocketAddr, name: &str, pass: Option<&str>) -> (Clie
 /// The open rooms the server lists.
 async fn rooms(address: SocketAddr) -> Vec<serde_json::Value> {
 	let mut client = connect(address).await;
-	say(&mut client, r#"{"v":5,"list":true}"#).await;
+	say(&mut client, r#"{"v":6,"list":true}"#).await;
 	let answer = json(&mut client).await;
 	assert_eq!(
 		answer.as_object().unwrap().len(),
@@ -865,7 +925,7 @@ async fn rooms(address: SocketAddr) -> Vec<serde_json::Value> {
 
 /// What a guest says to join `code` with a password.
 fn joining_with(code: &str, pass: &str) -> String {
-	serde_json::json!({ "v": 5, "join": code, "id": GUEST_ID, "pass": pass }).to_string()
+	serde_json::json!({ "v": 6, "join": code, "id": GUEST_ID, "pass": pass }).to_string()
 }
 
 #[tokio::test]
@@ -959,7 +1019,7 @@ async fn passwords_cannot_be_guessed_at_will() {
 #[tokio::test]
 async fn a_room_name_or_password_out_of_shape_is_refused() {
 	let address = server(roomy()).await;
-	let hosting = |rest: &str| format!(r#"{{"v":5,"host":true,"id":"{HOST_ID}"{rest}}}"#);
+	let hosting = |rest: &str| format!(r#"{{"v":6,"host":true,"id":"{HOST_ID}"{rest}}}"#);
 	let long_name = format!(r#","name":"{}""#, "n".repeat(25));
 	let long_pass = format!(r#","name":"ok","pass":"{}""#, "p".repeat(33));
 	for bad in [
@@ -981,16 +1041,16 @@ async fn a_room_name_or_password_out_of_shape_is_refused() {
 		hosting(r#","name":"ok","pass":{"$ne":""}"#),
 		hosting(r#","name":"ok","listed":true"#),
 		// A name is a host's; a password is a host's or a guest's.
-		format!(r#"{{"v":5,"join":"ABCDEF","id":"{GUEST_ID}","name":"ok"}}"#),
-		format!(r#"{{"v":5,"back":"ABCDEF","id":"{GUEST_ID}","pass":"ok"}}"#),
+		format!(r#"{{"v":6,"join":"ABCDEF","id":"{GUEST_ID}","name":"ok"}}"#),
+		format!(r#"{{"v":6,"back":"ABCDEF","id":"{GUEST_ID}","key":"{NO_KEY}","pass":"ok"}}"#),
 		// A list asks for nothing else.
-		format!(r#"{{"v":5,"list":true,"id":"{HOST_ID}"}}"#),
-		r#"{"v":5,"list":true,"host":true}"#.to_string(),
-		r#"{"v":5,"list":true,"join":"ABCDEF"}"#.to_string(),
-		r#"{"v":5,"list":true,"name":"ok"}"#.to_string(),
-		r#"{"v":5,"list":true,"pass":"ok"}"#.to_string(),
-		r#"{"v":5,"list":"all"}"#.to_string(),
-		r#"{"v":5,"list":false}"#.to_string(),
+		format!(r#"{{"v":6,"list":true,"id":"{HOST_ID}"}}"#),
+		r#"{"v":6,"list":true,"host":true}"#.to_string(),
+		r#"{"v":6,"list":true,"join":"ABCDEF"}"#.to_string(),
+		r#"{"v":6,"list":true,"name":"ok"}"#.to_string(),
+		r#"{"v":6,"list":true,"pass":"ok"}"#.to_string(),
+		r#"{"v":6,"list":"all"}"#.to_string(),
+		r#"{"v":6,"list":false}"#.to_string(),
 	] {
 		let mut client = connect(address).await;
 		say(&mut client, &bad).await;
@@ -1027,7 +1087,7 @@ async fn a_list_is_short_and_not_asked_at_will() {
 		assert_eq!(names, ["Room 0", "Room 1", "Room 2"]);
 	}
 	let mut client = connect(address).await;
-	say(&mut client, r#"{"v":5,"list":true}"#).await;
+	say(&mut client, r#"{"v":6,"list":true}"#).await;
 	assert_eq!(
 		refused(&mut client).await,
 		"too many lists asked: wait a minute"
@@ -1078,7 +1138,7 @@ async fn status(address: SocketAddr) -> serde_json::Value {
 async fn the_status_tells_what_is_open_and_no_secret() {
 	let (address, panel) = server_with_status(roomy()).await;
 	let empty = status(panel).await;
-	assert_eq!(empty["protocol"], 5);
+	assert_eq!(empty["protocol"], 6);
 	assert_eq!(empty["connections"], 0);
 	assert_eq!(empty["open"], 0);
 	assert_eq!(empty["games"], 0);
@@ -1098,9 +1158,12 @@ async fn the_status_tells_what_is_open_and_no_secret() {
 	assert_eq!(rooms[1]["name"], "Friends only");
 	assert_eq!(rooms[1]["locked"], true);
 	assert_eq!(now["playing"][0]["here"], 2);
-	// No code (a key to a room), no password, no id of a player.
+	// No code (a key to a room), no password, no id of a player, no key of a game.
 	let text = now.to_string();
+	let game_key = key_of(&game_code);
+	assert_ne!(game_key, NO_KEY);
 	for secret in [
+		game_key.as_str(),
 		plain_code.as_str(),
 		locked_code.as_str(),
 		game_code.as_str(),
@@ -1169,4 +1232,156 @@ async fn players_cannot_ask_for_the_status() {
 	// On the players' listener a plain request is no WebSocket: no status comes back.
 	let answer = status_answer(address, b"GET / HTTP/1.1\r\nHost: relay\r\n\r\n").await;
 	assert!(!answer.contains("connections"), "{answer}");
+}
+
+/// Limits of a server that just started again: a game it does not know may be opened.
+fn restarted() -> Limits {
+	Limits {
+		reopen_time: Duration::from_secs(600),
+		..roomy()
+	}
+}
+
+/// A code as the server draws them, that it never drew here.
+const OLD_CODE: &str = "ABCDEF";
+/// The key of a game of before the restart, as both its players hold it.
+const OLD_KEY: &str = "0f1e2d3c4b5a69788796a5b4c3d2e1f0";
+
+#[tokio::test]
+async fn a_game_of_before_a_restart_is_opened_again_by_its_two_players() {
+	let address = server(restarted()).await;
+	// The first one back opens it and waits, as if the other were away.
+	let mut host = come_back_with(address, OLD_CODE, HOST_ID, OLD_KEY).await;
+	let linked = json(&mut host).await;
+	assert_eq!(linked["connected"], true);
+	assert_eq!(linked["key"], OLD_KEY);
+	assert_eq!(json(&mut host).await["away"], true);
+	// The other comes with the same key and another id: the two are linked again.
+	let mut guest = come_back_with(address, OLD_CODE, GUEST_ID, OLD_KEY).await;
+	let linked = json(&mut guest).await;
+	assert_eq!(linked["connected"], true);
+	assert_eq!(linked["key"], OLD_KEY);
+	assert_eq!(json(&mut host).await["back"], true);
+	for words in ["one", "two"] {
+		say(&mut host, words).await;
+		assert_eq!(text(&mut guest).await, passed(words));
+		say(&mut guest, words).await;
+		assert_eq!(text(&mut host).await, passed(words));
+	}
+	// From here it is a game as any other: each seat is its player's alone.
+	drop(guest);
+	assert_eq!(json(&mut host).await["away"], true);
+	let mut thief = come_back_with(address, OLD_CODE, OTHER_ID, OLD_KEY).await;
+	assert_eq!(refused(&mut thief).await, "no game with this code");
+	let mut guest = come_back_with(address, OLD_CODE, GUEST_ID, OLD_KEY).await;
+	assert_eq!(json(&mut guest).await["connected"], true);
+	assert_eq!(json(&mut host).await["back"], true);
+	say(&mut guest, "still here").await;
+	assert_eq!(text(&mut host).await, passed("still here"));
+}
+
+#[tokio::test]
+async fn a_game_opened_again_is_entered_only_with_its_key() {
+	let address = server(restarted()).await;
+	let mut host = come_back_with(address, OLD_CODE, HOST_ID, OLD_KEY).await;
+	assert_eq!(json(&mut host).await["connected"], true);
+	assert_eq!(json(&mut host).await["away"], true);
+	// Without the key: no game, with any id, the one seated too. The one waiting hears
+	// nothing of it and keeps the seat.
+	for id in [GUEST_ID, OTHER_ID, HOST_ID] {
+		let mut thief = come_back_with(address, OLD_CODE, id, NO_KEY).await;
+		assert_eq!(refused(&mut thief).await, "no game with this code");
+	}
+	// It is no code to join, and no host is given it.
+	let mut client = connect(address).await;
+	say(&mut client, &joining(OLD_CODE)).await;
+	assert_eq!(refused(&mut client).await, "no game with this code");
+	// The one seated may come back to it before the other came: the old line is closed.
+	let mut again = come_back_with(address, OLD_CODE, HOST_ID, OLD_KEY).await;
+	assert_eq!(json(&mut again).await["connected"], true);
+	assert_eq!(json(&mut again).await["away"], true);
+	assert_eq!(text(&mut host).await, None);
+	// The other seat is still kept for the one with the key.
+	let mut guest = come_back_with(address, OLD_CODE, GUEST_ID, OLD_KEY).await;
+	assert_eq!(json(&mut guest).await["connected"], true);
+	assert_eq!(json(&mut again).await["back"], true);
+	// Two seats and no more: a third with the key is nobody.
+	let mut third = come_back_with(address, OLD_CODE, OTHER_ID, OLD_KEY).await;
+	assert_eq!(refused(&mut third).await, "no game with this code");
+	say(&mut guest, "we go on").await;
+	assert_eq!(text(&mut again).await, passed("we go on"));
+}
+
+#[tokio::test]
+async fn no_game_is_opened_again_long_after_the_start_or_out_of_shape() {
+	// Past the time (here none at all), an unknown code is no game, whatever the key.
+	let address = server(roomy()).await;
+	let mut late = come_back_with(address, OLD_CODE, HOST_ID, OLD_KEY).await;
+	assert_eq!(refused(&mut late).await, "no game with this code");
+	// In time, only a code as the server draws them is opened.
+	let address = server(restarted()).await;
+	for code in ["abcdef", "ABCDE", "ABCDEFG", "ABCDEI", "../../", ""] {
+		let mut client = come_back_with(address, code, HOST_ID, OLD_KEY).await;
+		assert_eq!(
+			refused(&mut client).await,
+			"no game with this code",
+			"{code}"
+		);
+	}
+	// A code a host waits on is that host's: nobody comes back to it, and its guest joins.
+	let (mut waiting, code) = host(address).await;
+	let mut thief = come_back_with(address, &code, OTHER_ID, OLD_KEY).await;
+	assert_eq!(refused(&mut thief).await, "no game with this code");
+	let mut guest = connect(address).await;
+	say(&mut guest, &joining(&code)).await;
+	assert_eq!(json(&mut guest).await["connected"], true);
+	assert_eq!(json(&mut waiting).await["connected"], true);
+	// A game going on is not opened over: its key is the server's own.
+	let mut thief = come_back_with(address, &code, OTHER_ID, OLD_KEY).await;
+	assert_eq!(refused(&mut thief).await, "no game with this code");
+	say(&mut guest, "untouched").await;
+	assert_eq!(text(&mut waiting).await, passed("untouched"));
+}
+
+#[tokio::test]
+async fn games_are_not_opened_again_at_will() {
+	// Opening one is a code tried: an address opens only so many in a minute.
+	let address = server(Limits {
+		tries: 3,
+		..restarted()
+	})
+	.await;
+	let mut held = Vec::new();
+	for code in ["ABCDEF", "ABCDEG", "ABCDEH"] {
+		let mut client = come_back_with(address, code, HOST_ID, OLD_KEY).await;
+		assert_eq!(json(&mut client).await["connected"], true, "{code}");
+		held.push(client);
+	}
+	let mut more = come_back_with(address, "ABCDEJ", HOST_ID, OLD_KEY).await;
+	assert_eq!(
+		refused(&mut more).await,
+		"too many codes tried: wait a minute"
+	);
+}
+
+#[tokio::test]
+async fn a_game_opened_again_does_not_wait_forever() {
+	let address = server(Limits {
+		away_time: Duration::from_millis(300),
+		..restarted()
+	})
+	.await;
+	let mut host = come_back_with(address, OLD_CODE, HOST_ID, OLD_KEY).await;
+	assert_eq!(json(&mut host).await["connected"], true);
+	assert_eq!(json(&mut host).await["away"], true);
+	// Nobody came: there is no such game. Nobody left it, so it is nobody's win (a player
+	// back too late to a game that ended opens one like this).
+	assert_eq!(refused(&mut host).await, "no game with this code");
+	// Left by its one player, it is forgotten at that time too: the code is free again,
+	// here opened anew with another key.
+	let alone = come_back_with(address, OLD_CODE, HOST_ID, OLD_KEY).await;
+	drop(alone);
+	tokio::time::sleep(Duration::from_millis(600)).await;
+	let mut other = come_back_with(address, OLD_CODE, OTHER_ID, NO_KEY).await;
+	assert_eq!(json(&mut other).await["connected"], true);
 }

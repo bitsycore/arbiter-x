@@ -86,11 +86,14 @@ const WENT_QUIET: &str = "the connection went quiet";
 pub(crate) const UNREADABLE: &str = "unreadable message";
 
 /// What brings a player back to an online game after the app closed, kept with the saved
-/// game: the server, the game's code there, and the line's number.
+/// game: the server, the game's code there, the key the server told for it, and the line's
+/// number. (A game saved before there were keys holds none, and is not taken up again.)
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Kept {
 	pub server: String,
 	pub code: String,
+	#[serde(default)]
+	pub key: String,
 	pub line: u64,
 }
 
@@ -161,9 +164,19 @@ impl<P: Pipe> Listing<P> {
 	}
 }
 
-/// The first frame of a player coming back to the game `code`.
-fn back(code: &str, id: &str) -> String {
-	serde_json::json!({ "v": crate::PROTOCOL, "back": code, "id": id }).to_string()
+/// The first frame of a player coming back to the game `code`, with the key the server told
+/// for it. A server that started again and knows no such game opens it again with that key,
+/// and keeps the other seat for the one who gives the same.
+fn back(code: &str, id: &str, key: &str) -> String {
+	serde_json::json!({ "v": crate::PROTOCOL, "back": code, "id": id, "key": key }).to_string()
+}
+
+/// The game's key in the server's word that links two players (`{"connected":true,"key":…}`):
+/// 32 lowercase hex digits, as an id.
+fn game_key(text: &str) -> Option<String> {
+	let said: serde_json::Value = serde_json::from_str(text).ok()?;
+	let key = said.get("key")?.as_str()?;
+	is_id(key).then(|| key.to_string())
 }
 
 /// A game being hosted or joined on the server, until the other player is there.
@@ -220,9 +233,9 @@ impl<P: Pipe> Calling<P> {
 	/// code the server gives a host goes into `code`.
 	pub fn poll(&mut self, code: &mut String) -> Option<Result<Steady<P>, String>> {
 		loop {
-			let said = match self.pipe.as_ref()?.poll()? {
-				Event::Text(text) => crate::greeting(&text),
-				Event::Closed(why) => Some(Greeting::Error(why)),
+			let (said, key) = match self.pipe.as_ref()?.poll()? {
+				Event::Text(text) => (crate::greeting(&text), game_key(&text)),
+				Event::Closed(why) => (Some(Greeting::Error(why)), None),
 			};
 			match said {
 				Some(Greeting::Code(given)) if self.join.is_none() => {
@@ -230,10 +243,15 @@ impl<P: Pipe> Calling<P> {
 					*code = given;
 				}
 				Some(Greeting::Connected) => {
+					// A server that links two players tells the game's key.
+					let Some(key) = key else {
+						self.pipe = None;
+						return Some(Err("this address did not answer as a game server".into()));
+					};
 					return Some(Ok(Steady::new(
 						self.pipe.take()?,
 						&self.address,
-						&self.code,
+						(&self.code, &key),
 						&self.id,
 					)));
 				}
@@ -260,6 +278,8 @@ pub(crate) struct Steady<P: Pipe> {
 	live: bool,
 	address: String,
 	code: String,
+	/// The game's key, as the server told it: given with the id to come back.
+	key: String,
 	id: String,
 	/// Every frame sent, in order: a frame's number is its place.
 	sent: Vec<String>,
@@ -291,13 +311,14 @@ pub(crate) struct Steady<P: Pipe> {
 }
 
 impl<P: Pipe> Steady<P> {
-	fn new(pipe: P, address: &str, code: &str, id: &str) -> Steady<P> {
+	fn new(pipe: P, address: &str, (code, key): (&str, &str), id: &str) -> Steady<P> {
 		let now = Instant::now();
 		Steady {
 			pipe: Some(pipe),
 			live: true,
 			address: address.to_string(),
 			code: code.to_string(),
+			key: key.to_string(),
 			id: id.to_string(),
 			sent: Vec::new(),
 			next_out: 0,
@@ -325,12 +346,16 @@ impl<P: Pipe> Steady<P> {
 		if !is_id(id) {
 			return Err("no player id".into());
 		}
+		if !is_id(&kept.key) {
+			return Err("this game was saved without what brings its players back".into());
+		}
 		let at = Instant::now();
 		Ok(Steady {
 			pipe: None,
 			live: false,
 			address: kept.server.clone(),
 			code: kept.code.clone(),
+			key: kept.key.clone(),
 			id: id.to_string(),
 			sent: Vec::new(),
 			next_out: 0,
@@ -356,6 +381,7 @@ impl<P: Pipe> Steady<P> {
 		Kept {
 			server: self.address.clone(),
 			code: self.code.clone(),
+			key: self.key.clone(),
 			line: self.line,
 		}
 	}
@@ -494,7 +520,7 @@ impl<P: Pipe> Steady<P> {
 					.is_none_or(|tried| tried.elapsed() >= RETRY_EVERY)
 				{
 					self.tried = Some(Instant::now());
-					match P::open(&self.address, back(&self.code, &self.id)) {
+					match P::open(&self.address, back(&self.code, &self.id, &self.key)) {
 						Ok(pipe) => self.pipe = Some(pipe),
 						Err(why) => self.lost = Some(why),
 					}
@@ -637,6 +663,9 @@ impl<P: Pipe> Steady<P> {
 		match crate::greeting(text) {
 			Some(Greeting::Connected) => {
 				// Back in the seat.
+				if let Some(key) = game_key(text) {
+					self.key = key;
+				}
 				self.live = true;
 				self.cut_at = None;
 				self.standing = Standing::Up;
@@ -690,6 +719,9 @@ mod tests {
 	use crate::said::Message;
 
 	const ID: &str = "0123456789abcdef0123456789abcdef";
+	const KEY: &str = "fedcba9876543210fedcba9876543210";
+	/// What the server says as it links two players.
+	const LINKED: &str = r#"{"connected":true,"key":"fedcba9876543210fedcba9876543210"}"#;
 
 	/// A pretend server's side of one connection.
 	#[derive(Default)]
@@ -769,7 +801,7 @@ mod tests {
 		let mut calling =
 			Calling::<Fake>::open("wss://x", Some("ABCDEF"), ID, &Room::default()).unwrap();
 		assert!(calling.poll(&mut String::new()).is_none());
-		says(&wire(0), r#"{"connected":true}"#);
+		says(&wire(0), LINKED);
 		calling.poll(&mut String::new()).unwrap().unwrap()
 	}
 
@@ -777,11 +809,11 @@ mod tests {
 	fn a_hello_carries_the_players_id() {
 		assert_eq!(
 			hello(None, ID, &Room::default()),
-			format!(r#"{{"host":true,"id":"{ID}","v":5}}"#)
+			format!(r#"{{"host":true,"id":"{ID}","v":6}}"#)
 		);
 		assert_eq!(
 			hello(Some("ABCDEF"), ID, &Room::default()),
-			format!(r#"{{"id":"{ID}","join":"ABCDEF","v":5}}"#)
+			format!(r#"{{"id":"{ID}","join":"ABCDEF","v":6}}"#)
 		);
 		// A room's name is a host's; its password is the host's, and the guest's to give.
 		let room = Room {
@@ -790,11 +822,11 @@ mod tests {
 		};
 		assert_eq!(
 			hello(None, ID, &room),
-			format!(r#"{{"host":true,"id":"{ID}","name":"Friends","pass":"sesame","v":5}}"#)
+			format!(r#"{{"host":true,"id":"{ID}","name":"Friends","pass":"sesame","v":6}}"#)
 		);
 		assert_eq!(
 			hello(Some("ABCDEF"), ID, &room),
-			format!(r#"{{"id":"{ID}","join":"ABCDEF","pass":"sesame","v":5}}"#)
+			format!(r#"{{"id":"{ID}","join":"ABCDEF","pass":"sesame","v":6}}"#)
 		);
 		// Nothing is asked of a server without one.
 		for none in ["", "abc", "0123456789ABCDEF0123456789ABCDEF"] {
@@ -803,8 +835,8 @@ mod tests {
 			assert_eq!(wires(), 0);
 		}
 		assert_eq!(
-			back("ABCDEF", ID),
-			format!(r#"{{"back":"ABCDEF","id":"{ID}","v":5}}"#)
+			back("ABCDEF", ID, KEY),
+			format!(r#"{{"back":"ABCDEF","id":"{ID}","key":"{KEY}","v":6}}"#)
 		);
 	}
 
@@ -848,7 +880,7 @@ mod tests {
 		// A new connection asks for the seat with the code and the id.
 		assert!(steady.poll::<Message>().is_none());
 		assert_eq!(wires(), 2);
-		assert_eq!(wire(1).borrow().sent, [back("ABCDEF", ID)]);
+		assert_eq!(wire(1).borrow().sent, [back("ABCDEF", ID, KEY)]);
 		// That one fails too: another try comes, in its time, not at once.
 		wire(1)
 			.borrow_mut()
@@ -862,7 +894,7 @@ mod tests {
 		assert!(steady.poll::<Message>().is_none());
 		assert_eq!(wires(), 3);
 		// Seated again: this side says what it has, and the other what it has of ours.
-		says(&wire(2), r#"{"connected":true}"#);
+		says(&wire(2), LINKED);
 		theirs(&wire(2), r#"{"resume":0}"#);
 		assert!(steady.poll::<Message>().is_none());
 		assert_eq!(steady.standing(), Standing::Up);
@@ -969,7 +1001,7 @@ mod tests {
 		for forged in [
 			r#"{"away":true}"#,
 			r#"{"back":true}"#,
-			r#"{"connected":true}"#,
+			LINKED,
 			r#"{"here":true}"#,
 			r#"{"code":"ABCDEF"}"#,
 			r#"{"error":"the other player left"}"#,
@@ -1031,7 +1063,7 @@ mod tests {
 		steady.tried = Some(Instant::now() - RETRY_EVERY);
 		assert!(steady.poll::<Message>().is_none());
 		assert_eq!(wires(), 3);
-		says(&wire(2), r#"{"connected":true}"#);
+		says(&wire(2), LINKED);
 		assert!(steady.poll::<Message>().is_none());
 		assert_eq!(steady.standing(), Standing::Up);
 		// On a line that stands it ends the link, as any refusal does.
@@ -1051,7 +1083,7 @@ mod tests {
 		assert_eq!(steady.standing(), Standing::Rejoining);
 		assert!(steady.poll::<Message>().is_none());
 		assert_eq!(wires(), 2);
-		says(&wire(1), r#"{"connected":true}"#);
+		says(&wire(1), LINKED);
 		assert!(steady.poll::<Message>().is_none());
 		assert_eq!(steady.standing(), Standing::Up);
 	}
@@ -1106,6 +1138,7 @@ mod tests {
 		let kept = Kept {
 			server: "wss://x".into(),
 			code: "ABCDEF".into(),
+			key: KEY.into(),
 			line: 7,
 		};
 		assert!(Steady::<Fake>::restored(&kept, "nobody", 5).is_err());
@@ -1122,9 +1155,9 @@ mod tests {
 		steady.send(&chat("mine"));
 		assert_eq!(wires(), 0);
 		assert!(steady.poll::<Message>().is_none());
-		assert_eq!(wire(0).borrow().sent, [back("ABCDEF", ID)]);
+		assert_eq!(wire(0).borrow().sent, [back("ABCDEF", ID, KEY)]);
 		// Seated: what the other still says on the old line is void.
-		says(&wire(0), r#"{"connected":true}"#);
+		says(&wire(0), LINKED);
 		theirs(&wire(0), &numbered(0, "old"));
 		theirs(&wire(0), r#"{"resume":9,"e":0}"#);
 		assert!(steady.poll::<Message>().is_none());
@@ -1215,7 +1248,7 @@ mod tests {
 		assert_eq!(steady.standing(), Standing::Rejoining);
 		assert!(steady.poll::<Message>().is_none());
 		assert_eq!(wires(), 2);
-		assert_eq!(said(1), [back("ABCDEF", ID)]);
+		assert_eq!(said(1), [back("ABCDEF", ID, KEY)]);
 		assert!(steady.lost.is_none());
 	}
 }

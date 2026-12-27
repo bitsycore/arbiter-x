@@ -62,7 +62,7 @@ pub const CODE_LEN: usize = 5;
 /// The letters of a code the common server gives.
 pub const ONLINE_CODE_LEN: usize = 6;
 /// The version of the common server's protocol this client speaks (`relay/server/src/lib.rs`).
-pub const PROTOCOL: u32 = 5;
+pub const PROTOCOL: u32 = 6;
 /// The longest server address kept.
 pub const SERVER_MAX: usize = 200;
 

@@ -709,6 +709,99 @@ mod tests {
 		assert_ne!(host.code, old);
 	}
 
+	/// A server on `port` (0: any) that stops when `stop` is set, every connection with it:
+	/// its port, and the thread to wait for.
+	fn stoppable_server(
+		port: u16,
+		stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+	) -> (u16, std::thread::JoinHandle<()>) {
+		// The port a server just left may take a moment to be free again.
+		let listener = until("the port stays taken", || {
+			std::net::TcpListener::bind(("127.0.0.1", port)).ok()
+		});
+		listener.set_nonblocking(true).unwrap();
+		let port = listener.local_addr().unwrap().port();
+		let thread = std::thread::spawn(move || {
+			let runtime = tokio::runtime::Builder::new_current_thread()
+				.enable_all()
+				.build()
+				.unwrap();
+			runtime.block_on(async {
+				let listener = tokio::net::TcpListener::from_std(listener).unwrap();
+				let limits = arbiter_x_relay_server::Limits::default();
+				tokio::spawn(arbiter_x_relay_server::serve(listener, limits));
+				while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+					tokio::time::sleep(Duration::from_millis(10)).await;
+				}
+			});
+		});
+		(port, thread)
+	}
+
+	/// The server stops and starts again, knowing no game: the two clients come back by
+	/// themselves, the first opens the game again and the other joins it by its key, and
+	/// what was said meanwhile arrives, once and in order.
+	#[test]
+	fn a_game_goes_on_after_the_server_started_again() {
+		use std::sync::Arc;
+		use std::sync::atomic::{AtomicBool, Ordering};
+		let chat = |text: &str| Message::Chat { text: text.into() };
+		let stop = Arc::new(AtomicBool::new(false));
+		let (port, server) = stoppable_server(0, stop.clone());
+		let address = format!("ws://127.0.0.1:{port}");
+		let mut host = Host::online(&address, HOST_ID, &Default::default()).expect("host");
+		until("no code", || {
+			assert!(host.poll().is_none());
+			(!host.code.is_empty()).then_some(())
+		});
+		let mut join = Join::online(&address, &host.code, GUEST_ID, "").expect("join");
+		let mut guest = until("not joined", || join.poll()).expect("guest link");
+		let mut hosted = until("no guest", || host.poll()).expect("host link");
+		guest.send(&chat("before"));
+		assert!(matches!(wait(&mut hosted), Message::Chat { text } if text == "before"));
+		// The server goes, with all it knew.
+		stop.store(true, Ordering::Relaxed);
+		server.join().unwrap();
+		until("the server's end unseen", || {
+			hosted.poll();
+			guest.poll();
+			(hosted.standing() == Standing::Rejoining && guest.standing() == Standing::Rejoining)
+				.then_some(())
+		});
+		hosted.send(&chat("one"));
+		hosted.send(&chat("two"));
+		guest.send(&chat("from the guest"));
+		// It starts again at the same address.
+		let stop = Arc::new(AtomicBool::new(false));
+		let (_, server) = stoppable_server(port, stop.clone());
+		let (mut to_guest, mut to_host) = (Vec::new(), Vec::new());
+		let started = std::time::Instant::now();
+		while to_guest.len() < 2 || to_host.is_empty() {
+			for (link, heard) in [(&mut guest, &mut to_guest), (&mut hosted, &mut to_host)] {
+				if let Some(Message::Chat { text }) = link.poll() {
+					heard.push(text);
+				}
+				assert!(link.lost.is_none(), "lost: {:?}", link.lost);
+			}
+			assert!(
+				started.elapsed() < Duration::from_secs(30),
+				"not caught up: {to_guest:?} {to_host:?}"
+			);
+			std::thread::sleep(Duration::from_millis(5));
+		}
+		assert_eq!(to_guest, ["one", "two"]);
+		assert_eq!(to_host, ["from the guest"]);
+		until("not both up", || {
+			hosted.poll();
+			guest.poll();
+			(hosted.standing() == Standing::Up && guest.standing() == Standing::Up).then_some(())
+		});
+		hosted.send(&chat("three"));
+		assert!(matches!(wait(&mut guest), Message::Chat { text } if text == "three"));
+		stop.store(true, Ordering::Relaxed);
+		server.join().unwrap();
+	}
+
 	/// Two players who say nothing for longer than this client takes for a dead server (and
 	/// than the server's own pings are apart) stay linked: the pings are answered. Slow.
 	#[test]

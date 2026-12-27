@@ -7,28 +7,36 @@
 //!
 //! The protocol, over a WebSocket (TLS is the reverse proxy's, `relay/server/README.md`):
 //!
-//! 1. The client's first frame, within `Limits::hello_time`: `{"v":5,"host":true,"id":"…"}`,
-//!    `{"v":5,"join":"CODE","id":"…"}`, or `{"v":5,"back":"CODE","id":"…"}` to come back.
-//!    The id is the player's: 32 hex digits the client drew once and keeps secret.
+//! 1. The client's first frame, within `Limits::hello_time`: `{"v":6,"host":true,"id":"…"}`,
+//!    `{"v":6,"join":"CODE","id":"…"}`, or `{"v":6,"back":"CODE","id":"…","key":"…"}` to
+//!    come back. The id is the player's: 32 hex digits the client drew once and keeps
+//!    secret. The key is the game's: 32 hex digits the server drew when it linked the two
+//!    and told both (`{"connected":true,"key":"…"}`), and nobody else.
 //! 2. A host is answered `{"code":"CODE"}` and waits. When a guest joins with that code, both
-//!    are sent `{"connected":true}`. A host may name its room (`"name":"…"`): it is then
+//!    are sent `{"connected":true,"key":"…"}`. A host may name its room (`"name":"…"`): it is then
 //!    in the list of open rooms until its guest comes. It may ask for a password
 //!    (`"pass":"…"`), which the guest's join must carry.
-//! 3. `{"v":5,"list":true}` is answered `{"rooms":[{"code":"…","name":"…","locked":true},…]}`
+//! 3. `{"v":6,"list":true}` is answered `{"rooms":[{"code":"…","name":"…","locked":true},…]}`
 //!    (the open rooms that have a name, `Limits::list_rooms` at most) and closed.
 //! 4. Then each text frame is passed to the other player as it is, after the mark `>`
 //!    (`SAID`). Nothing the server says itself starts with it, so no player's frame passes
 //!    for the server's word.
 //! 5. A player whose connection ends is waited for, `Limits::away_time`: the other is sent
 //!    `{"away":true}`, and `{"back":true}` when the first comes back with the game's code
-//!    and the id it gave (answered `{"connected":true}` too). What was sent meanwhile is
-//!    not kept: the clients catch up between themselves. After that time the one who
-//!    stayed is told the other left.
+//!    the id it gave and the game's key (answered `{"connected":true,"key":"…"}` too). What
+//!    was sent meanwhile is not kept: the clients catch up between themselves. After that
+//!    time the one who stayed is told the other left.
+//!    **A server that started again knows no game.** For `Limits::reopen_time` after its
+//!    start, a player who comes back to a code it does not know opens that game again, with
+//!    the key it gives: it sits and waits as if the other were away, and the other seat is
+//!    for the first who comes back to that code with the same key (nobody came in
+//!    `Limits::away_time`: there is no such game, and nobody left it). The server kept nothing:
+//!    the two clients did. Whoever does not hold the key is told there is no such game.
 //! 6. One frame is the server's to answer: `{"there":true}`, exactly, is answered
 //!    `{"here":true}` and not passed on. It counts as any frame does.
 //! 7. Anything refused is answered `{"error":"…"}` (a fixed text, never the client's words)
 //!    and the connection is closed. A client of another version is answered with this
-//!    server's too, `{"error":"…","protocol":5}`, so it can say which of the two is older;
+//!    server's too, `{"error":"…","protocol":6}`, so it can say which of the two is older;
 //!    its hello is read for `v` alone first, since the rest may be of a shape this version
 //!    does not know.
 //!
@@ -45,7 +53,7 @@
 //!
 //! The status (`serve_with_status`, off unless asked for): a second listener, for the
 //! machine's own panel and never for players, answers any request with what is open now as
-//! JSON over HTTP: `{"server":"…","protocol":5,"up":S,"connections":N,"addresses":N,
+//! JSON over HTTP: `{"server":"…","protocol":6,"up":S,"connections":N,"addresses":N,
 //! "open":N,"games":N,"rooms":[{"name":"…"|null,"locked":true,"age":S},…],
 //! "playing":[{"here":2,"age":S},…]}` (ages in seconds, the oldest first,
 //! `Limits::status_rooms` of each at most). Nothing of the request is used; a listed room's
@@ -71,8 +79,9 @@ use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message, Utf8Bytes};
 
 /// The protocol's version: a client that speaks another is turned away. (Version 1 had no
-/// id and no coming back, version 2 no `THERE`, version 3 no named rooms, passwords or list.)
-pub const PROTOCOL: u32 = 5;
+/// id and no coming back, version 2 no `THERE`, version 3 no named rooms, passwords or list,
+/// version 5 no key and no game opened again after the server's restart.)
+pub const PROTOCOL: u32 = 6;
 
 /// What the server tells a player about the other one's connection.
 const AWAY: &str = r#"{"away":true}"#;
@@ -113,6 +122,9 @@ pub struct Limits {
 	pub game_time: Duration,
 	/// How long a player whose connection ended may take to come back.
 	pub away_time: Duration,
+	/// How long after its start the server lets a game it does not know be opened again by
+	/// a player who comes back to it. Zero: never.
+	pub reopen_time: Duration,
 	/// A relayed frame's size, in bytes.
 	pub frame_bytes: usize,
 	/// Relayed frames a second from one player, on average; three seconds' worth at once.
@@ -152,6 +164,7 @@ impl Default for Limits {
 			idle_time: Duration::from_secs(120),
 			game_time: Duration::from_secs(8 * 3600),
 			away_time: Duration::from_secs(300),
+			reopen_time: Duration::from_secs(600),
 			frame_bytes: 64 << 10,
 			frames_per_second: 20,
 			tries: 10,
@@ -203,6 +216,9 @@ struct Hello {
 	/// (Absent in a hello of version 1, which is told to update, not that it is unreadable.)
 	#[serde(default)]
 	id: String,
+	/// Coming back: the game's key, as the server told it when the two were linked.
+	#[serde(default)]
+	key: Option<String>,
 	/// A host's: the room's name, which puts it in the list of open rooms.
 	#[serde(default)]
 	name: Option<String>,
@@ -226,7 +242,8 @@ enum Out {
 
 /// One of a game's two places.
 struct Seat {
-	/// What lets its player come back.
+	/// What lets its player come back. Empty: the seat of a game opened again that waits
+	/// for its player (no id is empty, so none takes it by its id).
 	id: String,
 	/// The connection sitting there now; none while its player is away.
 	to: Option<mpsc::Sender<Out>>,
@@ -238,6 +255,9 @@ struct Seat {
 /// Two players linked, by the code they met on.
 struct Room {
 	seats: [Seat; 2],
+	/// What the two were told when they were linked, and nobody else: what a player must
+	/// give to come back, with their id.
+	key: String,
 	/// While a seat is empty: when the game stops waiting for it.
 	away_until: Option<Instant>,
 	/// When the two were linked.
@@ -261,6 +281,8 @@ struct Waiting {
 /// A connection's place in a room.
 struct Place {
 	code: String,
+	/// The game's key, told to this connection as it is seated.
+	key: String,
 	seat: usize,
 	turn: u64,
 	from: mpsc::Receiver<Out>,
@@ -696,7 +718,8 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 	};
 	// The open rooms: asked, answered, closed.
 	if hello.list {
-		let alone = !hello.host && hello.join.is_none() && hello.back.is_none();
+		let alone =
+			!hello.host && hello.join.is_none() && hello.back.is_none() && hello.key.is_none();
 		if !alone || hello.name.is_some() || hello.pass.is_some() || !hello.id.is_empty() {
 			return refuse(&mut socket, "unreadable request").await;
 		}
@@ -718,6 +741,8 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 		};
 	}
 	let well_said = is_id(&hello.id)
+		&& hello.key.as_deref().is_none_or(is_id)
+		&& hello.key.is_some() == hello.back.is_some()
 		&& hello
 			.name
 			.as_deref()
@@ -743,7 +768,8 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 			.await
 		}
 		(false, None, Some(code)) if hello.name.is_none() && hello.pass.is_none() => {
-			back(&shared, &mut socket, address, &code, &id).await
+			let key = hello.key.unwrap_or_default();
+			back(&shared, &mut socket, address, &code, (&id, &key)).await
 		}
 		_ => return refuse(&mut socket, "unreadable request").await,
 	};
@@ -752,7 +778,8 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 	};
 	// From here the seat is this connection's: it is emptied whatever ends it.
 	let (code, seat, turn) = (place.code.clone(), place.seat, place.turn);
-	let sent = socket.send(Message::text(r#"{"connected":true}"#)).await;
+	let linked = serde_json::json!({ "connected": true, "key": place.key }).to_string();
+	let sent = socket.send(Message::text(linked)).await;
 	let ended = match sent {
 		Ok(()) => relay(&shared, &mut socket, place).await,
 		Err(_) => Ended::Dropped,
@@ -774,6 +801,24 @@ fn is_id(id: &str) -> bool {
 		&& id
 			.bytes()
 			.all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// A new key for a game: 32 hex digits from the system's random source.
+fn new_key() -> Option<String> {
+	let mut bytes = [0u8; 16];
+	getrandom::fill(&mut bytes).ok()?;
+	Some(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
+}
+
+/// Whether two keys are the same, in a time that does not tell where they differ.
+fn same_key(ours: &str, given: &str) -> bool {
+	let (ours, given) = (ours.as_bytes(), given.as_bytes());
+	let mut differ = ours.len() ^ given.len();
+	for at in 0..ours.len().max(given.len()) {
+		differ |=
+			usize::from(ours.get(at).copied().unwrap_or(0) ^ given.get(at).copied().unwrap_or(0));
+	}
+	differ == 0
 }
 
 /// How a linked connection ended.
@@ -902,8 +947,14 @@ async fn host(
 			}
 		}
 	};
-	came.then(|| Place {
+	if !came {
+		return None;
+	}
+	// The room its guest made holds the key; a game already over has none to give.
+	let key = shared.state().rooms.get(&hosted.code)?.key.clone();
+	Some(Place {
 		code: hosted.code.clone(),
+		key,
 		seat: 0,
 		turn: 0,
 		from,
@@ -927,6 +978,10 @@ async fn join(
 ) -> Option<Place> {
 	let limits = &shared.limits;
 	let (to, from) = mpsc::channel(QUEUE);
+	let Some(key) = new_key() else {
+		refuse(socket, "the server is busy: try again").await;
+		return None;
+	};
 	let found = {
 		let mut state = shared.state();
 		let known = well_formed(code, limits.code_len);
@@ -961,6 +1016,7 @@ async fn join(
 						code.to_string(),
 						Room {
 							seats,
+							key: key.clone(),
 							away_until: None,
 							since: Instant::now(),
 						},
@@ -983,44 +1039,57 @@ async fn join(
 	}
 	Some(Place {
 		code: code.to_string(),
+		key,
 		seat: 1,
 		turn: 0,
 		from,
 	})
 }
 
-/// Comes back to the game of `code`, into the seat `id` sat in. `None`: refused. A wrong
-/// code or id counts as a code tried, like a join; coming back for real does not, however
-/// often a poor connection makes it happen.
+/// Comes back to the game of `code`, into the seat `id` sat in, with the game's `key`.
+/// `None`: refused. A wrong code, id or key counts as a code tried, like a join; coming back
+/// for real does not, however often a poor connection makes it happen.
+///
+/// A code this server does not know, soon after its start (`Limits::reopen_time`), is a game
+/// of before its restart: it is opened again with the key given, this player seated and
+/// waiting, the other seat kept for whoever comes back to the code with that key. Opening
+/// one counts as a code tried: the server cannot tell it from a guess.
 async fn back(
 	shared: &Arc<Shared>,
 	socket: &mut Socket,
 	address: IpAddr,
 	code: &str,
-	id: &str,
+	(id, key): (&str, &str),
 ) -> Option<Place> {
 	let limits = &shared.limits;
 	let (to, from) = mpsc::channel(QUEUE);
 	let found = {
 		let mut state = shared.state();
-		state.prune(Instant::now());
+		let now = Instant::now();
+		state.prune(now);
+		let known = well_formed(code, limits.code_len);
+		let reopens = known
+			&& now.saturating_duration_since(shared.started) < limits.reopen_time
+			&& !state.waiting.contains_key(code);
 		if !state.may_try(address, limits) {
 			Err("too many codes tried: wait a minute")
 		} else {
-			match well_formed(code, limits.code_len)
-				.then(|| state.rooms.get_mut(code))
-				.flatten()
-			{
-				Some(room) => {
+			match known.then(|| state.rooms.get_mut(code)).flatten() {
+				Some(room) if same_key(&room.key, key) => {
 					// The empty seat of this id first; one still held by a connection that
-					// is cut but not yet seen so is taken over.
-					let seat = [true, false].into_iter().find_map(|empty| {
-						room.seats
-							.iter()
-							.position(|seat| seat.id == id && seat.to.is_none() == empty)
-					});
+					// is cut but not yet seen so is taken over; then the seat a game opened
+					// again keeps for its other player.
+					let seat = [true, false]
+						.into_iter()
+						.find_map(|empty| {
+							room.seats
+								.iter()
+								.position(|seat| seat.id == id && seat.to.is_none() == empty)
+						})
+						.or_else(|| room.seats.iter().position(|seat| seat.id.is_empty()));
 					match seat {
 						Some(seat) => {
+							room.seats[seat].id = id.to_string();
 							room.seats[seat].turn += 1;
 							let turn = room.seats[seat].turn;
 							// The one who stayed is told; if nobody did, this one waits.
@@ -1034,20 +1103,49 @@ async fn back(
 								}
 							}
 							room.seats[seat].to = Some(to);
-							Ok((seat, turn))
+							Ok((seat, turn, true))
 						}
 						None => Err("no game with this code"),
 					}
+				}
+				Some(_) => Err("no game with this code"),
+				None if reopens => {
+					let _ = to.try_send(Out::Note(AWAY));
+					let seats = [
+						Seat {
+							id: id.to_string(),
+							to: Some(to),
+							turn: 0,
+						},
+						Seat {
+							id: String::new(),
+							to: None,
+							turn: 0,
+						},
+					];
+					state.rooms.insert(
+						code.to_string(),
+						Room {
+							seats,
+							key: key.to_string(),
+							away_until: Some(now + limits.away_time),
+							since: now,
+						},
+					);
+					Ok((0, 0, false))
 				}
 				None => Err("no game with this code"),
 			}
 		}
 	};
 	match found {
-		Ok((seat, turn)) => {
-			shared.state().not_a_guess(address);
+		Ok((seat, turn, known)) => {
+			if known {
+				shared.state().not_a_guess(address);
+			}
 			Some(Place {
 				code: code.to_string(),
+				key: key.to_string(),
 				seat,
 				turn,
 				from,
@@ -1153,7 +1251,16 @@ async fn relay(shared: &Arc<Shared>, socket: &mut Socket, mut place: Place) -> E
 				}
 			}
 			() = sleep_until(waiting) => {
-				return Ended::Refused(if away_until.is_some() {
+				// A game opened again that nobody joined never had another player here: its
+				// one player is told there is no such game, not that somebody left it.
+				let alone = shared
+					.state()
+					.rooms
+					.get(&place.code)
+					.is_some_and(|room| room.seats[1 - place.seat].id.is_empty());
+				return Ended::Refused(if alone {
+					"no game with this code"
+				} else if away_until.is_some() {
 					"the other player left"
 				} else {
 					"the game lasted too long"
