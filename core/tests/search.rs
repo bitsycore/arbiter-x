@@ -551,3 +551,43 @@ fn without_a_world_the_other_decider_answers() {
 	assert_eq!(helped.decide(&view, &legal), legal.len() - 1);
 	assert!(helped.explain().is_none());
 }
+
+/// A bot told that its answer is no longer wanted gives up at once: it tries almost nothing
+/// and keeps no line of that search. Asked again, it searches.
+#[test]
+fn a_search_told_to_stop_gives_up_at_once() {
+	use std::sync::atomic::{AtomicBool, Ordering};
+	let game = Engine::new(Harvest, (), 3, Policy::solo()).unwrap();
+	let view = game.view(Viewer::Player(PlayerId(0)));
+	let legal = game.legal_choices(PlayerId(0));
+	let mut bot = SearchBot::new(Worth, AsListed, SKILLED, 9);
+	let stale = Arc::new(AtomicBool::new(true));
+	let asked = stale.clone();
+	bot.stop_when(Arc::new(move || asked.load(Ordering::Relaxed)));
+	let index = bot.decide_with(&view, &legal, &|seed| game.imagine(PlayerId(0), seed));
+	assert!(index < legal.len());
+	assert!(
+		bot.explain().is_none(),
+		"nothing of a stopped search is kept"
+	);
+	stale.store(false, Ordering::Relaxed);
+	bot.decide_with(&view, &legal, &|seed| game.imagine(PlayerId(0), seed));
+	let said = bot.explain().expect("it searched this time");
+	assert!(said.nodes > 16, "{} nodes", said.nodes);
+}
+
+/// The clock ends a search that found no line yet, after four times its budget of time.
+#[test]
+fn the_clock_ends_a_search_with_no_line() {
+	let sim = farm(4, 0);
+	// A depth of 0 lets no line reach its end; the nodes would let it go on for long.
+	let budget = Budget {
+		time: Some(std::time::Duration::from_millis(5)),
+		deepest: 0,
+		..Budget::nodes(u32::MAX / 8)
+	};
+	let start = std::time::Instant::now();
+	let found = turn_search(&sim, &Worth, &EndFirst, budget);
+	assert!(start.elapsed() < std::time::Duration::from_secs(2));
+	assert!(found.is_none_or(|found| !found.complete));
+}

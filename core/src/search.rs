@@ -176,9 +176,13 @@ struct Search<'a, R: Ruleset> {
 	prior: &'a dyn Prior<R>,
 	budget: Budget,
 	nodes: u32,
+	/// When the time is over, and four times that: the search ends there even with no line.
 	#[cfg(not(target_arch = "wasm32"))]
-	deadline: Option<std::time::Instant>,
+	deadline: Option<(std::time::Instant, std::time::Instant)>,
 	late: bool,
+	/// The answer is no longer wanted, or four budgets of time went by: nothing more is tried.
+	over: bool,
+	stop: Option<&'a (dyn Fn() -> bool + Send + Sync)>,
 	/// No line reached its end yet.
 	free: bool,
 	/// A line was cut (budget, depth) or an answer left untried in this pass.
@@ -200,23 +204,30 @@ struct Search<'a, R: Ruleset> {
 
 impl<R: Ruleset> Search<'_, R> {
 	fn spent(&mut self) -> bool {
-		// Until a first line reached its end, the search goes on (four budgets at most): it
-		// does not come back empty-handed for a few nodes.
+		if self.over {
+			return true;
+		}
+		if self.nodes.is_multiple_of(16) {
+			if self.stop.is_some_and(|stop| stop()) {
+				self.over = true;
+				return true;
+			}
+			#[cfg(not(target_arch = "wasm32"))]
+			if let Some((deadline, last)) = self.deadline {
+				let now = std::time::Instant::now();
+				if now >= last {
+					self.over = true;
+					return true;
+				}
+				self.late |= now >= deadline;
+			}
+		}
+		// Until a first line reached its end, the search goes on (four budgets at most, of
+		// nodes and of time): it does not come back empty-handed for a few nodes.
 		if self.free && self.nodes < self.budget.nodes.saturating_mul(4) {
 			return false;
 		}
-		if self.late || self.nodes >= self.budget.nodes {
-			return true;
-		}
-		#[cfg(not(target_arch = "wasm32"))]
-		if self.nodes.is_multiple_of(16)
-			&& self
-				.deadline
-				.is_some_and(|deadline| std::time::Instant::now() >= deadline)
-		{
-			self.late = true;
-		}
-		self.late
+		self.late || self.nodes >= self.budget.nodes
 	}
 
 	/// A line ended in `state` with `score`.
@@ -406,6 +417,7 @@ pub fn turn_search<R: Ruleset>(
 		false,
 		&[],
 		&mut HashMap::new(),
+		None,
 	)
 }
 
@@ -424,9 +436,11 @@ pub fn turn_search_ends<R: Ruleset>(
 		true,
 		&[],
 		&mut HashMap::new(),
+		None,
 	)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn search_turn<R: Ruleset>(
 	root: &Sim<R>,
 	evaluator: &dyn Evaluator<R>,
@@ -437,6 +451,8 @@ fn search_turn<R: Ruleset>(
 	visited: &[u64],
 	// What states asked this player in earlier searches with this prior.
 	asked: &mut AskedTable<R>,
+	// Asked as it goes: true ends it at once.
+	stop: Option<&(dyn Fn() -> bool + Send + Sync)>,
 ) -> Option<Found<R>> {
 	let Pending::Awaiting { player, decision } = root.pending() else {
 		return None;
@@ -458,8 +474,13 @@ fn search_turn<R: Ruleset>(
 		budget,
 		nodes: 0,
 		#[cfg(not(target_arch = "wasm32"))]
-		deadline: budget.time.map(|time| std::time::Instant::now() + time),
+		deadline: budget.time.map(|time| {
+			let now = std::time::Instant::now();
+			(now + time, now + time * 4)
+		}),
 		late: false,
+		over: false,
+		stop,
 		free: true,
 		cut: false,
 		known: HashMap::new(),
@@ -657,6 +678,8 @@ pub struct SearchBot<R: Ruleset, E, P> {
 	asked_by: Option<PlayerId>,
 	/// Who answers when no world can be searched (a host that gives none).
 	otherwise: Option<Box<dyn Decider<R>>>,
+	/// Asked during a search: its answer is no longer wanted.
+	stop: Option<crate::bot::Stop>,
 }
 
 impl<R: Ruleset, E: Evaluator<R>, P: Prior<R>> SearchBot<R, E, P> {
@@ -674,6 +697,7 @@ impl<R: Ruleset, E: Evaluator<R>, P: Prior<R>> SearchBot<R, E, P> {
 			asked: HashMap::new(),
 			asked_by: None,
 			otherwise: None,
+			stop: None,
 		}
 	}
 
@@ -863,6 +887,7 @@ impl<R: Ruleset, E: Evaluator<R>, P: Prior<R>> SearchBot<R, E, P> {
 				self.level.reply > 0,
 				&self.visited,
 				&mut self.asked,
+				self.stop.as_deref(),
 			);
 			if self.level.rethink {
 				self.visited.push(state_key::<R>(sim.state()));
@@ -987,13 +1012,23 @@ impl<R: Ruleset, E: Evaluator<R>, P: Prior<R>> Decider<R> for SearchBot<R, E, P>
 		}
 		self.plan.clear();
 		self.said = None;
-		match self.think(legal, worlds, None) {
+		let found = self.think(legal, worlds, None);
+		// A search that was told to stop saw too little: nothing of it is followed later.
+		if self.stop.as_ref().is_some_and(|stop| stop()) {
+			self.plan.clear();
+			self.said = None;
+		}
+		match found {
 			Some(index) => index,
 			None => self
 				.otherwise
 				.as_mut()
 				.map_or(0, |decider| decider.decide(view, legal)),
 		}
+	}
+
+	fn stop_when(&mut self, stop: crate::bot::Stop) {
+		self.stop = Some(stop);
 	}
 
 	fn explain(&self) -> Option<Explanation<R>> {

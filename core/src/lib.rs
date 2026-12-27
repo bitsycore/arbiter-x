@@ -35,8 +35,8 @@ mod viewer;
 pub mod vocab;
 
 pub use bot::{
-	Asked, Decider, MatchResult, PairScore, RandomBot, Waiting, check_imagined, check_replay, play,
-	play_checked, play_until, play_watched,
+	Asked, Decider, MatchResult, PairScore, RandomBot, Stop, Waiting, check_imagined, check_replay,
+	play, play_checked, play_until, play_watched,
 };
 pub use engine::{
 	Enforcement, Engine, EngineStatus, JournalEntry, MetaEvent, Permission, Policy, Proposal,

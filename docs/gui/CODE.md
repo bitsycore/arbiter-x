@@ -117,7 +117,9 @@ gui/src/
 	               (gui/ax-kit-cards/src, named here crate::cardkit)
 	thinker.rs     a game's bot off the drawing thread: its own thread, or a browser's
 	               worker (`post`, `Brain`); a game gives its bots and how its games are
-	               played again (`Replay`)
+	               played again (`Replay`); a question taken back (`cancel`, a new `ask`,
+	               the thinker dropped) ends its search, and a bot silent for 20 seconds
+	               is hurried, then replaced by one that answers here
 	(relay/client) how two players reach each other (arbiter-x-relay-client, in the root's
 	               workspace, tied to no client): a code on the local network (native.rs;
 	               web.rs through the page's relay), the common server (conn.rs: a

@@ -9,6 +9,10 @@
 //! question travels as the game's script (what the game says is enough to play it again),
 //! which the brain plays again. Until the worker is there, or when it cannot answer, the bot
 //! thinks where it is asked.
+//!
+//! A question taken back (an undo, a newer question) ends its search at once
+//! (`Decider::stop_when`). A bot that stays silent is first told to answer with what it has,
+//! then replaced by one that answers where it is asked.
 
 use arbiter_x_core::{Decider, Ruleset, Sim};
 use serde::de::DeserializeOwned;
@@ -16,6 +20,21 @@ use serde::{Deserialize, Serialize};
 
 /// How many bots a brain keeps (the two seats, the hints, one more).
 const BOTS_KEPT: usize = 4;
+
+/// How long a bot apart may stay silent before it is told to answer with what it has; after
+/// as long again, a bot here answers in its place.
+const SILENT: std::time::Duration = std::time::Duration::from_secs(20);
+
+/// What a bot's thread is told about the question it has, while it thinks.
+#[cfg(not(target_arch = "wasm32"))]
+mod told {
+	/// Think.
+	pub const GO: u8 = 0;
+	/// Answer now, with what you have.
+	pub const HURRY: u8 = 1;
+	/// No answer is wanted.
+	pub const DROP: u8 = 2;
+}
 
 /// Games the bot cannot tell from the real one, by seed (`Engine::imaginer`).
 pub type Worlds<R> = Box<dyn Fn(u64) -> Option<Sim<R>> + Send>;
@@ -78,9 +97,17 @@ fn answer<R: Ruleset, S>(bot: &mut dyn Decider<R>, ask: &Ask<R, S>) -> Reply {
 /// The bot's thread: where its questions go, where its answers come from.
 #[cfg(not(target_arch = "wasm32"))]
 type Worker<R, S> = (
-	std::sync::mpsc::Sender<Ask<R, S>>,
+	std::sync::mpsc::Sender<(Told, Ask<R, S>)>,
 	std::sync::mpsc::Receiver<Reply>,
 );
+
+/// What the thread is told about one question (`told`).
+#[cfg(not(target_arch = "wasm32"))]
+type Told = std::sync::Arc<std::sync::atomic::AtomicU8>;
+
+/// Makes the bot again, to answer here when its thread is gone or silent.
+#[cfg(not(target_arch = "wasm32"))]
+type Remake<R> = Box<dyn Fn() -> Box<dyn Decider<R>> + Send>;
 
 /// A game where it stops: what its player sees, the legal answers and the games that player
 /// cannot tell from it.
@@ -94,6 +121,13 @@ pub struct Thinker<R: Ruleset, S> {
 	here: Option<Box<dyn Decider<R>>>,
 	#[cfg(not(target_arch = "wasm32"))]
 	worker: Option<Worker<R, S>>,
+	/// What the thread is told about the question it has.
+	#[cfg(not(target_arch = "wasm32"))]
+	told: Option<Told>,
+	#[cfg(not(target_arch = "wasm32"))]
+	remake: Option<Remake<R>>,
+	/// When the question a bot apart has was asked.
+	since: Option<ax_kit::time::Instant>,
 	/// In a browser, for a bot that thinks apart: its name for the page's worker, and the
 	/// bot the worker makes for it (its kind in words, its seed).
 	#[cfg(target_arch = "wasm32")]
@@ -118,6 +152,11 @@ where
 			here: Some(bot),
 			#[cfg(not(target_arch = "wasm32"))]
 			worker: None,
+			#[cfg(not(target_arch = "wasm32"))]
+			told: None,
+			#[cfg(not(target_arch = "wasm32"))]
+			remake: None,
+			since: None,
 			#[cfg(target_arch = "wasm32")]
 			far: None,
 			#[cfg(target_arch = "wasm32")]
@@ -143,14 +182,21 @@ where
 		#[cfg(not(target_arch = "wasm32"))]
 		{
 			let _ = (label, seed);
-			let (asks, inbox) = std::sync::mpsc::channel::<Ask<R, S>>();
+			use std::sync::atomic::Ordering;
+			let (asks, inbox) = std::sync::mpsc::channel::<(Told, Ask<R, S>)>();
 			let (outbox, replies) = std::sync::mpsc::channel();
 			let made = make.clone();
 			let spawned = std::thread::Builder::new()
 				.name("bot".into())
 				.spawn(move || {
 					let mut bot = made();
-					while let Ok(ask) = inbox.recv() {
+					while let Ok((told, ask)) = inbox.recv() {
+						if told.load(Ordering::Relaxed) == told::DROP {
+							continue;
+						}
+						bot.stop_when(std::sync::Arc::new(move || {
+							told.load(Ordering::Relaxed) != told::GO
+						}));
 						if outbox.send(answer(bot.as_mut(), &ask)).is_err() {
 							break;
 						}
@@ -162,6 +208,9 @@ where
 					ready: None,
 					here: None,
 					worker: Some((asks, replies)),
+					told: None,
+					remake: Some(Box::new(move || make.clone()())),
+					since: None,
 				},
 				Err(_) => Thinker::here(make()),
 			}
@@ -184,9 +233,36 @@ where
 		false
 	}
 
-	pub fn ask(&mut self, ask: Ask<R, S>) {
-		self.asked = Some((ask.at, ask.legal.clone()));
+	/// The question asked is taken back (an undo): no answer is wanted, and a bot that
+	/// thinks apart stops its search.
+	pub fn cancel(&mut self) {
+		self.asked = None;
 		self.ready = None;
+		self.since = None;
+		#[cfg(not(target_arch = "wasm32"))]
+		if let Some(told) = self.told.take() {
+			told.store(told::DROP, std::sync::atomic::Ordering::Relaxed);
+		}
+		#[cfg(target_arch = "wasm32")]
+		{
+			self.waiting = None;
+		}
+	}
+
+	/// The bot's thread is gone or silent: from now on a bot here answers, and the question
+	/// is asked again.
+	#[cfg(not(target_arch = "wasm32"))]
+	fn replace(&mut self) {
+		self.cancel();
+		self.worker = None;
+		if let Some(remake) = &self.remake {
+			self.here = Some(remake());
+		}
+	}
+
+	pub fn ask(&mut self, ask: Ask<R, S>) {
+		self.cancel();
+		self.asked = Some((ask.at, ask.legal.clone()));
 		#[cfg(target_arch = "wasm32")]
 		let Some(ask) = self.send(ask) else {
 			return;
@@ -197,7 +273,12 @@ where
 		}
 		#[cfg(not(target_arch = "wasm32"))]
 		if let Some((asks, _)) = &self.worker {
-			let _ = asks.send(ask);
+			let told = Told::default();
+			self.told = Some(told.clone());
+			self.since = Some(ax_kit::time::Instant::now());
+			if asks.send((told, ask)).is_err() {
+				self.replace();
+			}
 		}
 	}
 
@@ -223,6 +304,7 @@ where
 			game,
 		});
 		self.waiting = Some(ask);
+		self.since = Some(ax_kit::time::Instant::now());
 		None
 	}
 
@@ -241,7 +323,8 @@ where
 				self.waiting = None;
 				self.ready = Some(Reply { at, index, why });
 			}
-			None if post::on() => {}
+			// A worker that stays silent no longer holds the game.
+			None if post::on() && self.since.is_none_or(|since| since.elapsed() < SILENT) => {}
 			_ => {
 				if let (Some(ask), Some(bot)) = (self.waiting.take(), &mut self.here) {
 					self.ready = Some(answer(bot.as_mut(), &ask));
@@ -257,16 +340,35 @@ where
 		}
 		#[cfg(not(target_arch = "wasm32"))]
 		if let Some((_, replies)) = &self.worker {
+			use std::sync::mpsc::{RecvTimeoutError, TryRecvError};
 			// Answers to older questions are dropped.
+			let mut gone = false;
 			while self.ready.as_ref().is_none_or(|reply| reply.at != at) {
 				let next = if wait {
-					replies.recv().ok()
+					replies.recv_timeout(SILENT).map_err(|error| {
+						gone = error == RecvTimeoutError::Disconnected;
+					})
 				} else {
-					replies.try_recv().ok()
+					replies.try_recv().map_err(|error| {
+						gone = error == TryRecvError::Disconnected;
+					})
 				};
 				match next {
-					Some(reply) => self.ready = Some(reply),
-					None => break,
+					Ok(reply) => self.ready = Some(reply),
+					Err(()) => break,
+				}
+			}
+			if self.ready.as_ref().is_none_or(|reply| reply.at != at) {
+				let silent = self.since.map_or(SILENT * 2, |since| since.elapsed());
+				if gone || silent >= SILENT * 2 {
+					self.replace();
+					return None;
+				}
+				// Silent for long: it answers with what it has.
+				if silent >= SILENT
+					&& let Some(told) = &self.told
+				{
+					told.store(told::HURRY, std::sync::atomic::Ordering::Relaxed);
 				}
 			}
 		}
@@ -278,12 +380,24 @@ where
 		}
 		let reply = self.ready.take_if(|reply| reply.at == at)?;
 		let (_, legal) = self.asked.take()?;
+		self.since = None;
 		Some(Answer {
 			choice: legal
 				.get(reply.index.min(legal.len().saturating_sub(1)))?
 				.clone(),
 			why: reply.why,
 		})
+	}
+}
+
+/// A thinker let go (a game left, an undo that starts its bot over): its thread stops the
+/// search it is in.
+impl<R: Ruleset, S> Drop for Thinker<R, S> {
+	fn drop(&mut self) {
+		#[cfg(not(target_arch = "wasm32"))]
+		if let Some(told) = self.told.take() {
+			told.store(told::DROP, std::sync::atomic::Ordering::Relaxed);
+		}
 	}
 }
 
@@ -562,5 +676,116 @@ mod tests {
 		thinker.ask(question);
 		let answer = thinker.answer(2, true).expect("an answer");
 		assert!(legal.contains(&answer.choice));
+	}
+
+	/// A bot that thinks until it is told to stop, then gives the first answer.
+	#[cfg(not(target_arch = "wasm32"))]
+	#[derive(Default)]
+	struct Stubborn(Option<arbiter_x_core::Stop>);
+
+	#[cfg(not(target_arch = "wasm32"))]
+	impl Decider<LanternDuel> for Stubborn {
+		fn decide(
+			&mut self,
+			_view: &<LanternDuel as Ruleset>::View,
+			_legal: &[<LanternDuel as Ruleset>::Choice],
+		) -> usize {
+			while self.0.as_ref().is_some_and(|stop| !stop()) {
+				std::thread::sleep(std::time::Duration::from_millis(1));
+			}
+			0
+		}
+
+		fn stop_when(&mut self, stop: arbiter_x_core::Stop) {
+			self.0 = Some(stop);
+		}
+	}
+
+	#[cfg(not(target_arch = "wasm32"))]
+	#[test]
+	fn a_question_taken_back_ends_its_search() {
+		let mut thinker = Thinker::<LanternDuel, ()>::apart(
+			|| Box::new(Stubborn::default()) as Box<dyn Decider<LanternDuel>>,
+			"stubborn".into(),
+			1,
+		);
+		thinker.ask(ask(1));
+		std::thread::sleep(std::time::Duration::from_millis(20));
+		thinker.cancel();
+		assert!(!thinker.asked(1));
+		// The thread is free again: it takes the next question, which a newer one ends too.
+		thinker.ask(ask(2));
+		thinker.ask(ask(3));
+		thinker.cancel();
+		assert!(thinker.answer(3, false).is_none());
+	}
+
+	#[cfg(not(target_arch = "wasm32"))]
+	#[test]
+	fn a_thinker_let_go_ends_its_search() {
+		use std::sync::atomic::{AtomicBool, Ordering};
+		static ENDED: AtomicBool = AtomicBool::new(false);
+		struct Watched(Stubborn);
+		impl Decider<LanternDuel> for Watched {
+			fn decide(
+				&mut self,
+				view: &<LanternDuel as Ruleset>::View,
+				legal: &[<LanternDuel as Ruleset>::Choice],
+			) -> usize {
+				let index = self.0.decide(view, legal);
+				ENDED.store(true, Ordering::Relaxed);
+				index
+			}
+
+			fn stop_when(&mut self, stop: arbiter_x_core::Stop) {
+				self.0.stop_when(stop);
+			}
+		}
+		let mut thinker = Thinker::<LanternDuel, ()>::apart(
+			|| Box::new(Watched(Stubborn::default())) as Box<dyn Decider<LanternDuel>>,
+			"watched".into(),
+			1,
+		);
+		thinker.ask(ask(1));
+		std::thread::sleep(std::time::Duration::from_millis(50));
+		assert!(!ENDED.load(Ordering::Relaxed));
+		drop(thinker);
+		for _ in 0..200 {
+			if ENDED.load(Ordering::Relaxed) {
+				return;
+			}
+			std::thread::sleep(std::time::Duration::from_millis(5));
+		}
+		panic!("the search went on");
+	}
+
+	#[cfg(not(target_arch = "wasm32"))]
+	#[test]
+	fn a_bot_whose_thread_died_is_replaced_by_one_here() {
+		use std::sync::atomic::{AtomicBool, Ordering};
+		static FIRST: AtomicBool = AtomicBool::new(true);
+		struct Dies;
+		impl Decider<LanternDuel> for Dies {
+			fn decide(
+				&mut self,
+				_view: &<LanternDuel as Ruleset>::View,
+				_legal: &[<LanternDuel as Ruleset>::Choice],
+			) -> usize {
+				assert!(!FIRST.swap(false, Ordering::Relaxed), "the first one dies");
+				0
+			}
+		}
+		let mut thinker = Thinker::<LanternDuel, ()>::apart(
+			|| Box::new(Dies) as Box<dyn Decider<LanternDuel>>,
+			"dies".into(),
+			1,
+		);
+		thinker.ask(ask(1));
+		assert!(thinker.answer(1, true).is_none());
+		assert!(!thinker.asked(1), "the question is asked again");
+		let question = ask(1);
+		let first = question.legal.first().cloned();
+		thinker.ask(question);
+		assert_eq!(thinker.answer(1, true).map(|answer| answer.choice), first);
 	}
 }

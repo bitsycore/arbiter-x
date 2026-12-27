@@ -103,7 +103,10 @@ is, where a line ends), a `Prior` (which answers to try first) and `Ruleset::ima
 within a `Budget`; it is anytime. `SearchBot` searches on a few imagined worlds, plays the
 answer best on average and can explain it (`Explanation`); a `Level` is how weak it is made.
 Scores are whole numbers and a budget in nodes reads no clock, so a seed gives the same game
-everywhere.
+everywhere. A budget in time lets a first line end, up to four times that time, then the
+search stops with what it has. A host can end a search early: `Decider::stop_when` gives a
+bot a `Stop` (a function another thread may answer), read every 16 nodes; a search that was
+told to stop keeps no plan.
 
 A `Level` is data: a `Budget` (nodes or time, how wide and how deep), the worlds searched,
 `noise` (out of 100 decisions, how many take the second best answer on purpose), `rethink`
