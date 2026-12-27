@@ -25,17 +25,48 @@ fn main() {
 		.or_else(build_version)
 		.unwrap_or_else(|| std::env::var("CARGO_PKG_VERSION").unwrap_or_default());
 	println!("cargo:rustc-env=AX_BUILD={build}");
+	println!("cargo:rerun-if-env-changed=AX_SOURCES");
+	let sources = std::env::var("AX_SOURCES")
+		.ok()
+		.filter(|sources| !sources.is_empty())
+		.or_else(sources)
+		.unwrap_or_default();
+	println!("cargo:rustc-env=AX_SOURCES={sources}");
+}
+
+/// The commit this repository is at, and `-dirty` when tracked files are changed
+/// (`arbiter-x 1c41c76`): what `ax.py gui` gives with each game's after it (`AX_SOURCES`).
+/// None without git.
+fn sources() -> Option<String> {
+	let hash = Command::new("git")
+		.args(["rev-parse", "--short", "HEAD"])
+		.output()
+		.ok()
+		.filter(|out| out.status.success())?;
+	let dirty = Command::new("git")
+		.args(["diff", "--quiet", "HEAD", "--"])
+		.status()
+		.ok()
+		.is_some_and(|status| !status.success());
+	let hash = String::from_utf8_lossy(&hash.stdout).trim().to_string();
+	Some(format!(
+		"arbiter-x {hash}{}",
+		if dirty { "-dirty" } else { "" }
+	))
 }
 
 /// What a program is built from in this repository (`:/` is its root): a commit that touches
-/// nothing of it leaves the version as it was. `gui/scripts/build.py` has the same list.
-const BUILT_FROM: [&str; 6] = [
+/// nothing of it (the server, a document, a script) leaves the version as it was.
+/// `gui/scripts/build.py` has the same list.
+const BUILT_FROM: [&str; 8] = [
 	":/gui",
 	":/core",
 	":/pack",
 	":/relay/client",
 	":/games/lantern",
 	":/rust-toolchain.toml",
+	":(top,exclude)gui/scripts",
+	":(top,exclude,glob)**/*.md",
 ];
 
 /// The version of this build: the last `gui-vX.Y.Z` tag's version, then, unless what a

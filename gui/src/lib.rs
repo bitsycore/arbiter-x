@@ -56,6 +56,10 @@ pub use games::{Entry, Game};
 /// The build's version (`ax.py gui version`, given by `build.rs`), for a game's own pages.
 pub const BUILD: &str = env!("AX_BUILD");
 
+/// The commit of each repository this program was built from (`arbiter-x 1c41c76, mygame
+/// be54531`; empty without git): the version names tags, this names the exact sources.
+pub const SOURCES: &str = env!("AX_SOURCES");
+
 /// The program's logo (`ax.py gui icon`), for a game's first page.
 pub const LOGO: &[u8] = include_bytes!("../assets/icon/logo.png");
 

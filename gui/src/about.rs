@@ -92,6 +92,7 @@ pub fn sections() -> Vec<Section> {
 		.collect();
 	let program = Section::new("AxTable")
 		.fact("Build", crate::BUILD)
+		.fact("Sources", crate::SOURCES)
 		.fact(
 			"System",
 			format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
@@ -177,7 +178,7 @@ mod tests {
 		}
 		assert_eq!(
 			height(&sections),
-			2.0 * TITLE_H + GAP + (4 + all_libraries().len()) as f32 * ROW_H
+			2.0 * TITLE_H + GAP + (5 + all_libraries().len()) as f32 * ROW_H
 		);
 	}
 }

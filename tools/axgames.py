@@ -25,6 +25,9 @@ NAME may be left out:
 	                chooses a game (lower first, 100 when left out)
 	TAG             what its release tags begin with (`mygame-v`): a build's version then
 	                says its version in place of its commit (`ax.py gui version`)
+	BUILT_FROM      what a program is built from in its repository (paths from its folder):
+	                a commit that touches nothing of it leaves the build's version as it
+	                was (every commit counts when left out)
 	selfplay(runs)  its long runs (`runs.say`, `runs.step(name, *command)`, `runs.seed`,
 	                `runs.folder`)
 	PACK            the file its packs are zipped into for a client build, with

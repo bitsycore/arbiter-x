@@ -155,6 +155,10 @@ def client_version():
 	return vMatch.group(1)
 
 
+# In any folder a program is built from: its documents.
+NOT_BUILT = [":(top,exclude,glob)**/*.md"]
+
+
 def game_part(id, version, commits, commit, dirty):
 	"""What a build's version says of a game: its last tag's `version` when the code is
 	exactly that tag (`mygame-0.4.1`), with the `commits` since and the `commit` otherwise
@@ -171,14 +175,19 @@ def game_part(id, version, commits, commit, dirty):
 
 def game_commits():
 	"""Each game that is a repository of its own (cloned into games/<id>) as `game_part`
-	says it, from its tags named `TAG`X.Y.Z (the game's `TAG`, when it gives one)."""
+	says it, from its tags named `TAG`X.Y.Z (the game's `TAG`, when it gives one). As for
+	the shell, only what a program is built from counts when the game says what that is
+	(its `BUILT_FROM`, paths from its folder): the commits since the tag, the last one's
+	hash and -dirty are those of these paths, their documents left out."""
 	vParts = []
 	for vGame in GAMES:
 		vFolder = ROOT / "games" / vGame.ID
 		if not (vFolder / ".git").exists():
 			continue
-		vHash = run("git", "rev-parse", "--short", "HEAD", cwd=vFolder, check=False, capture=True)
-		if vHash.returncode != 0:
+		vPaths = [f":(top){vPath}" for vPath in getattr(vGame, "BUILT_FROM", [])]
+		vPaths = [*vPaths, *NOT_BUILT] if vPaths else []
+		vHash = run("git", "rev-list", "-1", "--abbrev-commit", "HEAD", "--", *vPaths, cwd=vFolder, check=False, capture=True)
+		if vHash.returncode != 0 or not vHash.stdout.strip():
 			continue
 		vVersion, vCommits = None, 0
 		vPrefix = getattr(vGame, "TAG", None)
@@ -187,11 +196,31 @@ def game_commits():
 			if vTag.returncode == 0:
 				vTag = vTag.stdout.strip()
 				vVersion = vTag.removeprefix(vPrefix)
-				vCount = run("git", "rev-list", "--count", f"{vTag}..HEAD", cwd=vFolder, check=False, capture=True)
+				vCount = run("git", "rev-list", "--count", f"{vTag}..HEAD", "--", *vPaths, cwd=vFolder, check=False, capture=True)
 				vCommits = int(vCount.stdout.strip() or 0) if vCount.returncode == 0 else 1
-		vDirty = run("git", "diff", "--quiet", "HEAD", "--", cwd=vFolder, check=False).returncode != 0
+		vDirty = run("git", "diff", "--quiet", "HEAD", "--", *vPaths, cwd=vFolder, check=False).returncode != 0
 		vParts.append(game_part(vGame.ID, vVersion, vCommits, vHash.stdout.strip(), vDirty))
 	return vParts
+
+
+def sources():
+	"""The commit of each repository a program is built from, given to it as AX_SOURCES for
+	its About page: this one's, then each game's that is a repository of its own, and
+	-dirty when tracked files are changed (`arbiter-x 1c41c76, mygame be54531-dirty`). The
+	version names tags and counts only what a program is built from; this names the
+	checkouts whole. AX_SOURCES, when set, wins."""
+	if os.environ.get("AX_SOURCES"):
+		return os.environ["AX_SOURCES"]
+	vFound = []
+	for vName, vFolder in [("arbiter-x", ROOT), *((vGame.ID, ROOT / "games" / vGame.ID) for vGame in GAMES)]:
+		if not (vFolder / ".git").exists():
+			continue
+		vHash = run("git", "rev-parse", "--short", "HEAD", cwd=vFolder, check=False, capture=True)
+		if vHash.returncode != 0:
+			continue
+		vDirty = run("git", "diff", "--quiet", "HEAD", "--", cwd=vFolder, check=False).returncode != 0
+		vFound.append(f"{vName} {vHash.stdout.strip()}{'-dirty' if vDirty else ''}")
+	return ", ".join(vFound)
 
 
 def with_games(version, commits):
@@ -214,7 +243,10 @@ def build_version():
 # What a program is built from in this repository (`:/` is its root, from any folder): a
 # commit that touches nothing of it (the server, a document, a script) leaves the version
 # as it was. gui/build.rs has the same list.
-BUILT_FROM = [":/gui", ":/core", ":/pack", ":/relay/client", ":/games/lantern", ":/rust-toolchain.toml"]
+BUILT_FROM = [
+	":/gui", ":/core", ":/pack", ":/relay/client", ":/games/lantern", ":/rust-toolchain.toml",
+	":(top,exclude)gui/scripts", *NOT_BUILT,
+]
 
 
 def shell_version():
@@ -1335,6 +1367,7 @@ def main():
 	vArgs = vParser.parse_args()
 	# One version for every program a command builds: the shell's, and each game's commit.
 	os.environ["AX_BUILD"] = build_version()
+	os.environ["AX_SOURCES"] = sources()
 	if getattr(vArgs, "no_art", False):
 		global WITH_ART
 		WITH_ART = False
