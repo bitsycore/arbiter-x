@@ -27,8 +27,20 @@ fn main() {
 	println!("cargo:rustc-env=AX_BUILD={build}");
 }
 
-/// The version of this build: the last `gui-vX.Y.Z` tag's version, then, unless the code is
-/// exactly that tag, `+COMMITS-BRANCH-HASH`, and `-dirty` when tracked files are changed
+/// What a program is built from in this repository (`:/` is its root): a commit that touches
+/// nothing of it leaves the version as it was. `gui/scripts/build.py` has the same list.
+const BUILT_FROM: [&str; 6] = [
+	":/gui",
+	":/core",
+	":/pack",
+	":/relay/client",
+	":/games/lantern",
+	":/rust-toolchain.toml",
+];
+
+/// The version of this build: the last `gui-vX.Y.Z` tag's version, then, unless what a
+/// program is built from is exactly that tag's, `+COMMITS-BRANCH-HASH` (the commits that
+/// touched it, the last one's hash), and `-dirty` when its tracked files are changed
 /// (`0.1.0+25-main-88391af-dirty`). None without git or a tag.
 fn build_version() -> Option<String> {
 	let git = |args: &[&str]| -> Option<String> {
@@ -39,11 +51,14 @@ fn build_version() -> Option<String> {
 	};
 	let tag = git(&["describe", "--tags", "--match", "gui-v*", "--abbrev=0"])?;
 	let base = tag.strip_prefix("gui-v")?.to_string();
-	let commits = git(&["rev-list", "--count", &format!("{tag}..HEAD")])?;
+	let since = format!("{tag}..HEAD");
+	let commits = git(&[&["rev-list", "--count", &since, "--"], &BUILT_FROM[..]].concat())?;
 	let branch = git(&["rev-parse", "--abbrev-ref", "HEAD"])?.replace('/', "-");
-	let hash = git(&["rev-parse", "--short", "HEAD"])?;
+	let last = ["rev-list", "-1", "--abbrev-commit", "HEAD", "--"];
+	let hash = git(&[&last, &BUILT_FROM[..]].concat())?;
 	let dirty = Command::new("git")
 		.args(["diff", "--quiet", "HEAD", "--"])
+		.args(BUILT_FROM)
 		.status()
 		.ok()
 		.is_some_and(|status| !status.success());

@@ -188,21 +188,28 @@ def build_version():
 	return with_games(shell_version(), game_commits())
 
 
+# What a program is built from in this repository (`:/` is its root, from any folder): a
+# commit that touches nothing of it (the server, a document, a script) leaves the version
+# as it was. gui/build.rs has the same list.
+BUILT_FROM = [":/gui", ":/core", ":/pack", ":/relay/client", ":/games/lantern", ":/rust-toolchain.toml"]
+
+
 def shell_version():
-	"""The last gui-vX.Y.Z tag's version, then, unless the code is exactly that tag,
-	+COMMITS-BRANCH-HASH and -dirty when tracked files are changed
+	"""The last gui-vX.Y.Z tag's version, then, unless what a program is built from
+	(`BUILT_FROM`) is exactly that tag's, +COMMITS-BRANCH-HASH (the commits that touched
+	it, the last one's hash) and -dirty when its tracked files are changed
 	(0.1.0+25-main-88391af-dirty). Without git or a tag: gui/Cargo.toml's version."""
 	vTag = run("git", "describe", "--tags", "--match", "gui-v*", "--abbrev=0", check=False, capture=True)
 	if vTag.returncode != 0:
 		return client_version()
 	vTag = vTag.stdout.strip()
 	vBase = vTag.removeprefix("gui-v")
-	vCommits = output("git", "rev-list", "--count", f"{vTag}..HEAD")
+	vCommits = output("git", "rev-list", "--count", f"{vTag}..HEAD", "--", *BUILT_FROM)
 	vBranch = output("git", "rev-parse", "--abbrev-ref", "HEAD").replace("/", "-")
-	vHash = output("git", "rev-parse", "--short", "HEAD")
-	vDirty = "" if run("git", "diff", "--quiet", "HEAD", "--", check=False).returncode == 0 else "-dirty"
+	vDirty = "" if run("git", "diff", "--quiet", "HEAD", "--", *BUILT_FROM, check=False).returncode == 0 else "-dirty"
 	if vCommits == "0" and not vDirty:
 		return vBase
+	vHash = output("git", "rev-list", "-1", "--abbrev-commit", "HEAD", "--", *BUILT_FROM)
 	return f"{vBase}+{vCommits}-{vBranch}-{vHash}{vDirty}"
 
 

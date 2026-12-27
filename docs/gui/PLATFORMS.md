@@ -56,7 +56,9 @@ in that game's documents.
 ## 3. Ship
 
 `python3 ax.py gui version` gives the build version: `X.Y.Z+COMMITS-BRANCH-HASH[-dirty]`
-from the last `gui-v*` tag, shown on the hub too.
+from the last `gui-v*` tag, shown on the hub too. Only the commits that touch what a program
+is built from are counted (`gui`, `core`, `pack`, `relay/client`, `games/lantern`): a commit
+to the server, a document or a script leaves the version as it was.
 
 | Command | What it makes |
 | --- | --- |
