@@ -16,9 +16,12 @@ use skia_safe::{Canvas, Point, Rect};
 
 /// How long a reveal fades at its end.
 const FADE: Duration = Duration::from_millis(500);
-/// The widest card of a strip, the gap between two, the most room a strip takes.
+/// The widest card of a strip, the narrowest before it takes another row, the gap between
+/// two, the room under a card for what became of it, the most room a strip takes.
 const STRIP_CARD_W: f32 = 120.0;
+const STRIP_CARD_MIN_W: f32 = 84.0;
 const STRIP_GAP: f32 = 10.0;
+const STRIP_CAPTION: f32 = 26.0;
 const STRIP_ROOM: f32 = 900.0;
 
 /// A strip of revealed cards: its panel and each card's place.
@@ -30,7 +33,8 @@ pub struct Strip {
 }
 
 /// The strip of `count` cards of `ratio` (width over height) centered on `center` in a
-/// window `width` wide, shown for `time` and `elapsed` in. None once it is over, or empty.
+/// window `width` wide, shown for `time` and `elapsed` in: one row while its cards stay
+/// readable, more rows in a narrow window. None once it is over, or empty.
 pub fn strip(
 	center: Point,
 	width: f32,
@@ -43,25 +47,39 @@ pub fn strip(
 		return None;
 	}
 	let alpha = ((time - elapsed).as_secs_f32() / FADE.as_secs_f32()).min(1.0);
-	let cards = count as f32;
 	let room = (width - 60.0).min(STRIP_ROOM);
-	let card_w = ((room - STRIP_GAP * (cards - 1.0)) / cards).min(STRIP_CARD_W);
+	// As many cards a row as stay readable, then the rows shared evenly.
+	let fit = (((room + STRIP_GAP) / (STRIP_CARD_MIN_W + STRIP_GAP)).floor() as usize).max(1);
+	let rows = count.div_ceil(fit);
+	let columns = count.div_ceil(rows);
+	let across = columns as f32;
+	let card_w = ((room - STRIP_GAP * (across - 1.0)) / across).min(STRIP_CARD_W);
 	let card_h = card_w / ratio;
-	let row_w = card_w * cards + STRIP_GAP * (cards - 1.0);
+	let row_w = card_w * across + STRIP_GAP * (across - 1.0);
+	let row_h = card_h + STRIP_CAPTION;
+	let height = rows as f32 * row_h + STRIP_GAP * (rows as f32 - 1.0) + 70.0;
 	let panel = Rect::from_xywh(
 		center.x - row_w / 2.0 - 20.0,
-		center.y - card_h / 2.0 - 52.0,
+		center.y - height / 2.0,
 		row_w + 40.0,
-		card_h + 96.0,
+		height,
 	);
 	let top = panel.top + 48.0;
 	Some(Strip {
 		panel,
 		cards: (0..count)
 			.map(|index| {
+				let (column, row) = (index % columns, index / columns);
+				// A last row with fewer cards stands in the middle.
+				let in_row = if row + 1 == rows {
+					count - row * columns
+				} else {
+					columns
+				} as f32;
+				let left = center.x - (card_w * in_row + STRIP_GAP * (in_row - 1.0)) / 2.0;
 				Rect::from_xywh(
-					panel.left + 20.0 + index as f32 * (card_w + STRIP_GAP),
-					top,
+					left + column as f32 * (card_w + STRIP_GAP),
+					top + row as f32 * (row_h + STRIP_GAP),
 					card_w,
 					card_h,
 				)
@@ -92,13 +110,14 @@ impl Strip {
 		);
 	}
 
-	/// What became of the card at `rect`, in the accent under it.
+	/// What became of the card at `rect`, under it (ivory: the accent is for what can be
+	/// acted on).
 	pub fn caption(painter: &Text, canvas: &Canvas, rect: Rect, caption: &str) {
 		painter.draw(
 			canvas,
 			&caption.to_uppercase(),
 			Rect::from_xywh(rect.left - 4.0, rect.bottom + 6.0, rect.width() + 8.0, 18.0),
-			Look::new(theme::TEXT_S, theme::accent()).bold().center(),
+			Look::new(theme::TEXT_S, theme::ink()).bold().center(),
 		);
 	}
 }
@@ -232,6 +251,40 @@ mod tests {
 		assert!((at(3750).unwrap().alpha - 0.5).abs() < 0.01);
 		assert!(at(4000).is_none());
 		assert!(strip(Point::new(0.0, 0.0), 1000.0, 0, 0.7, Duration::ZERO, time).is_none());
+	}
+
+	#[test]
+	fn a_strip_takes_rows_in_a_narrow_window() {
+		let at = |width, count| {
+			strip(
+				Point::new(width / 2.0, 400.0),
+				width,
+				count,
+				0.7,
+				Duration::ZERO,
+				Duration::from_secs(4),
+			)
+			.unwrap()
+		};
+		// A wide window: one row.
+		let wide = at(1600.0, 7);
+		assert!(wide.cards.iter().all(|card| card.top == wide.cards[0].top));
+		// A phone: seven cards in rows, none narrower than the least, all inside the panel.
+		let phone = at(420.0, 7);
+		assert!(
+			phone
+				.cards
+				.iter()
+				.all(|card| card.width() >= STRIP_CARD_MIN_W)
+		);
+		assert!(phone.cards.last().unwrap().top > phone.cards[0].top);
+		assert!(
+			phone
+				.cards
+				.iter()
+				.all(|card| card.left >= phone.panel.left && card.right <= phone.panel.right)
+		);
+		assert!(phone.cards.last().unwrap().bottom + STRIP_CAPTION <= phone.panel.bottom);
 	}
 
 	#[test]
