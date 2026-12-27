@@ -192,7 +192,7 @@ command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 ## Status (numbers of 2026-12-26)
 
-- Latest tags: `gui-v0.16.2`, `core-v0.7.3`, `server-relay-v0.7.0` (a game's: its notes).
+- Latest tags: `gui-v0.16.3`, `core-v0.7.3`, `server-relay-v0.7.0` (a game's: its notes).
 - **Games**: Lantern Duel, the example, and the games cloned into `games/`. AxTable holds
   every game found and asks which at its start when there are several; `--game ID` opens
   one, and a build can hold some only (`AX_GAME=ID[,ID] python3 ax.py gui desktop`; `cd gui
