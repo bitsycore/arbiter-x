@@ -109,7 +109,8 @@ bot a `Stop` (a function another thread may answer), read every 16 nodes; a sear
 told to stop keeps no plan.
 
 A `Level` is data: a `Budget` (nodes or time, how wide and how deep), the worlds searched,
-`noise` (out of 100 decisions, how many take the second best answer on purpose), `rethink`
+`noise` (out of 100 decisions, how many take the second best answer on purpose), `slip`
+(the most such a mistake may lose, by the evaluator's score), `rethink`
 (search again at every answer instead of following the line chosen at the first), and three
 dials for weighing what follows the turn (`reply`, `guesses`, `answer`). A game's levels
 can be one bot, weakened: a few hundred nodes and much noise for the easiest, thousands of

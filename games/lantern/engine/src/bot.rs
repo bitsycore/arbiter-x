@@ -67,6 +67,7 @@ const fn level(name: &'static str, nodes: u32, noise: u32) -> Level {
 		},
 		worlds: 1,
 		noise,
+		slip: i32::MAX,
 		reply: 0,
 		guesses: 0,
 		answer: 0,

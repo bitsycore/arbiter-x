@@ -272,6 +272,7 @@ const SKILLED: Level = Level {
 	budget: Budget::nodes(2_000),
 	worlds: 2,
 	noise: 0,
+	slip: i32::MAX,
 	reply: 0,
 	guesses: 0,
 	answer: 0,
@@ -479,6 +480,42 @@ fn noise_makes_a_level_weaker() {
 		|seed| bot(clumsy, seed + 50),
 	);
 	assert!(wins >= 65, "{wins} of 100");
+}
+
+/// A mistake on purpose is taken only when it loses no more than the level allows: with
+/// nothing allowed, a level that always errs plays as the one that never does.
+#[test]
+fn a_mistake_on_purpose_has_a_largest_loss() {
+	let careful = Level {
+		name: "careful",
+		noise: 100,
+		slip: -1,
+		..SKILLED
+	};
+	let mut game = Engine::new(Harvest, (), 3, Policy::solo()).unwrap();
+	let mut best = SearchBot::new(Worth, AsListed, SKILLED, 9);
+	let mut capped = SearchBot::new(Worth, AsListed, careful, 9);
+	let clumsy = Level {
+		slip: i32::MAX,
+		..careful
+	};
+	let mut free = SearchBot::new(Worth, AsListed, clumsy, 9);
+	let (mut answers, mut slips) = (0, 0);
+	while game.pending().player().is_some() && answers < 40 {
+		let view = game.view(Viewer::Player(PlayerId(0)));
+		let legal = game.legal_choices(PlayerId(0));
+		if legal.is_empty() {
+			break;
+		}
+		let wanted = best.decide_with(&view, &legal, &|seed| game.imagine(PlayerId(0), seed));
+		let taken = capped.decide_with(&view, &legal, &|seed| game.imagine(PlayerId(0), seed));
+		assert_eq!(wanted, taken, "answer {answers}");
+		let slipped = free.decide_with(&view, &legal, &|seed| game.imagine(PlayerId(0), seed));
+		slips += u32::from(slipped != wanted);
+		game.apply(PlayerId(0), legal[wanted]).unwrap();
+		answers += 1;
+	}
+	assert!(slips > 0, "{slips} of {answers} answers");
 }
 
 #[test]

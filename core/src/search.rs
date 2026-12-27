@@ -601,6 +601,9 @@ pub struct Level {
 	pub worlds: u32,
 	/// Out of 100 decisions, how many take the second best answer on purpose.
 	pub noise: u32,
+	/// The most such a mistake may lose, by the evaluator's score: the second best answer is
+	/// taken only when it is that close to the best (`i32::MAX`: whatever it loses).
+	pub slip: i32,
 	/// The best ends of the turn weighed again by what follows them: that many lines, each
 	/// played until the searching player's next turn starts, every player answering as the
 	/// prior says (`Prior::reply`); the line best there is played. 0: the turn's end decides
@@ -920,7 +923,11 @@ impl<R: Ruleset, E: Evaluator<R>, P: Prior<R>> SearchBot<R, E, P> {
 			return Some(keep);
 		}
 		let mut pick = 0;
-		if ranked.len() > 1 && self.level.noise > 0 && self.rng.below(100) < self.level.noise {
+		if ranked.len() > 1
+			&& self.level.noise > 0
+			&& self.rng.below(100) < self.level.noise
+			&& ranked[0].1.saturating_sub(ranked[1].1) <= self.level.slip
+		{
 			pick = 1;
 		}
 		let (mut chosen, mut score) = *ranked.get(pick)?;
