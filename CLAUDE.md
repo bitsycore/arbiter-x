@@ -119,8 +119,12 @@ the user's app data (`SDL_GetPrefPath`), not in the repo.
   ("rules 179-187"). They describe what exists.
 - **No backward compatibility while in development**: a renamed or merged block is changed
   in every pack, scenario and test in place, with no alias for the old name.
-- **Commits**: one per feature; the message is a summary of what changed (a game adds what
-  its notes ask for). Commit with `git add -A` (`.claude/` is ignored: **never commit
+- **Commits**: one per feature, as Conventional Commits (since 2026-12-27):
+  `type(scope): summary` (`feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `build`,
+  `chore`; the scope a part of the project: `core`, `pack`, `relay`, `gui`, `kit`,
+  `lantern`, `tools`), a short imperative subject, the details in the body, a `!` and a
+  `BREAKING CHANGE:` footer for a break (the relay's protocol, what a game calls). A game
+  adds what its notes ask for. Commit with `git add -A` (`.claude/` is ignored: **never commit
   it**), then push to `main`. A game's repository is committed and pushed the same way, in
   its folder.
 - **Commit identity**: `Bitsy <bitsydoge@proton.me>` (check `git config user.email`). No
