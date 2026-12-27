@@ -469,24 +469,80 @@ pub fn aim_held(canvas: &Canvas, from: Point, rect: Rect) {
 	aim(canvas, from, rect, AIM_HELD);
 }
 
-/// The arrow a held card aims with: beads growing along a high curve from `from` to `to`,
-/// and a head.
+/// How large the head of a held card's arrow is, and where along the curve its shaft ends.
+const ARROW_HEAD: f32 = 18.0;
+const ARROW_SHAFT: f32 = 0.93;
+/// Half the shaft's width where it leaves the card and where it meets the head.
+const ARROW_THIN: f32 = 1.5;
+const ARROW_WIDE: f32 = 5.0;
+
+/// The arrow a held card aims with: one ribbon along a high curve from `from` to `to`,
+/// thin and faint where it leaves the card, wide and full at its head, with a dark rim so
+/// it reads over any card.
 pub fn arrow(canvas: &Canvas, from: Point, to: Point, color: Color) {
 	let control = Point::new(
 		(from.x + to.x) / 2.0,
 		from.y.min(to.y) - 60.0 - (from.x - to.x).abs() * 0.1,
 	);
 	let at = curve(from, control, to);
-	let steps = 22;
-	for step in 0..steps {
-		let t = step as f32 / steps as f32;
-		canvas.draw_circle(
-			at(t),
-			3.0 + 4.0 * t,
-			&fill(with_alpha(color, 0.5 + 0.5 * t)),
-		);
+	let steps = 24;
+	let mut left = Vec::with_capacity(steps + 1);
+	let mut right = Vec::with_capacity(steps + 1);
+	for step in 0..=steps {
+		let t = ARROW_SHAFT * step as f32 / steps as f32;
+		let (here, ahead, behind) = (at(t), at(t + 0.01), at((t - 0.01).max(0.0)));
+		let (dx, dy) = (ahead.x - behind.x, ahead.y - behind.y);
+		let length = dx.hypot(dy).max(0.001);
+		let half = ARROW_THIN + (ARROW_WIDE - ARROW_THIN) * t / ARROW_SHAFT;
+		let (nx, ny) = (-dy / length * half, dx / length * half);
+		left.push(Point::new(here.x + nx, here.y + ny));
+		right.push(Point::new(here.x - nx, here.y - ny));
 	}
-	canvas.draw_path(&head(to, at(0.93), theme::TEXT_TITLE), &fill(color));
+	left.extend(right.into_iter().rev());
+	let shaft = Path::polygon(&left, true, None, None);
+	let tip = head(to, at(ARROW_SHAFT), ARROW_HEAD);
+	let mut rim = stroke(with_alpha(theme::rail(), 0.85), 4.0);
+	rim.set_stroke_join(skia_safe::paint::Join::Round);
+	canvas.draw_path(&shaft, &rim);
+	canvas.draw_path(&tip, &rim);
+	let mut body = fill(color);
+	body.set_shader(ax_kit::draw::linear(
+		from,
+		to,
+		&[with_alpha(color, 0.25), color],
+		None,
+	));
+	canvas.draw_path(&shaft, &body);
+	canvas.draw_path(&tip, &fill(color));
+	canvas.draw_circle(from, 5.0, &fill(with_alpha(theme::rail(), 0.85)));
+	canvas.draw_circle(from, 3.0, &fill(color));
+}
+
+/// The mark of the target a held card aims at: four corners locked around `rect`, with a
+/// dark rim, so the card inside stays whole and readable.
+pub fn lock(canvas: &Canvas, rect: Rect, color: Color) {
+	let rect = rect.with_outset((8.0, 8.0));
+	let arm = (rect.width().min(rect.height()) * 0.24).clamp(10.0, 34.0);
+	let radius = (crate::sizes::RADIUS_CARD_SMALL + 6.0).min(arm);
+	let mut path = skia_safe::PathBuilder::new();
+	for (x, y, sx, sy) in [
+		(rect.left, rect.top, 1.0, 1.0),
+		(rect.right, rect.top, -1.0, 1.0),
+		(rect.right, rect.bottom, -1.0, -1.0),
+		(rect.left, rect.bottom, 1.0, -1.0),
+	] {
+		path.move_to((x, y + sy * arm));
+		path.line_to((x, y + sy * radius));
+		path.quad_to((x, y), (x + sx * radius, y));
+		path.line_to((x + sx * arm, y));
+	}
+	let path = path.detach();
+	for (color, width) in [(with_alpha(theme::rail(), 0.85), 7.0), (color, 3.5)] {
+		let mut line = stroke(color, width);
+		line.set_stroke_cap(skia_safe::paint::Cap::Round);
+		line.set_stroke_join(skia_safe::paint::Join::Round);
+		canvas.draw_path(&path, &line);
+	}
 }
 
 /// A word stamped across a place (`rect`) as something begins there ("FIGHT", "YOUR TURN"):

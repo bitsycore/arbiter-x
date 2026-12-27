@@ -9,13 +9,16 @@ use ax_kit::text::Text;
 use ax_kit::{theme, ui};
 use skia_safe::{Canvas, Contains, Point, Rect};
 
-use crate::fx::arrow;
+use crate::fx::{arrow, lock};
 use crate::looks;
 
 /// How far the pointer moves before a press becomes a drag.
 pub const DRAG_START: f32 = 6.0;
 /// How far a card picked up by a tap stands above its place (`Hold::tapped`).
 pub const TAP_LIFT: f32 = 18.0;
+
+/// How much of an aiming card shows where it stands on its target.
+const SEEN_THROUGH: f32 = 0.3;
 
 /// A place a held card may be dropped.
 #[derive(Debug, Clone)]
@@ -235,31 +238,47 @@ impl<T> Hold<T> {
 		);
 	}
 
-	/// The held card: the aiming arrow and its mark on the target, the card's shadow, then
-	/// `face` draws the card at [`Hold::rect`].
+	/// A card that waits while it aims lets the table show through it where it stands on
+	/// what it aims at, or under the pointer.
+	fn in_the_way(&self) -> bool {
+		let card = self.rect();
+		self.aiming()
+			&& (card.contains(self.at)
+				|| self
+					.over()
+					.is_some_and(|target| target.rect.intersects(card)))
+	}
+
+	/// The held card: its shadow, then `face` draws the card at [`Hold::rect`], then the
+	/// aiming arrow over it and the lock around its target. An aiming card that stands on
+	/// its target is drawn faint.
 	pub fn draw_card(&self, canvas: &Canvas, face: impl FnOnce(&Canvas, Rect)) {
 		let over = self.over();
 		let card = self.rect();
-		if self.aiming() {
-			let from = Point::new(card.center_x(), card.top + 6.0);
-			let color = if over.is_some() {
-				theme::accent()
-			} else {
-				with_alpha(theme::accent(), 0.7)
-			};
-			arrow(canvas, from, self.at, color);
-			if let Some(target) = over {
-				let center = target.rect.center();
-				let radius = target.rect.width().min(target.rect.height()) * 0.32;
-				canvas.draw_circle(center, radius, &stroke(theme::accent(), 2.5));
-				canvas.draw_circle(center, radius * 0.25, &fill(theme::accent()));
-			}
+		let faint = self.in_the_way();
+		if faint {
+			canvas.save_layer_alpha_f(card.with_outset((16.0, 16.0)), SEEN_THROUGH);
 		}
 		canvas.draw_rrect(
 			rounded(card.with_offset((6.0, 8.0)), 8.0),
 			&fill(crate::theme::SHADE_HELD),
 		);
 		face(canvas, card);
+		if faint {
+			canvas.restore();
+		}
+		if self.aiming() {
+			let from = Point::new(card.center_x(), card.top + 6.0);
+			let color = if over.is_some() {
+				theme::accent()
+			} else {
+				with_alpha(theme::accent(), 0.6)
+			};
+			if let Some(target) = over {
+				lock(canvas, target.rect, color);
+			}
+			arrow(canvas, from, self.at, color);
+		}
 	}
 
 	/// What the drop under the pointer does (`label` says it), or why the place refuses the
@@ -296,6 +315,15 @@ impl<T> Hold<T> {
 			looks::refusal()
 		};
 		ui::label_box(text, canvas, at, words, look);
+		let edge = if over.is_some() {
+			theme::accent()
+		} else {
+			theme::damage()
+		};
+		canvas.draw_rrect(
+			rounded(at, theme::RADIUS_BUTTON_SMALL),
+			&stroke(with_alpha(edge, 0.8), 1.5),
+		);
 	}
 }
 
@@ -348,6 +376,11 @@ mod tests {
 		hold.move_to(Point::new(120.0, 100.0));
 		assert!(hold.aiming());
 		assert!(hold.rect().center_y() > 600.0, "the card stays by the hand");
+		assert!(!hold.in_the_way());
+		hold.targets
+			.push(Drop::on(Rect::from_xywh(190.0, 560.0, 80.0, 110.0), "near"));
+		hold.move_to(Point::new(200.0, 570.0));
+		assert!(hold.in_the_way(), "it stands on what it aims at");
 		hold.refused
 			.push((Rect::from_xywh(450.0, 0.0, 100.0, 100.0), "No".into()));
 		hold.move_to(Point::new(460.0, 10.0));

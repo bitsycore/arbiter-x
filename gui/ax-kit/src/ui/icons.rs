@@ -14,6 +14,35 @@ pub fn chevron_left(canvas: &Canvas, center: Point, size: f32, color: Color) {
 	canvas.draw_path(&path.detach(), &line);
 }
 
+/// A right chevron centered on `center`.
+pub fn chevron_right(canvas: &Canvas, center: Point, size: f32, color: Color) {
+	canvas.save();
+	canvas.translate((center.x * 2.0, 0.0));
+	canvas.scale((-1.0, 1.0));
+	chevron_left(canvas, center, size, color);
+	canvas.restore();
+}
+
+/// The mark of a row that is one answer among several: an accent bar on its left and a
+/// chevron on its right, full under the pointer.
+pub fn answer_mark(canvas: &Canvas, rect: Rect, hover: bool) {
+	let color = paint::with_alpha(theme::accent(), if hover { 1.0 } else { 0.55 });
+	let bar = Rect::from_xywh(rect.left + 6.0, rect.top + 7.0, 3.0, rect.height() - 14.0);
+	canvas.draw_rrect(paint::rounded(bar, 1.5), &paint::fill(color));
+	chevron_right(
+		canvas,
+		Point::new(rect.right - 16.0, rect.center_y()),
+		10.0,
+		color,
+	);
+	if hover {
+		canvas.draw_rrect(
+			paint::rounded(rect, theme::RADIUS_BUTTON_SMALL),
+			&paint::stroke(color, 1.5),
+		);
+	}
+}
+
 /// An X, `size` across around `center` (close).
 pub fn cross_icon(canvas: &Canvas, center: Point, size: f32, color: Color) {
 	let arm = size / 2.0;

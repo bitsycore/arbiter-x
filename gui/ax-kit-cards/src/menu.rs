@@ -68,6 +68,7 @@ impl<I> Menu<I> {
 				Style::Normal,
 				State::hover(hover),
 			);
+			ui::answer_mark(canvas, rect, hover);
 		}
 	}
 }
