@@ -313,6 +313,20 @@ impl ImageCache {
 			return;
 		}
 		let dest = Rect::from_xywh(outer.left, outer.top, w as f32 / scale, h as f32 / scale);
+		// A quarter turn: moved to whole device pixels, so each of the image's pixels is one
+		// of the screen's and its text stays sharp (an exhausted card is most of a table).
+		let quarter = sharp && m.scale_x().abs() < 1e-4 && m.scale_y().abs() < 1e-4;
+		canvas.save();
+		if quarter {
+			let (mapped, _) = m.map_rect(dest);
+			let nudge = (
+				mapped.left.round() - mapped.left,
+				mapped.top.round() - mapped.top,
+			);
+			let mut moved = skia_safe::Matrix::translate(nudge);
+			moved.pre_concat(&m);
+			canvas.set_matrix(&skia_safe::M44::from(moved));
+		}
 		canvas.draw_image_rect_with_sampling_options(
 			&image,
 			None,
@@ -320,6 +334,7 @@ impl ImageCache {
 			SamplingOptions::new(FilterMode::Linear, MipmapMode::None),
 			&Paint::default(),
 		);
+		canvas.restore();
 	}
 
 	/// Keeps an image, making room first by dropping the least recently used ones.
