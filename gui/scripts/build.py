@@ -155,9 +155,23 @@ def client_version():
 	return vMatch.group(1)
 
 
+def game_part(id, version, commits, commit, dirty):
+	"""What a build's version says of a game: its last tag's `version` when the code is
+	exactly that tag (`mygame-0.4.1`), with the `commits` since and the `commit` otherwise
+	(`mygame-0.4.1-3-be54531`), the commit alone without a tag (`mygame-be54531`), and
+	-dirty when its tracked files are changed."""
+	if version is None:
+		vPart = f"{id}-{commit}"
+	elif commits == 0:
+		vPart = f"{id}-{version}"
+	else:
+		vPart = f"{id}-{version}-{commits}-{commit}"
+	return vPart + ("-dirty" if dirty else "")
+
+
 def game_commits():
-	"""Each game that is a repository of its own (cloned into games/<id>) with its commit, and
-	-dirty when its tracked files are changed: `mygame-be54531`."""
+	"""Each game that is a repository of its own (cloned into games/<id>) as `game_part`
+	says it, from its tags named `TAG`X.Y.Z (the game's `TAG`, when it gives one)."""
 	vParts = []
 	for vGame in GAMES:
 		vFolder = ROOT / "games" / vGame.ID
@@ -166,14 +180,23 @@ def game_commits():
 		vHash = run("git", "rev-parse", "--short", "HEAD", cwd=vFolder, check=False, capture=True)
 		if vHash.returncode != 0:
 			continue
-		vClean = run("git", "diff", "--quiet", "HEAD", "--", cwd=vFolder, check=False).returncode == 0
-		vParts.append(f"{vGame.ID}-{vHash.stdout.strip()}{'' if vClean else '-dirty'}")
+		vVersion, vCommits = None, 0
+		vPrefix = getattr(vGame, "TAG", None)
+		if vPrefix:
+			vTag = run("git", "describe", "--tags", "--match", f"{vPrefix}*", "--abbrev=0", cwd=vFolder, check=False, capture=True)
+			if vTag.returncode == 0:
+				vTag = vTag.stdout.strip()
+				vVersion = vTag.removeprefix(vPrefix)
+				vCount = run("git", "rev-list", "--count", f"{vTag}..HEAD", cwd=vFolder, check=False, capture=True)
+				vCommits = int(vCount.stdout.strip() or 0) if vCount.returncode == 0 else 1
+		vDirty = run("git", "diff", "--quiet", "HEAD", "--", cwd=vFolder, check=False).returncode != 0
+		vParts.append(game_part(vGame.ID, vVersion, vCommits, vHash.stdout.strip(), vDirty))
 	return vParts
 
 
 def with_games(version, commits):
-	"""`version` with each game's commit after it (`game_commits`):
-	0.6.0+9-main-362728a.mygame-be54531, or 0.6.0+mygame-be54531 after an exact tag."""
+	"""`version` with each game's part after it (`game_commits`):
+	0.6.0+9-main-362728a.mygame-be54531, or 0.6.0+mygame-0.4.1 when both are exact tags."""
 	if not commits:
 		return version
 	return version + ("." if "+" in version else "+") + ".".join(commits)
@@ -181,8 +204,8 @@ def with_games(version, commits):
 
 def build_version():
 	"""The build version, given to the program as AX_BUILD (gui/build.rs): the shell's
-	(`shell_version`), then the commit of each game that is a repository of its own
-	(0.1.0+25-main-88391af.mygame-be54531). AX_BUILD, when set, wins."""
+	(`shell_version`), then the version or the commit of each game that is a repository of
+	its own (0.1.0+25-main-88391af.mygame-0.4.1-3-be54531). AX_BUILD, when set, wins."""
 	if os.environ.get("AX_BUILD"):
 		return os.environ["AX_BUILD"]
 	return with_games(shell_version(), game_commits())

@@ -23,6 +23,8 @@ NAME may be left out:
 	                the kinds of program that hold it beside other games (desktop, web,
 	                android, ios; all when left out). RANK: its place on the screen that
 	                chooses a game (lower first, 100 when left out)
+	TAG             what its release tags begin with (`mygame-v`): a build's version then
+	                says its version in place of its commit (`ax.py gui version`)
 	selfplay(runs)  its long runs (`runs.say`, `runs.step(name, *command)`, `runs.seed`,
 	                `runs.folder`)
 	PACK            the file its packs are zipped into for a client build, with

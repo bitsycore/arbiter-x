@@ -36,6 +36,12 @@ class BuildVersion(unittest.TestCase):
 		self.assertEqual(BUILD.with_games("0.6.0+9-main-362728a", ["mygame-be54531"]),
 			"0.6.0+9-main-362728a.mygame-be54531")
 
+	def test_a_game_on_its_tag_shows_its_version(self):
+		self.assertEqual(BUILD.game_part("mygame", "0.4.1", 0, "be54531", False), "mygame-0.4.1")
+		self.assertEqual(BUILD.game_part("mygame", "0.4.1", 3, "be54531", False), "mygame-0.4.1-3-be54531")
+		self.assertEqual(BUILD.game_part("mygame", None, 0, "be54531", True), "mygame-be54531-dirty")
+		self.assertEqual(BUILD.game_part("mygame", "0.4.1", 0, "be54531", True), "mygame-0.4.1-dirty")
+
 	def test_an_exact_tag_takes_a_plus(self):
 		self.assertEqual(BUILD.with_games("0.6.0", ["a-1", "b-2-dirty"]), "0.6.0+a-1.b-2-dirty")
 

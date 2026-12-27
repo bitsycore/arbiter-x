@@ -77,9 +77,9 @@ the kernel by path with the version it was written for (`arbiter-x-core = { path
   `ax.py gui ...` copies the shell's program of that platform (`gui/desktop`, `web`,
   `android`, `ios`: a few lines, with Lantern Duel alone) into `target/gui-programs/` with
   every game's `ENTRY` in its `axtable::games!(...)` (`build.py`, `program`; `AX_GAME=ID[,ID]`
-  names the games instead). A build's version is the shell's, then the commit of each game
-  that is a repository of its own (`ax.py gui version`:
-  `0.15.8+15-main-17525e5.mygame-be54531`); a plain `cargo` build shows the shell's alone. No manifest in git names a game that may be missing. What is
+  names the games instead). A build's version is the shell's, then the version of each game
+  that is a repository of its own, from its tags (`ax.py gui version`:
+  `0.16.1+mygame-0.4.1` on both tags, `0.16.1+15-main-17525e5.mygame-0.4.1-3-be54531` after them); a plain `cargo` build shows the shell's alone. No manifest in git names a game that may be missing. What is
   plain UI goes in the kit, what any card game would want goes in the card layer, and only
   what is one game's stays in its client (`docs/gui/CODE.md` section 2).
 - `ax.py`: the one entry for everything outside cargo (`python3 ax.py -h`): `ax.py setup`,
