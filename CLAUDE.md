@@ -182,7 +182,7 @@ failing game prints its own seed. Both run in any terminal and from any director
 command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 - **The client**: `cd gui && cargo test` (the shell, the toolkit, the card layer, the
-  gallery and Lantern Duel's table: 118 tests and two doc tests) and `cargo test` in a
+  gallery and Lantern Duel's table: 119 tests and two doc tests) and `cargo test` in a
   game's `client` (its table's);
   in both, `cargo fmt --all` and clippy (`--workspace --all-targets`); the program with
   every game and the wasm code, which no test links, are compiled by `ax.py gui check`
@@ -206,7 +206,8 @@ command of `ax.py verify` can also be run alone (`tools/verify.py`).
   `ax_kit_cards::sizes` and `ax_kit_cards::theme` for a card table's, a game's own `theme.rs` and
   `sizes.rs` for what only it has); shared elements only from the kit's `ui` (a new one
   goes there first); one gold accent for "you can act here"; card actions by drag
-  and drop only; Inter and Fraunces built in (`gui/ax-kit/assets/fonts/`, OFL). One sound only
+  and drop (a card of the table may also open a menu of what it can do, beside it:
+  `ax_kit_cards::menu`); Inter and Fraunces built in (`gui/ax-kit/assets/fonts/`, OFL). One sound only
   (2026-12-25, the owner's call: more was too much): the game calls you, and the window
   blinks if it is not in front. Apple systems draw with Metal (`gui/src/metal.rs`; `AX_GL=1`
   for OpenGL), the others with OpenGL. Building, packaging and each platform:

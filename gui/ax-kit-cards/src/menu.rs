@@ -1,6 +1,8 @@
 //! A small menu on the table: the answers of one place when a drop or a press there may mean
 //! several things ("Play here", "Hide here"). The game gives the items and says what each
-//! is called; the menu places itself by the pointer, inside the table.
+//! is called; the menu places itself by the pointer, inside the table. A menu may also open
+//! beside a card (what a card on the table can do): it then never covers that card, and its
+//! rows may be taller and drawn by the game (a cost, an effect, why a row cannot be used).
 
 use ax_kit::text::Text;
 use ax_kit::ui::{self, State, Style};
@@ -10,25 +12,88 @@ use skia_safe::{Canvas, Contains, Point, Rect};
 const WIDTH: f32 = 380.0;
 const ROW: f32 = 32.0;
 
-/// A menu opened at a point of the table.
+/// How far a menu stands from the card it opened beside.
+const BESIDE: f32 = 14.0;
+
+/// A menu opened at a point of the table, or beside a card.
 #[derive(Debug, Clone)]
 pub struct Menu<I> {
 	pub at: Point,
 	pub items: Vec<I>,
+	/// The card it is about: the menu stands beside it and never covers it.
+	pub beside: Option<Rect>,
+	/// Each row's height (its button is 4 less).
+	pub row: f32,
 }
 
 impl<I> Menu<I> {
-	/// Each item's row, on a table `width` by `height`: beside the point, kept on the table.
+	/// A menu at the pointer.
+	pub fn at(at: Point, items: Vec<I>) -> Self {
+		Menu {
+			at,
+			items,
+			beside: None,
+			row: ROW,
+		}
+	}
+
+	/// A menu beside `card`, with rows `row` high.
+	pub fn beside(card: Rect, items: Vec<I>, row: f32) -> Self {
+		Menu {
+			at: card.center(),
+			items,
+			beside: Some(card),
+			row,
+		}
+	}
+
+	/// Each item's row, on a table `width` by `height`: beside the point or the card, kept
+	/// on the table.
 	pub fn rows(&self, width: f32, height: f32) -> impl ExactSizeIterator<Item = Rect> + use<I> {
 		let count = self.items.len();
+		let step = self.row;
 		let wide = WIDTH.min(width - 20.0);
-		let total = ROW * count as f32;
-		let left = (self.at.x + 10.0).min(width - wide - 10.0);
+		let total = step * count as f32;
 		// The top wins where the menu is taller than the table.
-		let top = (self.at.y - total / 2.0)
-			.min(height - total - 10.0)
-			.max(10.0);
-		(0..count).map(move |row| Rect::from_xywh(left, top + row as f32 * ROW, wide, ROW - 4.0))
+		let middle = |y: f32| (y - total / 2.0).min(height - total - 10.0).max(10.0);
+		let (left, top) = match self.beside {
+			None => (
+				(self.at.x + 10.0).min(width - wide - 10.0),
+				middle(self.at.y),
+			),
+			// Right of the card, else left of it, else above or below it.
+			Some(card) if card.right + BESIDE + wide <= width - 10.0 => {
+				(card.right + BESIDE, middle(card.center_y()))
+			}
+			Some(card) if card.left - BESIDE - wide >= 10.0 => {
+				(card.left - BESIDE - wide, middle(card.center_y()))
+			}
+			Some(card) => {
+				let left = (card.center_x() - wide / 2.0)
+					.min(width - wide - 10.0)
+					.max(10.0);
+				let above = card.top - BESIDE - total;
+				if above >= 10.0 {
+					(left, above)
+				} else {
+					(
+						left,
+						(card.bottom + BESIDE).min(height - total - 10.0).max(10.0),
+					)
+				}
+			}
+		};
+		(0..count).map(move |row| Rect::from_xywh(left, top + row as f32 * step, wide, step - 4.0))
+	}
+
+	/// The menu's frame, as drawn.
+	pub fn frame(&self, width: f32, height: f32) -> Option<Rect> {
+		let mut rows = self.rows(width, height);
+		let first = rows.next()?;
+		let last = rows.last().unwrap_or(first);
+		Some(
+			Rect::from_ltrb(first.left, first.top, last.right, last.bottom).with_outset((8.0, 8.0)),
+		)
 	}
 
 	/// The item whose row holds the point.
@@ -48,15 +113,8 @@ impl<I> Menu<I> {
 		pointer: Option<Point>,
 		label: impl Fn(&I) -> &str,
 	) {
-		let mut rows = self.rows(width, height);
-		if let Some(first) = rows.next() {
-			let last = rows.last().unwrap_or(first);
-			ui::panel(
-				canvas,
-				Rect::from_ltrb(first.left, first.top, last.right, last.bottom)
-					.with_outset((8.0, 8.0)),
-				true,
-			);
+		if let Some(frame) = self.frame(width, height) {
+			ui::panel(canvas, frame, true);
 		}
 		for (rect, item) in self.rows(width, height).zip(&self.items) {
 			let hover = pointer.is_some_and(|point| rect.contains(point));
@@ -73,16 +131,50 @@ impl<I> Menu<I> {
 	}
 }
 
+impl<I> Menu<I> {
+	/// The menu with rows the game fills, with no panel behind them (the rows read by
+	/// themselves beside their card): a button a row with no label, lit
+	/// under `pointer` when `enabled` says the row can be picked; `content` then draws in each
+	/// row (given whether it is lit).
+	pub fn draw_rows(
+		&self,
+		text: &Text,
+		canvas: &Canvas,
+		(width, height): (f32, f32),
+		pointer: Option<Point>,
+		enabled: impl Fn(&I) -> bool,
+		mut content: impl FnMut(&I, Rect, bool),
+	) {
+		for (rect, item) in self.rows(width, height).zip(&self.items) {
+			let on = enabled(item);
+			let hover = on && pointer.is_some_and(|point| rect.contains(point));
+			ui::button(
+				text,
+				canvas,
+				rect,
+				"",
+				Style::Normal,
+				State {
+					hover,
+					disabled: !on,
+					..State::default()
+				},
+			);
+			if on {
+				ui::answer_mark(canvas, rect, hover);
+			}
+			content(item, rect, hover);
+		}
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
 
 	#[test]
 	fn a_menu_stays_on_the_table_and_picks_its_rows() {
-		let menu = Menu {
-			at: Point::new(1590.0, 895.0),
-			items: vec!["play", "hide", "move"],
-		};
+		let menu = Menu::at(Point::new(1590.0, 895.0), vec!["play", "hide", "move"]);
 		let rows: Vec<Rect> = menu.rows(1600.0, 900.0).collect();
 		assert_eq!(rows.len(), 3);
 		assert!(
@@ -92,5 +184,31 @@ mod tests {
 		let second = rows[1].center();
 		assert_eq!(menu.pick(second, 1600.0, 900.0), Some(&"hide"));
 		assert_eq!(menu.pick(Point::new(5.0, 5.0), 1600.0, 900.0), None);
+	}
+
+	#[test]
+	fn a_menu_beside_a_card_never_covers_it() {
+		let table = Rect::from_wh(1600.0, 900.0);
+		let cards = [
+			Rect::from_xywh(700.0, 400.0, 90.0, 126.0),
+			// No room at its right: the menu goes left.
+			Rect::from_xywh(1480.0, 700.0, 90.0, 126.0),
+			Rect::from_xywh(10.0, 10.0, 90.0, 126.0),
+		];
+		for card in cards {
+			let menu = Menu::beside(card, vec!["one", "two", "three"], 44.0);
+			let frame = menu.frame(1600.0, 900.0).unwrap();
+			assert!(!frame.intersects(card), "{frame:?} covers {card:?}");
+			assert!(table.contains(frame), "{frame:?} leaves the table");
+			let rows: Vec<Rect> = menu.rows(1600.0, 900.0).collect();
+			assert_eq!(rows[0].height(), 40.0);
+			assert_eq!(menu.pick(rows[2].center(), 1600.0, 900.0), Some(&"three"));
+		}
+		// A phone: no room on either side, the menu stands above or below the card.
+		let card = Rect::from_xywh(150.0, 500.0, 90.0, 126.0);
+		let menu = Menu::beside(card, vec!["one", "two"], 48.0);
+		let frame = menu.frame(390.0, 844.0).unwrap();
+		assert!(!frame.intersects(card));
+		assert!(frame.bottom <= card.top);
 	}
 }
