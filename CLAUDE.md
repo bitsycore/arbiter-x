@@ -33,7 +33,7 @@ game's rules build into `target`, the clients into `target/gui` (`.cargo/config.
 the root, in `gui` and in a table's folder). A cargo command for a game's crates runs in
 `games/<id>`, or from the root with `--manifest-path games/<id>/Cargo.toml`. A game names
 the kernel by path with the version it was written for (`arbiter-x-core = { path =
-"../../core", version = "0.7" }`): Cargo refuses another.
+"../../core", version = "0.8" }`): Cargo refuses another.
 
 - `core/`: the generic kernel (`arbiter-x-core`: `Engine`, `Ruleset`, `Pending`, journal,
   undo, policies, table edits, `Sim`, `search`, the state revisions, a kept hash: `Hashed`) and the card vocabulary
@@ -190,9 +190,9 @@ command of `ax.py verify` can also be run alone (`tools/verify.py`).
   its tools are missing) and built by `ax.py gui desktop` and `ax.py gui web`; screenshots (`AxTable --game ID --shot FILE.png`; the gallery: `cargo run -p
   ax-kit-demo`, `--shot` too).
 
-## Status (numbers of 2026-12-26)
+## Status (numbers of 2026-12-28)
 
-- Latest tags: `gui-v0.16.3`, `core-v0.7.3`, `server-relay-v0.7.0` (a game's: its notes).
+- Latest tags: `gui-v0.17.0`, `core-v0.8.0`, `server-relay-v0.7.0` (a game's: its notes).
 - **Games**: Lantern Duel, the example, and the games cloned into `games/`. AxTable holds
   every game found and asks which at its start when there are several; `--game ID` opens
   one, and a build can hold some only (`AX_GAME=ID[,ID] python3 ax.py gui desktop`; `cd gui

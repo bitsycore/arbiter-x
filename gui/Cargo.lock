@@ -34,7 +34,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-core"
-version = "0.7.3"
+version = "0.8.0"
 dependencies = [
  "rand_chacha",
  "rand_core",
@@ -101,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "axtable"
-version = "0.16.3"
+version = "0.17.0"
 dependencies = [
  "arbiter-x-core",
  "arbiter-x-lantern",
@@ -126,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "axtable-android"
-version = "0.16.3"
+version = "0.17.0"
 dependencies = [
  "axtable",
  "axtable-lantern",
@@ -134,7 +134,7 @@ dependencies = [
 
 [[package]]
 name = "axtable-desktop"
-version = "0.16.3"
+version = "0.17.0"
 dependencies = [
  "axtable",
  "axtable-lantern",
@@ -143,7 +143,7 @@ dependencies = [
 
 [[package]]
 name = "axtable-ios"
-version = "0.16.3"
+version = "0.17.0"
 dependencies = [
  "axtable",
  "axtable-lantern",
@@ -163,7 +163,7 @@ dependencies = [
 
 [[package]]
 name = "axtable-web"
-version = "0.16.3"
+version = "0.17.0"
 dependencies = [
  "axtable",
  "axtable-lantern",
