@@ -47,7 +47,7 @@ Run it as a user of its own with no rights (systemd: `DynamicUser=yes`, `NoNewPr
 open at that moment, as JSON:
 
 ```
-{"server":"0.7.0","protocol":5,"up":86400,"connections":4,"addresses":3,
+{"server":"0.7.0","protocol":6,"up":86400,"connections":4,"addresses":3,
  "open":1,"games":1,
  "rooms":[{"name":"Friends only","locked":true,"age":42}],
  "playing":[{"here":2,"age":613}]}

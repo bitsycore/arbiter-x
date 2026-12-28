@@ -95,7 +95,8 @@ impl<R: Ruleset> Prior<R> for AsListed {
 pub struct Budget {
 	/// Answers applied, all passes together.
 	pub nodes: u32,
-	/// Time, when playing against a person (not read in a browser: nodes only there).
+	/// Time, when playing against a person, read on the bot's clock (`SearchBot::timed_by`;
+	/// with none, as in a browser by default, nodes only).
 	pub time: Option<std::time::Duration>,
 	/// The most answers tried at one decision.
 	pub widest: u32,

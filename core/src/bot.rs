@@ -6,11 +6,11 @@ use std::ops::ControlFlow;
 
 use crate::{Engine, GameRng, Pending, PlayerId, Policy, Ruleset, Viewer};
 
-/// Anything that can answer a decision: UI, bot, network peer, AI agent.
 /// Asked by a decider while it thinks: true once its answer is no longer wanted (the question
 /// was taken back), and it gives up at once.
 pub type Stop = std::sync::Arc<dyn Fn() -> bool + Send + Sync>;
 
+/// Anything that can answer a decision: UI, bot, network peer, AI agent.
 pub trait Decider<R: Ruleset> {
 	/// Returns the index of the chosen option in `legal` (never empty).
 	fn decide(&mut self, view: &R::View, legal: &[R::Choice]) -> usize;

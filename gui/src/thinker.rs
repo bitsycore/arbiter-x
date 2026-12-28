@@ -18,7 +18,7 @@ use arbiter_x_core::{Decider, Ruleset, Sim};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
-/// How many bots a brain keeps (the two seats, the hints, one more).
+/// How many bots a brain keeps (the two seats, and two more).
 const BOTS_KEPT: usize = 4;
 
 /// How long a bot apart may stay silent before it is told to answer with what it has; after
