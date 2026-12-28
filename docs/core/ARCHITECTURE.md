@@ -104,7 +104,8 @@ within a `Budget`; it is anytime. `SearchBot` searches on a few imagined worlds,
 answer best on average and can explain it (`Explanation`); a `Level` is how weak it is made.
 Scores are whole numbers and a budget in nodes reads no clock, so a seed gives the same game
 everywhere. A budget in time lets a first line end, up to four times that time, then the
-search stops with what it has. A host can end a search early: `Decider::stop_when` gives a
+search stops with what it has; it is read on the system's clock, or on the one a host
+gives where there is none (`SearchBot::timed_by`: a browser). A host can end a search early: `Decider::stop_when` gives a
 bot a `Stop` (a function another thread may answer), read every 16 nodes; a search that was
 told to stop keeps no plan.
 

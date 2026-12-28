@@ -613,6 +613,33 @@ fn a_search_told_to_stop_gives_up_at_once() {
 	assert!(said.nodes > 16, "{} nodes", said.nodes);
 }
 
+/// A bot reads its budget of time on the clock its host gives (a browser has no other).
+#[test]
+fn a_bot_reads_its_time_on_the_clock_it_is_given() {
+	use std::sync::atomic::{AtomicU64, Ordering};
+	static READ: AtomicU64 = AtomicU64::new(0);
+	// Each reading is a second later: the first one after the start is past every limit.
+	fn clock() -> std::time::Duration {
+		std::time::Duration::from_secs(READ.fetch_add(1, Ordering::Relaxed))
+	}
+	let hurried = Level {
+		name: "hurried",
+		budget: Budget {
+			time: Some(std::time::Duration::from_millis(5)),
+			deepest: 0,
+			..Budget::nodes(u32::MAX / 8)
+		},
+		..SKILLED
+	};
+	let game = Engine::new(Harvest, (), 3, Policy::solo()).unwrap();
+	let mut bot = SearchBot::new(Worth, AsListed, hurried, 9).timed_by(clock);
+	let view = game.view(Viewer::Player(PlayerId(0)));
+	let legal = game.legal_choices(PlayerId(0));
+	let index = bot.decide_with(&view, &legal, &|seed| game.imagine(PlayerId(0), seed));
+	assert!(index < legal.len());
+	assert!(READ.load(Ordering::Relaxed) >= 2);
+}
+
 /// The clock ends a search that found no line yet, after four times its budget of time.
 #[test]
 fn the_clock_ends_a_search_with_no_line() {

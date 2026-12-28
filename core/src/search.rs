@@ -21,6 +21,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
+use std::time::Duration;
 
 use crate::{Decider, GameRng, Pending, PlayerId, QuickHasher, Ruleset, Sim};
 
@@ -176,9 +177,9 @@ struct Search<'a, R: Ruleset> {
 	prior: &'a dyn Prior<R>,
 	budget: Budget,
 	nodes: u32,
-	/// When the time is over, and four times that: the search ends there even with no line.
-	#[cfg(not(target_arch = "wasm32"))]
-	deadline: Option<(std::time::Instant, std::time::Instant)>,
+	/// When the time is over, and four times that, by the clock: the search ends there even
+	/// with no line.
+	deadline: Option<(Clock, Duration, Duration)>,
 	late: bool,
 	/// The answer is no longer wanted, or four budgets of time went by: nothing more is tried.
 	over: bool,
@@ -212,9 +213,8 @@ impl<R: Ruleset> Search<'_, R> {
 				self.over = true;
 				return true;
 			}
-			#[cfg(not(target_arch = "wasm32"))]
-			if let Some((deadline, last)) = self.deadline {
-				let now = std::time::Instant::now();
+			if let Some((clock, deadline, last)) = self.deadline {
+				let now = clock();
 				if now >= last {
 					self.over = true;
 					return true;
@@ -417,7 +417,7 @@ pub fn turn_search<R: Ruleset>(
 		false,
 		&[],
 		&mut HashMap::new(),
-		None,
+		Watch::timed(),
 	)
 }
 
@@ -436,8 +436,39 @@ pub fn turn_search_ends<R: Ruleset>(
 		true,
 		&[],
 		&mut HashMap::new(),
-		None,
+		Watch::timed(),
 	)
+}
+
+/// A clock: the time since a moment of its own.
+pub type Clock = fn() -> Duration;
+
+/// The system's clock. A browser has none (`std::time::Instant` is missing there): its host
+/// gives one (`SearchBot::timed_by`), and without it a budget's time is not read.
+#[cfg(not(target_arch = "wasm32"))]
+const CLOCK: Option<Clock> = Some(|| {
+	static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+	START.get_or_init(std::time::Instant::now).elapsed()
+});
+#[cfg(target_arch = "wasm32")]
+const CLOCK: Option<Clock> = None;
+
+/// What a search asks as it goes.
+#[derive(Clone, Copy)]
+struct Watch<'a> {
+	/// True ends it at once.
+	stop: Option<&'a (dyn Fn() -> bool + Send + Sync)>,
+	clock: Option<Clock>,
+}
+
+impl Watch<'_> {
+	/// Nothing to stop it but its budget, read on the system's clock.
+	fn timed() -> Self {
+		Watch {
+			stop: None,
+			clock: CLOCK,
+		}
+	}
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -451,8 +482,7 @@ fn search_turn<R: Ruleset>(
 	visited: &[u64],
 	// What states asked this player in earlier searches with this prior.
 	asked: &mut AskedTable<R>,
-	// Asked as it goes: true ends it at once.
-	stop: Option<&(dyn Fn() -> bool + Send + Sync)>,
+	watch: Watch<'_>,
 ) -> Option<Found<R>> {
 	let Pending::Awaiting { player, decision } = root.pending() else {
 		return None;
@@ -473,14 +503,13 @@ fn search_turn<R: Ruleset>(
 		prior,
 		budget,
 		nodes: 0,
-		#[cfg(not(target_arch = "wasm32"))]
-		deadline: budget.time.map(|time| {
-			let now = std::time::Instant::now();
-			(now + time, now + time * 4)
+		deadline: budget.time.zip(watch.clock).map(|(time, clock)| {
+			let now = clock();
+			(clock, now + time, now + time * 4)
 		}),
 		late: false,
 		over: false,
-		stop,
+		stop: watch.stop,
 		free: true,
 		cut: false,
 		known: HashMap::new(),
@@ -683,6 +712,8 @@ pub struct SearchBot<R: Ruleset, E, P> {
 	otherwise: Option<Box<dyn Decider<R>>>,
 	/// Asked during a search: its answer is no longer wanted.
 	stop: Option<crate::bot::Stop>,
+	/// What a budget in time is read on (none: the budget's time is not read).
+	clock: Option<Clock>,
 }
 
 impl<R: Ruleset, E: Evaluator<R>, P: Prior<R>> SearchBot<R, E, P> {
@@ -701,7 +732,15 @@ impl<R: Ruleset, E: Evaluator<R>, P: Prior<R>> SearchBot<R, E, P> {
 			asked_by: None,
 			otherwise: None,
 			stop: None,
+			clock: CLOCK,
 		}
+	}
+
+	/// The clock a budget in time is read on, where the system has none (a browser).
+	#[must_use]
+	pub fn timed_by(mut self, clock: Clock) -> Self {
+		self.clock = Some(clock);
+		self
 	}
 
 	/// The decider that answers when no world can be searched (else: the first legal answer).
@@ -890,7 +929,10 @@ impl<R: Ruleset, E: Evaluator<R>, P: Prior<R>> SearchBot<R, E, P> {
 				self.level.reply > 0,
 				&self.visited,
 				&mut self.asked,
-				self.stop.as_deref(),
+				Watch {
+					stop: self.stop.as_deref(),
+					clock: self.clock,
+				},
 			);
 			if self.level.rethink {
 				self.visited.push(state_key::<R>(sim.state()));
