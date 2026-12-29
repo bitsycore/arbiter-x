@@ -1,9 +1,11 @@
-//! What players report: some text a client sends, kept zipped in a folder of the server's
+//! What players report: a few files of text a client sends, kept zipped in a folder of the server's
 //! (`Limits::reports`; without one, every report is refused).
 //!
 //! The server knows it as "bug report data" and never what is in it: it is not parsed. What
 //! is kept is text and nothing else (`clean`), in a zip the server makes, under a name the
-//! server makes: no word of a client is ever part of a path. No address is kept with it.
+//! server makes. The files in it have the names the client gave, only if they are plain ones
+//! (`is_file_name`): never a path, never a kind of file that a click would run. No address
+//! is kept with it.
 
 use std::fs::{File, OpenOptions};
 use std::io::{Error, ErrorKind, Write};
@@ -12,6 +14,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use futures_util::{SinkExt, StreamExt};
+use serde::Deserialize;
 use tokio::sync::Semaphore;
 use tokio::time::{Instant, timeout_at};
 use tokio_tungstenite::tungstenite::Message;
@@ -21,8 +24,59 @@ use crate::{Limits, Shared, Socket, answer_and_close, is_unseen, refuse};
 /// The frames one report may come in: far more than a client needs, too few to be a flood.
 const FRAMES: usize = 256;
 
-/// The one file of a report's zip.
-const INSIDE: &str = "report.txt";
+/// The files of one report, and the letters of a file's name before its ending.
+const FILES: usize = 8;
+const NAME: usize = 32;
+
+/// The endings a file's name may have: text, and a game a client exported (text too).
+const ENDINGS: [&str; 3] = ["txt", "json", "axgame"];
+
+/// A file of a report, as a client says it before it sends them all.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Announced {
+	name: String,
+	bytes: usize,
+}
+
+/// Whether `files` may be a report's: a few, each with something in it and a plain name of
+/// its own.
+pub(crate) fn well_said(files: &[Announced]) -> bool {
+	(1..=FILES).contains(&files.len())
+		&& files.iter().enumerate().all(|(at, file)| {
+			file.bytes > 0
+				&& is_file_name(&file.name)
+				&& files[..at].iter().all(|other| other.name != file.name)
+		})
+}
+
+/// The bytes of all of `files`.
+pub(crate) fn total(files: &[Announced]) -> usize {
+	files
+		.iter()
+		.fold(0, |total, file| total.saturating_add(file.bytes))
+}
+
+/// Whether `name` may be a file's in a zip: small letters, digits and dashes, then one of
+/// `ENDINGS`. No path can be written with those; the names Windows keeps for its devices are
+/// refused too.
+fn is_file_name(name: &str) -> bool {
+	let Some((stem, ending)) = name.split_once('.') else {
+		return false;
+	};
+	let device = matches!(stem, "con" | "prn" | "aux" | "nul")
+		|| ["com", "lpt"].iter().any(|port| {
+			stem.strip_prefix(port).is_some_and(|number| {
+				number.len() == 1 && number.bytes().all(|byte| byte.is_ascii_digit())
+			})
+		});
+	(1..=NAME).contains(&stem.len())
+		&& stem
+			.bytes()
+			.all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+		&& !device
+		&& ENDINGS.contains(&ending)
+}
 
 /// What the reports of a server share.
 pub(crate) struct Reports {
@@ -41,9 +95,11 @@ impl Reports {
 	}
 }
 
-/// Takes a report of `bytes` bytes from a client that asked to send one, and answers it.
-pub(crate) async fn receive(shared: &Arc<Shared>, socket: &mut Socket, bytes: usize) {
+/// Takes a report of these files (`well_said`) from a client that asked to send one, and
+/// answers it. They come one after the other, as one text.
+pub(crate) async fn receive(shared: &Arc<Shared>, socket: &mut Socket, files: Vec<Announced>) {
 	let limits = &shared.limits;
+	let bytes = total(&files);
 	let Ok(_place) = shared.reports.places.try_acquire() else {
 		return refuse(socket, "the server is busy: try again in a minute").await;
 	};
@@ -79,7 +135,7 @@ pub(crate) async fn receive(shared: &Arc<Shared>, socket: &mut Socket, bytes: us
 				.writing
 				.lock()
 				.unwrap_or_else(PoisonError::into_inner);
-			keep(&shared.limits, &clean(&text))
+			keep(&shared.limits, &split(&text, files)?)
 		})
 		.await
 	};
@@ -88,6 +144,9 @@ pub(crate) async fn receive(shared: &Arc<Shared>, socket: &mut Socket, bytes: us
 		Ok(Err(error)) if error.kind() == ErrorKind::InvalidData => {
 			refuse(socket, "unreadable report").await;
 		}
+		Ok(Err(error)) if error.kind() == ErrorKind::InvalidInput => {
+			refuse(socket, "a report is text only").await;
+		}
 		Ok(Err(error)) if error.kind() == ErrorKind::StorageFull => {
 			refuse(socket, "the server can keep no more reports").await;
 		}
@@ -95,8 +154,40 @@ pub(crate) async fn receive(shared: &Arc<Shared>, socket: &mut Socket, bytes: us
 	}
 }
 
-/// The text of a report with only what can be read in it: no control character but the end
-/// of a line and the tab (none that drives a terminal), no mark that hides or turns text.
+/// Each file's name and its cleaned text, cut from the whole. Unreadable (`InvalidData`): a
+/// cut inside a letter, a file with nothing left in it. No text (`InvalidInput`): `is_text`.
+fn split(text: &str, files: Vec<Announced>) -> std::io::Result<Vec<(String, String)>> {
+	let mut rest = text;
+	files
+		.into_iter()
+		.map(|file| {
+			let (part, after) = rest
+				.split_at_checked(file.bytes)
+				.ok_or(ErrorKind::InvalidData)?;
+			rest = after;
+			if !is_text(part) {
+				return Err(ErrorKind::InvalidInput.into());
+			}
+			let part = clean(part);
+			if part.trim().is_empty() {
+				return Err(ErrorKind::InvalidData.into());
+			}
+			Ok((file.name, part))
+		})
+		.collect()
+}
+
+/// Whether a file is text (what came is UTF-8 already): no control character but the end of a
+/// line and the tab. A program, an archive or a picture holds others from its first bytes,
+/// and so does what drives a terminal.
+fn is_text(text: &str) -> bool {
+	!text
+		.chars()
+		.any(|letter| letter.is_control() && !matches!(letter, '\n' | '\r' | '\t'))
+}
+
+/// A file's text with only what is read in it: its lines end the one way, and no mark hides
+/// or turns what is around it.
 fn clean(text: &str) -> String {
 	text.chars()
 		.filter(|&letter| matches!(letter, '\n' | '\t') || !is_unseen(letter))
@@ -105,19 +196,17 @@ fn clean(text: &str) -> String {
 
 /// Writes a report in the folder, if the folder has room for it. Written under another name
 /// first: whoever reads the folder never finds half a zip.
-fn keep(limits: &Limits, text: &str) -> std::io::Result<()> {
-	if text.trim().is_empty() {
-		return Err(ErrorKind::InvalidData.into());
-	}
+fn keep(limits: &Limits, inside: &[(String, String)]) -> std::io::Result<()> {
 	let folder = limits.reports.as_deref().ok_or(ErrorKind::NotFound)?;
 	let (files, held) = held(folder)?;
 	// Counted as it comes: its zip is smaller, or larger by a few bytes.
-	if files >= limits.reports_files || held + text.len() as u64 > limits.reports_bytes {
+	let bytes: u64 = inside.iter().map(|(_, text)| text.len() as u64).sum();
+	if files >= limits.reports_files || held + bytes > limits.reports_bytes {
 		return Err(ErrorKind::StorageFull.into());
 	}
 	let name = new_name()?;
 	let part = folder.join(format!("{name}.part"));
-	let written = write_zip(&part, text)
+	let written = write_zip(&part, inside)
 		.and_then(|()| std::fs::rename(&part, folder.join(format!("{name}.zip"))));
 	if written.is_err() {
 		let _ = std::fs::remove_file(&part);
@@ -136,13 +225,16 @@ fn held(folder: &Path) -> std::io::Result<(usize, u64)> {
 	Ok((files, bytes))
 }
 
-fn write_zip(path: &Path, text: &str) -> std::io::Result<()> {
+fn write_zip(path: &Path, inside: &[(String, String)]) -> std::io::Result<()> {
 	let file: File = OpenOptions::new().write(true).create_new(true).open(path)?;
 	let mut zip = zip::ZipWriter::new(file);
 	let options = zip::write::SimpleFileOptions::default()
 		.compression_method(zip::CompressionMethod::Deflated);
-	zip.start_file(INSIDE, options).map_err(Error::other)?;
-	zip.write_all(text.as_bytes())?;
+	for (name, text) in inside {
+		zip.start_file(name.as_str(), options)
+			.map_err(Error::other)?;
+		zip.write_all(text.as_bytes())?;
+	}
 	zip.finish().map_err(Error::other)?.sync_all()
 }
 
@@ -194,8 +286,62 @@ mod tests {
 			clean("two\nlines\tand é, 日本 🎴"),
 			"two\nlines\tand é, 日本 🎴"
 		);
-		assert_eq!(clean("a\u{0}b\u{1b}[31mc\r\nd\u{9b}e\u{7f}"), "ab[31mc\nde");
+		assert_eq!(clean("a\r\nb"), "a\nb");
 		assert_eq!(clean("x\u{202E}y\u{200B}z\u{FEFF}\u{2066}"), "xyz");
+	}
+
+	#[test]
+	fn what_is_no_text_is_told() {
+		assert!(is_text("two\r\nlines\tand é, 日本 🎴 {\"a\":[1]}"));
+		for bad in [
+			"a\0",
+			"\u{1b}[31m",
+			"\u{9b}2J",
+			"\u{7f}",
+			"\u{8}",
+			"PK\u{3}\u{4}",
+		] {
+			assert!(!is_text(bad), "{bad:?}");
+		}
+	}
+
+	#[test]
+	fn a_file_of_a_report_has_a_plain_name() {
+		for good in [
+			"message.txt",
+			"info.txt",
+			"game.axgame",
+			"a-1.json",
+			"comm.txt",
+		] {
+			assert!(is_file_name(good), "{good}");
+		}
+		let long = format!("{}.txt", "a".repeat(33));
+		for bad in [
+			"",
+			"message",
+			".txt",
+			"message.",
+			"../message.txt",
+			"a/b.txt",
+			"a\\b.txt",
+			"c:a.txt",
+			"a.b.txt",
+			"a.txt.exe",
+			"run.bat",
+			"run.sh",
+			"page.html",
+			"Message.txt",
+			"a b.txt",
+			"é.txt",
+			"a\0.txt",
+			"nul.txt",
+			"com1.txt",
+			"lpt9.json",
+			&long,
+		] {
+			assert!(!is_file_name(bad), "{bad}");
+		}
 	}
 
 	#[test]

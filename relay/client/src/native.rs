@@ -370,10 +370,10 @@ impl<M: Talk> Host<M> {
 pub struct Report(Sending<Conn>);
 
 impl Report {
-	/// Sends `text` (`REPORT_MAX` bytes at most) to the server at `address`.
-	pub fn send(address: &str, text: String) -> Result<Report, String> {
+	/// Sends these files (`REPORT_MAX` bytes in all at most) to the server at `address`.
+	pub fn send(address: &str, files: &[crate::ReportFile]) -> Result<Report, String> {
 		let address = crate::server_address(address)?;
-		Ok(Report(Sending::open(&address, text)?))
+		Ok(Report(Sending::open(&address, files)?))
 	}
 
 	/// Whether the server kept it, or nothing yet.

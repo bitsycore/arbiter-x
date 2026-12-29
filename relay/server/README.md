@@ -49,16 +49,21 @@ missing). Without the flag every report is refused.
 
 ```
 report-20261229-141503-0a1b2c3d.zip     the time it came (UTC), eight random digits
-└─ report.txt                           what the client sent, as text
+├─ message.txt                          the files the client sent, as text
+├─ info.txt
+└─ game.axgame
 ```
 
-To the server a report is some text and no more: it does not parse it, and does not know what
-it is about. What it keeps is made safe to open: no control character but the end of a line
-and the tab, no mark that hides or turns text. The name is the server's own, and nothing it
-knows of the sender (an address) is kept. **What is in it is still a stranger's words**: read
-it as text, run nothing from it, and show it on a page as text, never as HTML. It holds what
-players send of themselves: keep the folder private, and delete what is dealt with (a full
-folder refuses the next ones).
+To the server a report is a few files of text and no more: it does not parse them, and does
+not know what they are about (the names above are AxTable's). A name is small letters,
+digits and dashes, then `.txt`, `.json` or `.axgame`: no path, and nothing a click would
+run. **Only text is kept**: a binary frame, bytes that are not UTF-8 or a control character
+other than the end of a line and the tab (every program, archive and picture holds some)
+refuse the whole report. Marks that hide or turn text are removed. The zip's name is the
+server's own, and nothing it knows of the sender (an address) is kept. **What is in it is
+still a stranger's words**: read it as text, run nothing from it, and show it on a page as
+text, never as HTML. It holds what players send of themselves: keep the folder private, and
+delete what is dealt with (a full folder refuses the next ones).
 
 ### What is open now, for the machine's own panel
 
@@ -139,11 +144,11 @@ Text frames of JSON over one WebSocket.
    asks when its line has been silent (AxTable: 10 seconds), and takes a line that does
    not answer for dead: a browser cannot ping and is told late that a connection died.
    The frame is compared whole, never read, and counts as any frame does (the rate).
-6. **A bug report**: `{"v":6,"report":BYTES}`, with nothing else, asks to send one of that
-   many bytes. The server answers `{"ready":true}`; the client sends exactly that many, as
-   text frames; the server answers `{"reported":true}` once it is kept, and closes. More
-   bytes than said, an empty frame, a binary one or more than 256 frames: refused, and
-   nothing is kept.
+6. **A bug report**: `{"v":6,"report":[{"name":"message.txt","bytes":N},…]}`, with nothing
+   else, asks to send a report of those files. The server answers `{"ready":true}`; the
+   client sends their texts one after the other, exactly that many bytes, as text frames;
+   the server answers `{"reported":true}` once it is kept, and closes. More bytes than said,
+   an empty frame, a binary one or more than 256 frames: refused, and nothing is kept.
 7. Anything refused is answered `{"error":"…"}` and the connection is closed. The text is
    one of the server's own fixed sentences, never something a client sent. (A room's name
    in a list is the one text of a client the server itself sends to another.)
@@ -182,7 +187,7 @@ All in `Limits` (`src/lib.rs`), with these defaults:
 | Codes one address may try (joining, a wrong password, coming back with a wrong code, id or key, or opening a game again) | 10 a minute |
 | A room's name, its password | 24 characters, 32 bytes |
 | Rooms in a list, lists one address may ask | 50, 30 a minute |
-| A bug report | 2 MiB, 60 seconds |
+| A bug report | 8 files, 2 MiB in all, 60 seconds; a file's name 32 letters |
 | Bug reports from one address, from everyone (sent whole or not) | 5 an hour, 100 an hour |
 | Bug reports received at once | 8 |
 | The folder of bug reports | 5,000 files, 512 MiB: then refused |
@@ -209,7 +214,7 @@ well: 128 random bits, under the same limit on tries.
 - **It logs one line at its start and nothing after**: no address, no code, no message.
 - **Errors are fixed sentences**, so a client can't make the server say something to the
   other player.
-- Tests (`tests/relay.rs`, 41; rooms: a list holds names and never a password, a locked room opens only with its password, passwords and lists are not tried at will, names and passwords out of shape are refused): two players meet and talk both ways; wrong, malformed and
+- Tests (`tests/relay.rs`, 42; rooms: a list holds names and never a password, a locked room opens only with its password, passwords and lists are not tried at will, names and passwords out of shape are refused): two players meet and talk both ways; wrong, malformed and
   used codes; an unreadable first frame in eleven shapes; another version told which of the two is older, with the server's version and nothing of what the hello held, a version that is no number refused as unreadable; frames too large and binary frames;
   a flood; silence at each stage, and a quiet connection that answers pings kept; the limit
   on tries, per address and in all; random bytes in place of the handshake, of the first
@@ -224,8 +229,9 @@ well: 128 random bits, under the same limit on tries.
   no game is opened long after the start, for a code out of shape, on a code a host waits
   on or over a game going on; opening counts as a code tried; a game opened again that
   nobody joins is forgotten at its time. A bug report: kept zipped and
-  whole, as text only, never under a name a client chose; refused out of shape, too large,
-  longer than said, in too many pieces, binary, too slow, too many (from one address, from
+  whole, as text only, never under a name a client chose, its files apart; refused with a
+  file named as a path, a program or a device; refused out of shape, too large,
+  longer than said, in too many pieces, binary (said to be or not), too slow, too many (from one address, from
   everyone, at once), with the folder full or none given. The server goes on serving after
   each.
 

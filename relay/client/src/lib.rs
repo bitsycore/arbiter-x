@@ -40,7 +40,7 @@ mod steady;
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::{Host, Join, Link, Report, Rooms};
 mod report;
-pub use report::REPORT_MAX;
+pub use report::{REPORT_MAX, ReportFile};
 pub use steady::{Kept, Standing};
 #[cfg(target_arch = "wasm32")]
 mod web;

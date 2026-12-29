@@ -1,5 +1,5 @@
-//! A bug report sent to the common server, once: one connection that says how many bytes it
-//! will send, sends them when the server is ready, and ends with its answer. The server keeps
+//! A bug report sent to the common server, once: one connection that says which files it
+//! will send, sends them one after the other when the server is ready, and ends with its answer. The server keeps
 //! it as text and knows nothing of what it says (`relay/server/src/reports.rs`).
 
 use std::time::Duration;
@@ -15,20 +15,29 @@ const PART: usize = 48 << 10;
 /// How long it may take in all: a little more than the server allows.
 const GIVE_UP: Duration = Duration::from_secs(90);
 
+/// A file of a report: its name (small letters, digits and dashes, then `.txt`, `.json` or
+/// `.axgame`: the server takes no other) and its text.
+pub type ReportFile = (&'static str, String);
+
 /// A report on its way.
 pub(crate) struct Sending<P: Pipe> {
 	pipe: Option<P>,
-	/// What is to be sent, until the server is ready for it.
+	/// What is to be sent, the files one after the other, until the server is ready for it.
 	text: Option<String>,
 	started: Instant,
 }
 
 impl<P: Pipe> Sending<P> {
-	pub fn open(address: &str, text: String) -> Result<Sending<P>, String> {
+	pub fn open(address: &str, files: &[ReportFile]) -> Result<Sending<P>, String> {
+		let text: String = files.iter().map(|(_, text)| text.as_str()).collect();
 		if text.is_empty() || text.len() > REPORT_MAX {
 			return Err("the report is too large".into());
 		}
-		let ask = serde_json::json!({ "v": crate::PROTOCOL, "report": text.len() }).to_string();
+		let said: Vec<_> = files
+			.iter()
+			.map(|(name, text)| serde_json::json!({ "name": name, "bytes": text.len() }))
+			.collect();
+		let ask = serde_json::json!({ "v": crate::PROTOCOL, "report": said }).to_string();
 		Ok(Sending {
 			pipe: Some(P::open(address, ask)?),
 			text: Some(text),
@@ -86,7 +95,7 @@ mod tests {
 	use super::*;
 
 	fn sent(address: &str, text: &str) -> Result<(), String> {
-		let mut report = crate::Report::send(address, text.to_string())?;
+		let mut report = crate::Report::send(address, &[("message.txt", text.to_string())])?;
 		let started = Instant::now();
 		loop {
 			if let Some(answer) = report.poll() {

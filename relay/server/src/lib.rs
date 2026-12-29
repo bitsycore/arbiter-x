@@ -40,8 +40,9 @@
 //!    its hello is read for `v` alone first, since the rest may be of a shape this version
 //!    does not know.
 //!
-//! 8. `{"v":6,"report":BYTES}` asks to send a bug report of that many bytes. Answered
-//!    `{"ready":true}`, the client sends it in text frames, up to that count exactly, and is
+//! 8. `{"v":6,"report":[{"name":"message.txt","bytes":N},…]}` asks to send a bug report of
+//!    those files. Answered
+//!    `{"ready":true}`, the client sends them one after the other in text frames, and is
 //!    answered `{"reported":true}` once it is kept (`reports`). Refused by a server that was
 //!    given no folder for them (`Limits::reports`).
 //!
@@ -262,9 +263,9 @@ struct Hello {
 	/// Asks for the open rooms.
 	#[serde(default)]
 	list: bool,
-	/// Asks to send a bug report of this many bytes.
+	/// Asks to send a bug report of these files.
 	#[serde(default)]
-	report: Option<usize>,
+	report: Option<Vec<reports::Announced>>,
 }
 
 /// What a player's connection is handed to send.
@@ -797,21 +798,21 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 			return refuse(&mut socket, "unreadable request").await;
 		}
 	}
-	if let Some(bytes) = hello.report {
+	if let Some(files) = hello.report {
 		if limits.reports.is_none() {
 			return refuse(&mut socket, "this server takes no bug reports").await;
 		}
-		if bytes == 0 {
+		if !reports::well_said(&files) {
 			return refuse(&mut socket, "unreadable request").await;
 		}
-		if bytes > limits.report_bytes {
+		if reports::total(&files) > limits.report_bytes {
 			return refuse(&mut socket, "the report is too large").await;
 		}
 		// Counted before it comes: one given up halfway cost as much.
 		if !shared.state().may_report(address, &limits) {
 			return refuse(&mut socket, "too many reports: try again later").await;
 		}
-		return reports::receive(&shared, &mut socket, bytes).await;
+		return reports::receive(&shared, &mut socket, files).await;
 	}
 	// The open rooms: asked, answered, closed.
 	if hello.list {

@@ -96,7 +96,8 @@ gui/src/
 	chooser.rs     the first screen of a build with several games: one panel a game
 	about.rs       what a program is built from (build, system, drawing, every library's
 	               version_info): the sections an About page draws and copies
-	report.rs      a bug report as one JSON text, from what a game's client knows of it
+	report.rs      a bug report as files (the words, the facts, the game), from what a
+	               game's client knows of it
 	desktop.rs     the desktop and phone host: SDL3 window, GPU or CPU frames, events
 	web.rs         the browser host (page in web/page/main.js); gpu.rs: Graphite on wgpu
 	gl.rs, metal.rs   Skia on OpenGL (desktop, Android) and on Metal (Apple systems)

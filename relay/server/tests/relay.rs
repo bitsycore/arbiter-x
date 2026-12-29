@@ -1414,10 +1414,15 @@ fn reporting(folder: &Path) -> Limits {
 	}
 }
 
-/// Asks to send a report of `bytes` bytes.
+/// What a client says to send a report of one file of `bytes` bytes.
+fn reporting_of(bytes: usize) -> String {
+	format!(r#"{{"v":6,"report":[{{"name":"message.txt","bytes":{bytes}}}]}}"#)
+}
+
+/// Asks to send a report of one file of `bytes` bytes.
 async fn reporter(address: SocketAddr, bytes: usize) -> Client {
 	let mut client = connect(address).await;
-	say(&mut client, &format!(r#"{{"v":6,"report":{bytes}}}"#)).await;
+	say(&mut client, &reporting_of(bytes)).await;
 	client
 }
 
@@ -1439,20 +1444,70 @@ fn names(folder: &Path) -> Vec<String> {
 	names
 }
 
-/// The text of the only report in `folder`.
-fn kept(folder: &Path) -> String {
+/// The files of the only report in `folder`: their names and texts.
+fn kept_files(folder: &Path) -> Vec<(String, String)> {
 	let names = names(folder);
 	let [name] = names.as_slice() else {
 		panic!("one report, not {names:?}");
 	};
 	let file = std::fs::File::open(folder.join(name)).unwrap();
 	let mut zip = zip::ZipArchive::new(file).unwrap();
-	assert_eq!(zip.len(), 1);
-	let mut text = String::new();
-	let mut inside = zip.by_index(0).unwrap();
-	assert_eq!(inside.name().unwrap(), "report.txt");
-	inside.read_to_string(&mut text).unwrap();
+	(0..zip.len())
+		.map(|at| {
+			let mut inside = zip.by_index(at).unwrap();
+			let mut text = String::new();
+			inside.read_to_string(&mut text).unwrap();
+			(inside.name().unwrap().to_string(), text)
+		})
+		.collect()
+}
+
+/// The text of the only report in `folder`, of one file.
+fn kept(folder: &Path) -> String {
+	let mut files = kept_files(folder);
+	assert_eq!(files.len(), 1);
+	let (name, text) = files.remove(0);
+	assert_eq!(name, "message.txt");
 	text
+}
+
+#[tokio::test]
+async fn a_reports_files_are_kept_apart() {
+	let folder = folder("files");
+	let address = server(reporting(&folder)).await;
+	let files = [
+		("message.txt", "é: it stopped"),
+		("info.txt", "a\nb\n"),
+		("game.axgame", r#"{"axgame":1}"#),
+	];
+	let said: Vec<_> = files
+		.iter()
+		.map(|(name, text)| serde_json::json!({ "name": name, "bytes": text.len() }))
+		.collect();
+	let hello = serde_json::json!({ "v": 6, "report": said }).to_string();
+	let mut client = connect(address).await;
+	say(&mut client, &hello).await;
+	assert_eq!(json(&mut client).await["ready"], true);
+	// A frame may hold the end of one and the start of the next.
+	say(&mut client, "é: it stoppeda").await;
+	say(&mut client, "\nb\n{\"axgame\":1}").await;
+	assert_eq!(json(&mut client).await["reported"], true);
+	let kept: Vec<(String, String)> = files.map(|(a, b)| (a.into(), b.into())).into();
+	assert_eq!(kept_files(&folder), kept);
+	// Two files whose border falls inside a letter; one that is blank.
+	for (first, words) in [(1, "é!"), (2, "  !")] {
+		let hello = serde_json::json!({ "v": 6, "report": [
+			{ "name": "a.txt", "bytes": first },
+			{ "name": "b.txt", "bytes": words.len() - first },
+		]});
+		let mut client = connect(address).await;
+		say(&mut client, &hello.to_string()).await;
+		assert_eq!(json(&mut client).await["ready"], true);
+		say(&mut client, words).await;
+		assert_eq!(refused(&mut client).await, "unreadable report");
+	}
+	assert_eq!(names(&folder).len(), 1);
+	std::fs::remove_dir_all(&folder).unwrap();
 }
 
 #[tokio::test]
@@ -1487,11 +1542,34 @@ async fn a_report_is_kept_zipped_under_the_servers_own_name() {
 async fn a_report_holds_text_only_and_never_names_a_file() {
 	let folder = folder("clean");
 	let address = server(reporting(&folder)).await;
-	let words = "../../etc/passwd\r\n\u{0}\u{1b}[2J$(rm -rf /)\u{202E}<script>\u{FEFF}";
+	let words = "../../etc/passwd\r\n$(rm -rf /)\u{202E}<script>\u{FEFF}";
 	assert_eq!(report(address, words).await["reported"], true);
-	assert_eq!(kept(&folder), "../../etc/passwd\n[2J$(rm -rf /)<script>");
+	assert_eq!(kept(&folder), "../../etc/passwd\n$(rm -rf /)<script>");
+	// Binary said to be text: a program, an archive, a terminal's orders.
+	for binary in [
+		"MZ\u{90}\0\u{3}\0\0\0",
+		"\u{7f}ELF\u{2}\u{1}",
+		"PK\u{3}\u{4}",
+		"fine, then\0",
+		"\u{1b}[2J",
+	] {
+		let answer = report(address, binary).await;
+		assert_eq!(answer["error"], "a report is text only", "{binary:?}");
+	}
+	// Bytes that are no UTF-8, in a frame that says it is text: cut off.
+	let mut client = reporter(address, 4).await;
+	assert_eq!(json(&mut client).await["ready"], true);
+	let raw = tokio_tungstenite::tungstenite::protocol::frame::Frame::message(
+		vec![0xFF, 0xD8, 0xFF, 0xE0],
+		tokio_tungstenite::tungstenite::protocol::frame::coding::OpCode::Data(
+			tokio_tungstenite::tungstenite::protocol::frame::coding::Data::Text,
+		),
+		true,
+	);
+	client.send(Message::Frame(raw)).await.unwrap();
+	assert_eq!(text(&mut client).await, None);
 	// Nothing left once cleaned: nothing is kept.
-	let answer = report(address, "\u{0}\u{1b} \u{200B}").await;
+	let answer = report(address, " \n\u{200B}").await;
 	assert_eq!(answer["error"], "unreadable report");
 	assert_eq!(names(&folder).len(), 1);
 	std::fs::remove_dir_all(&folder).unwrap();
@@ -1505,23 +1583,62 @@ async fn a_report_out_of_shape_is_refused_and_nothing_is_kept() {
 		..reporting(&folder)
 	})
 	.await;
+	let file = r#"{"name":"a.txt","bytes":10}"#;
+	// A report of one file, one of its fields said otherwise.
+	let one = |field: &str, value: &str| {
+		let (name, bytes) = match field {
+			"name" => (value, "10"),
+			"bytes" => (r#""a.txt""#, value),
+			_ => (r#""a.txt""#, "10"),
+		};
+		let more = if field == "path" {
+			format!(r#","path":{value}"#)
+		} else {
+			String::new()
+		};
+		format!(r#"{{"v":6,"report":[{{"name":{name},"bytes":{bytes}{more}}}]}}"#)
+	};
+	let nine: Vec<String> = (0..9)
+		.map(|at| format!(r#"{{"name":"a{at}.txt","bytes":1}}"#))
+		.collect();
 	for bad in [
-		r#"{"v":6,"report":0}"#.to_string(),
-		r#"{"v":6,"report":-1}"#.to_string(),
-		r#"{"v":6,"report":1.5}"#.to_string(),
-		r#"{"v":6,"report":"10"}"#.to_string(),
-		r#"{"v":6,"report":99999999999999999999999}"#.to_string(),
-		r#"{"v":6,"report":10,"list":true}"#.to_string(),
-		r#"{"v":6,"report":10,"name":"../x"}"#.to_string(),
-		r#"{"v":6,"report":10,"file":"../x"}"#.to_string(),
-		format!(r#"{{"v":6,"report":10,"id":"{HOST_ID}"}}"#),
-		format!(r#"{{"v":6,"report":10,"host":true,"id":"{HOST_ID}"}}"#),
+		r#"{"v":6,"report":10}"#.to_string(),
+		r#"{"v":6,"report":[]}"#.to_string(),
+		reporting_of(0),
+		one("bytes", "-1"),
+		one("bytes", "1.5"),
+		one("bytes", r#""10""#),
+		one("bytes", "99999999999999999999999"),
+		// Names that are a path, run at a click, or are not plain; one said twice.
+		one("name", r#""../x.txt""#),
+		one("name", r#""/etc/x.txt""#),
+		one("name", r#""c:\\x.txt""#),
+		one("name", r#""x.exe""#),
+		one("name", r#""x.txt.bat""#),
+		one("name", r#""nul.txt""#),
+		one("name", r#""x\u0000.txt""#),
+		one("path", r#""x""#),
+		format!(r#"{{"v":6,"report":[{file},{file}]}}"#),
+		format!(r#"{{"v":6,"report":[{}]}}"#, nine.join(",")),
+		format!(r#"{{"v":6,"report":[{file}],"list":true}}"#),
+		format!(r#"{{"v":6,"report":[{file}],"name":"../x"}}"#),
+		format!(r#"{{"v":6,"report":[{file}],"file":"../x"}}"#),
+		format!(r#"{{"v":6,"report":[{file}],"id":"{HOST_ID}"}}"#),
+		format!(r#"{{"v":6,"report":[{file}],"host":true,"id":"{HOST_ID}"}}"#),
 	] {
 		let mut client = connect(address).await;
 		say(&mut client, &bad).await;
 		assert_eq!(refused(&mut client).await, "unreadable request", "{bad}");
 	}
 	let mut client = reporter(address, 1001).await;
+	assert_eq!(refused(&mut client).await, "the report is too large");
+	// Sizes that would pass the largest number there is, added up.
+	let huge = format!(
+		r#"{{"v":6,"report":[{{"name":"a.txt","bytes":{0}}},{{"name":"b.txt","bytes":{0}}}]}}"#,
+		usize::MAX
+	);
+	let mut client = connect(address).await;
+	say(&mut client, &huge).await;
 	assert_eq!(refused(&mut client).await, "the report is too large");
 	// More than was announced, and frames that hold nothing.
 	for words in ["12345678901", ""] {
@@ -1599,7 +1716,7 @@ async fn reports_are_not_sent_at_will() {
 	.await;
 	for (from, taken) in [(1, true), (2, true), (3, false)] {
 		let mut client = connect_as(address, &format!("203.0.113.{from}")).await;
-		say(&mut client, r#"{"v":6,"report":10}"#).await;
+		say(&mut client, &reporting_of(10)).await;
 		if taken {
 			assert_eq!(json(&mut client).await["ready"], true);
 		} else {
