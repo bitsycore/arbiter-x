@@ -94,6 +94,34 @@ pub fn row(area: Rect, widths: &[f32], height: f32, gap: f32) -> Vec<Rect> {
 		.collect()
 }
 
+/// The least gap between the cards of a [`fit_row`].
+const TIGHT_GAP: f32 = 4.0;
+
+/// How a [`row`] fits in `width` with no card over another: its height, from `height` down to
+/// `least`, and its gap. The gap closes first, then the cards shrink; `widths_at` gives their
+/// widths at a height. At `least` they may still overlap.
+pub fn fit_row(
+	width: f32,
+	height: f32,
+	least: f32,
+	gap: f32,
+	widths_at: impl Fn(f32) -> Vec<f32>,
+) -> (f32, f32) {
+	let mut fit = height;
+	loop {
+		let widths = widths_at(fit);
+		let gaps = widths.len().saturating_sub(1) as f32;
+		let free = width - widths.iter().sum::<f32>();
+		if free >= gaps * TIGHT_GAP {
+			return (fit, gap.min(free / gaps.max(1.0)));
+		}
+		if fit <= least {
+			return (fit, TIGHT_GAP);
+		}
+		fit = (fit - 1.0).max(least);
+	}
+}
+
 /// `count` slots of one size in a [`row`].
 pub fn even_row(area: Rect, count: usize, width: f32, height: f32, gap: f32) -> Vec<Rect> {
 	row(area, &vec![width; count], height, gap)
@@ -223,6 +251,19 @@ mod tests {
 		// Far too many: they overlap by nine tenths at most, and run past the area.
 		let crowd = even_row(area, 200, 50.0, 50.0, 10.0);
 		assert!((crowd[1].left - crowd[0].left - 6.0).abs() < 0.01);
+	}
+
+	#[test]
+	fn a_crowded_row_closes_its_gap_then_shrinks() {
+		let fit = |count: usize, width: f32| {
+			fit_row(width, 100.0, 60.0, 10.0, |height| vec![height * 0.5; count])
+		};
+		assert_eq!(fit(0, 100.0), (100.0, 10.0));
+		assert_eq!(fit(3, 170.0), (100.0, 10.0), "as it is");
+		assert_eq!(fit(3, 160.0), (100.0, 5.0), "a smaller gap");
+		let (height, gap) = fit(3, 140.0);
+		assert!(height < 100.0 && 3.0 * height * 0.5 + 2.0 * gap <= 140.0);
+		assert_eq!(fit(9, 140.0), (60.0, 4.0), "the least size: they overlap");
 	}
 
 	#[test]
