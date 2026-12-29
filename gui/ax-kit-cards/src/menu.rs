@@ -4,8 +4,12 @@
 //! beside a card (what a card on the table can do): it then never covers that card, and its
 //! rows may be taller and drawn by the game (a cost, an effect, why a row cannot be used).
 
+use std::time::Duration;
+
 use ax_kit::text::Text;
+use ax_kit::time::Instant;
 use ax_kit::ui::{self, State, Style};
+use ax_kit::{anim, draw, theme};
 use skia_safe::{Canvas, Contains, Point, Rect};
 
 /// The widest a menu is, and each row's height (its button is 4 less).
@@ -14,6 +18,10 @@ const ROW: f32 = 32.0;
 
 /// How far a menu stands from the card it opened beside.
 const BESIDE: f32 = 14.0;
+
+/// How long a menu takes to open, and how far it slides from what it is about.
+const OPENING: Duration = Duration::from_millis(140);
+const SLIDE: f32 = 12.0;
 
 /// A menu opened at a point of the table, or beside a card.
 #[derive(Debug, Clone)]
@@ -24,6 +32,8 @@ pub struct Menu<I> {
 	pub beside: Option<Rect>,
 	/// The height of each item's row (its button is 4 less).
 	pub heights: Vec<f32>,
+	/// When it opened: it slides out and fades in. `None` shows it at rest at once.
+	pub opened: Option<Instant>,
 }
 
 impl<I> Menu<I> {
@@ -34,6 +44,7 @@ impl<I> Menu<I> {
 			heights: vec![ROW; items.len()],
 			items,
 			beside: None,
+			opened: Some(Instant::now()),
 		}
 	}
 
@@ -45,6 +56,7 @@ impl<I> Menu<I> {
 			items,
 			beside: Some(card),
 			heights,
+			opened: Some(Instant::now()),
 		}
 	}
 
@@ -105,12 +117,51 @@ impl<I> Menu<I> {
 		)
 	}
 
+	/// The row that holds the point: a host draws again when it changes.
+	pub fn row_at(&self, point: Point, width: f32, height: f32) -> Option<usize> {
+		self.rows(width, height)
+			.position(|rect| rect.contains(point))
+	}
+
 	/// The item whose row holds the point.
 	pub fn pick(&self, point: Point, width: f32, height: f32) -> Option<&I> {
-		let at = self
-			.rows(width, height)
-			.position(|rect| rect.contains(point))?;
-		self.items.get(at)
+		self.items.get(self.row_at(point, width, height)?)
+	}
+
+	/// Still opening: the host keeps drawing.
+	pub fn opening(&self) -> bool {
+		self.opened.is_some_and(|since| since.elapsed() < OPENING)
+	}
+
+	/// Draws `rows` as far as the menu has opened: sliding from its card or its point, and
+	/// fading in.
+	fn open(&self, canvas: &Canvas, (width, height): (f32, f32), rows: impl FnOnce()) {
+		let (Some(since), Some(frame)) = (self.opened, self.frame(width, height)) else {
+			return rows();
+		};
+		let t = anim::ease_out(anim::progress(since.elapsed(), OPENING));
+		if t >= 1.0 {
+			return rows();
+		}
+		let away = frame.center() - self.at;
+		let back = SLIDE * (1.0 - t);
+		let from = if frame.left >= self.at.x || frame.right <= self.at.x {
+			Point::new(-back * away.x.signum(), 0.0)
+		} else {
+			Point::new(0.0, -back * away.y.signum())
+		};
+		canvas.save();
+		canvas.translate(from);
+		canvas.save_layer_alpha_f(frame.with_outset((24.0, 24.0)), t);
+		rows();
+		canvas.restore();
+		canvas.restore();
+	}
+
+	/// The light of the row under the pointer, over its button.
+	fn light(canvas: &Canvas, rect: Rect) {
+		let shape = draw::rounded(rect, ui::button_radius(rect));
+		canvas.draw_rrect(shape, &draw::fill(theme::hover_fill()));
 	}
 
 	/// The menu: its frame and a button a row, lit under `pointer`.
@@ -122,21 +173,26 @@ impl<I> Menu<I> {
 		pointer: Option<Point>,
 		label: impl Fn(&I) -> &str,
 	) {
-		if let Some(frame) = self.frame(width, height) {
-			ui::panel(canvas, frame, true);
-		}
-		for (rect, item) in self.rows(width, height).zip(&self.items) {
-			let hover = pointer.is_some_and(|point| rect.contains(point));
-			ui::button(
-				text,
-				canvas,
-				rect,
-				label(item),
-				Style::Normal,
-				State::hover(hover),
-			);
-			ui::answer_mark(canvas, rect, hover);
-		}
+		self.open(canvas, (width, height), || {
+			if let Some(frame) = self.frame(width, height) {
+				ui::panel(canvas, frame, true);
+			}
+			for (rect, item) in self.rows(width, height).zip(&self.items) {
+				let hover = pointer.is_some_and(|point| rect.contains(point));
+				ui::button(
+					text,
+					canvas,
+					rect,
+					label(item),
+					Style::Normal,
+					State::hover(hover),
+				);
+				if hover {
+					Self::light(canvas, rect);
+				}
+				ui::answer_mark(canvas, rect, hover);
+			}
+		});
 	}
 }
 
@@ -154,30 +210,35 @@ impl<I> Menu<I> {
 		enabled: impl Fn(&I) -> bool,
 		mut content: impl FnMut(&I, Rect, bool),
 	) {
-		for (rect, item) in self.rows(width, height).zip(&self.items) {
-			let on = enabled(item);
-			let hover = on && pointer.is_some_and(|point| rect.contains(point));
-			if !on {
-				// A disabled button is see-through: the menu's own ground under it.
-				ui::panel(canvas, rect, false);
+		self.open(canvas, (width, height), || {
+			for (rect, item) in self.rows(width, height).zip(&self.items) {
+				let on = enabled(item);
+				let hover = on && pointer.is_some_and(|point| rect.contains(point));
+				if !on {
+					// A disabled button is see-through: the menu's own ground under it.
+					ui::panel(canvas, rect, false);
+				}
+				ui::button(
+					text,
+					canvas,
+					rect,
+					"",
+					Style::Normal,
+					State {
+						hover,
+						disabled: !on,
+						..State::default()
+					},
+				);
+				if hover {
+					Self::light(canvas, rect);
+				}
+				if on {
+					ui::answer_mark(canvas, rect, hover);
+				}
+				content(item, rect, hover);
 			}
-			ui::button(
-				text,
-				canvas,
-				rect,
-				"",
-				Style::Normal,
-				State {
-					hover,
-					disabled: !on,
-					..State::default()
-				},
-			);
-			if on {
-				ui::answer_mark(canvas, rect, hover);
-			}
-			content(item, rect, hover);
-		}
+		});
 	}
 }
 
@@ -197,6 +258,17 @@ mod tests {
 		let second = rows[1].center();
 		assert_eq!(menu.pick(second, 1600.0, 900.0), Some(&"hide"));
 		assert_eq!(menu.pick(Point::new(5.0, 5.0), 1600.0, 900.0), None);
+		assert_eq!(menu.row_at(second, 1600.0, 900.0), Some(1));
+	}
+
+	#[test]
+	fn a_menu_opens_then_rests() {
+		let mut menu = Menu::at(Point::new(50.0, 50.0), vec!["play"]);
+		assert!(menu.opening());
+		menu.opened = Instant::now().checked_sub(OPENING);
+		assert!(!menu.opening());
+		menu.opened = None;
+		assert!(!menu.opening());
 	}
 
 	#[test]
