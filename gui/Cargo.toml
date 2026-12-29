@@ -23,7 +23,7 @@ default-members = [".", "ax-kit", "ax-kit-demo", "ax-kit-cards", "../games/lante
 # read here by `scripts/build.py`): the client and its four wrappers carry it; the kit, the
 # card layer and the gallery have their own.
 [workspace.package]
-version = "0.17.0"
+version = "0.18.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
