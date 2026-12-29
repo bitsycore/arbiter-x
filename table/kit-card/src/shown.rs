@@ -1,0 +1,303 @@
+//! Cards shown over the table: a strip of cards just revealed, which stays a few seconds and
+//! fades, and a pile opened to be read, its cards sized so that all of it fits. Both give
+//! where each card goes; the game draws its faces there.
+
+use std::time::Duration;
+
+use arbiter_x_kit::draw;
+use arbiter_x_kit::text::{Look, Text};
+use arbiter_x_kit::theme;
+use arbiter_x_kit::ui;
+use skia_safe::{Canvas, Point, Rect};
+
+// ==================
+// MARK: Revealed cards
+// ==================
+
+/// How long a reveal fades at its end.
+const FADE: Duration = Duration::from_millis(500);
+/// The widest card of a strip, the narrowest before it takes another row, the gap between
+/// two, the room under a card for what became of it, the most room a strip takes.
+const STRIP_CARD_W: f32 = 120.0;
+const STRIP_CARD_MIN_W: f32 = 84.0;
+const STRIP_GAP: f32 = 10.0;
+const STRIP_CAPTION: f32 = 26.0;
+const STRIP_ROOM: f32 = 900.0;
+
+/// A strip of revealed cards: its panel and each card's place.
+pub struct Strip {
+	pub panel: Rect,
+	pub cards: Vec<Rect>,
+	/// How visible it is (0 to 1): less in its last half second.
+	pub alpha: f32,
+}
+
+/// The strip of `count` cards of `ratio` (width over height) centered on `center` in a
+/// window `width` wide, shown for `time` and `elapsed` in: one row while its cards stay
+/// readable, more rows in a narrow window. None once it is over, or empty.
+pub fn strip(
+	center: Point,
+	width: f32,
+	count: usize,
+	ratio: f32,
+	elapsed: Duration,
+	time: Duration,
+) -> Option<Strip> {
+	if elapsed >= time || count == 0 {
+		return None;
+	}
+	let alpha = ((time - elapsed).as_secs_f32() / FADE.as_secs_f32()).min(1.0);
+	let room = (width - 60.0).min(STRIP_ROOM);
+	// As many cards a row as stay readable, then the rows shared evenly.
+	let fit = (((room + STRIP_GAP) / (STRIP_CARD_MIN_W + STRIP_GAP)).floor() as usize).max(1);
+	let rows = count.div_ceil(fit);
+	let columns = count.div_ceil(rows);
+	let across = columns as f32;
+	let card_w = ((room - STRIP_GAP * (across - 1.0)) / across).min(STRIP_CARD_W);
+	let card_h = card_w / ratio;
+	let row_w = card_w * across + STRIP_GAP * (across - 1.0);
+	let row_h = card_h + STRIP_CAPTION;
+	let height = rows as f32 * row_h + STRIP_GAP * (rows as f32 - 1.0) + 70.0;
+	let panel = Rect::from_xywh(
+		center.x - row_w / 2.0 - 20.0,
+		center.y - height / 2.0,
+		row_w + 40.0,
+		height,
+	);
+	let top = panel.top + 48.0;
+	Some(Strip {
+		panel,
+		cards: (0..count)
+			.map(|index| {
+				let (column, row) = (index % columns, index / columns);
+				// A last row with fewer cards stands in the middle.
+				let in_row = if row + 1 == rows {
+					count - row * columns
+				} else {
+					columns
+				} as f32;
+				let left = center.x - (card_w * in_row + STRIP_GAP * (in_row - 1.0)) / 2.0;
+				Rect::from_xywh(
+					left + column as f32 * (card_w + STRIP_GAP),
+					top + row as f32 * (row_h + STRIP_GAP),
+					card_w,
+					card_h,
+				)
+			})
+			.collect(),
+		alpha,
+	})
+}
+
+impl Strip {
+	/// Draws the panel and its title, fading with the strip. What is drawn after it fades
+	/// too, until `canvas.restore()`: the caller's, once the cards are drawn.
+	pub fn begin(&self, painter: &Text, canvas: &Canvas, title: &str) {
+		draw::fade(canvas, self.panel.with_outset((48.0, 48.0)), self.alpha);
+		ui::panel(canvas, self.panel, true);
+		painter.draw(
+			canvas,
+			title,
+			Rect::from_xywh(
+				self.panel.left + 20.0,
+				self.panel.top + 12.0,
+				self.panel.width() - 40.0,
+				28.0,
+			),
+			Look::new(theme::TEXT_HEADING, theme::ink())
+				.display()
+				.center(),
+		);
+	}
+
+	/// What became of the card at `rect`, under it (ivory: the accent is for what can be
+	/// acted on).
+	pub fn caption(painter: &Text, canvas: &Canvas, rect: Rect, caption: &str) {
+		painter.draw(
+			canvas,
+			&caption.to_uppercase(),
+			Rect::from_xywh(rect.left - 4.0, rect.bottom + 6.0, rect.width() + 8.0, 18.0),
+			Look::new(theme::TEXT_S, theme::ink()).bold().center(),
+		);
+	}
+}
+
+// ==================
+// MARK: An open pile
+// ==================
+
+/// The widest and the narrowest card of an open pile, and the gap between two.
+const PILE_CARD_W: f32 = 110.0;
+const PILE_CARD_MIN_W: f32 = 34.0;
+const PILE_GAP: f32 = 8.0;
+/// A section's title and the room it takes.
+const SECTION_H: f32 = 34.0;
+
+/// An open pile: where each part is drawn.
+pub struct Opened {
+	pub panel: Rect,
+	/// The close button, at the panel's top right.
+	pub close: Rect,
+	pub title: Rect,
+	/// Each section's title ("Trash · 4") and its cards' places, in the order given.
+	pub sections: Vec<(Rect, String, Vec<Rect>)>,
+}
+
+/// Lays `sections` (a name and how many cards each) out in `panel`, the cards of `ratio`
+/// (width over height) the largest with which every section fits.
+pub fn opened(panel: Rect, sections: &[(&str, usize)], ratio: f32) -> Opened {
+	let inner = panel.width() - 40.0;
+	let room = panel.height() - 60.0 - sections.len() as f32 * SECTION_H;
+	let columns_of = |card_w: f32| ((inner + PILE_GAP) / (card_w + PILE_GAP)).floor().max(1.0);
+	let rows_of = |card_w: f32, count: usize| count.div_ceil(columns_of(card_w) as usize).max(1);
+	let mut card_w = PILE_CARD_W;
+	while card_w > PILE_CARD_MIN_W {
+		let card_h = card_w / ratio;
+		let height: f32 = sections
+			.iter()
+			.map(|(_, count)| rows_of(card_w, *count) as f32 * (card_h + PILE_GAP))
+			.sum();
+		if height <= room {
+			break;
+		}
+		card_w -= 4.0;
+	}
+	let card_h = card_w / ratio;
+	let columns = columns_of(card_w) as usize;
+	let mut y = panel.top + 56.0;
+	let mut laid = Vec::new();
+	for (name, count) in sections {
+		let title = Rect::from_xywh(panel.left + 20.0, y, inner, 26.0);
+		let label = if *count == 0 {
+			format!("{name} · empty")
+		} else {
+			format!("{name} · {count}")
+		};
+		y += SECTION_H;
+		let cards = (0..*count)
+			.map(|index| {
+				let (column, row) = (index % columns, index / columns);
+				Rect::from_xywh(
+					panel.left + 20.0 + column as f32 * (card_w + PILE_GAP),
+					y + row as f32 * (card_h + PILE_GAP),
+					card_w,
+					card_h,
+				)
+			})
+			.collect();
+		y += rows_of(card_w, *count) as f32 * (card_h + PILE_GAP);
+		laid.push((title, label, cards));
+	}
+	Opened {
+		panel,
+		close: Rect::from_xywh(panel.right - 50.0, panel.top + 6.0, 44.0, 44.0),
+		title: Rect::from_xywh(
+			panel.left + 20.0,
+			panel.top + 14.0,
+			panel.width() - 80.0,
+			28.0,
+		),
+		sections: laid,
+	}
+}
+
+impl Opened {
+	/// Draws the scrim over the table, the panel, its title and the sections' titles. The
+	/// close button and the cards are the caller's (they are what a click answers).
+	pub fn draw(&self, painter: &Text, canvas: &Canvas, title: &str) {
+		canvas.draw_rect(
+			Rect::from_xywh(-2000.0, -2000.0, 6000.0, 6000.0),
+			&draw::fill(theme::scrim()),
+		);
+		ui::panel(canvas, self.panel, true);
+		painter.draw(
+			canvas,
+			title,
+			self.title,
+			Look::new(theme::TEXT_HEADING, theme::ink()).display(),
+		);
+		for (rect, text, _) in &self.sections {
+			painter.draw(
+				canvas,
+				text,
+				*rect,
+				Look::new(theme::TYPE_BODY, theme::ink_muted()).bold(),
+			);
+		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn a_strip_fades_then_ends() {
+		let time = Duration::from_secs(4);
+		let at = |elapsed| {
+			strip(
+				Point::new(500.0, 400.0),
+				1000.0,
+				3,
+				0.7,
+				Duration::from_millis(elapsed),
+				time,
+			)
+		};
+		let whole = at(0).unwrap();
+		assert_eq!(whole.alpha, 1.0);
+		assert_eq!(whole.cards.len(), 3);
+		assert!((whole.panel.center_x() - 500.0).abs() < 0.01);
+		assert!((at(3750).unwrap().alpha - 0.5).abs() < 0.01);
+		assert!(at(4000).is_none());
+		assert!(strip(Point::new(0.0, 0.0), 1000.0, 0, 0.7, Duration::ZERO, time).is_none());
+	}
+
+	#[test]
+	fn a_strip_takes_rows_in_a_narrow_window() {
+		let at = |width, count| {
+			strip(
+				Point::new(width / 2.0, 400.0),
+				width,
+				count,
+				0.7,
+				Duration::ZERO,
+				Duration::from_secs(4),
+			)
+			.unwrap()
+		};
+		// A wide window: one row.
+		let wide = at(1600.0, 7);
+		assert!(wide.cards.iter().all(|card| card.top == wide.cards[0].top));
+		// A phone: seven cards in rows, none narrower than the least, all inside the panel.
+		let phone = at(420.0, 7);
+		assert!(
+			phone
+				.cards
+				.iter()
+				.all(|card| card.width() >= STRIP_CARD_MIN_W)
+		);
+		assert!(phone.cards.last().unwrap().top > phone.cards[0].top);
+		assert!(
+			phone
+				.cards
+				.iter()
+				.all(|card| card.left >= phone.panel.left && card.right <= phone.panel.right)
+		);
+		assert!(phone.cards.last().unwrap().bottom + STRIP_CAPTION <= phone.panel.bottom);
+	}
+
+	#[test]
+	fn an_open_pile_fits_its_panel() {
+		let panel = Rect::from_xywh(0.0, 0.0, 760.0, 720.0);
+		let few = opened(panel, &[("Trash", 4), ("Banished", 0)], 0.7);
+		assert_eq!(few.sections[0].1, "Trash · 4");
+		assert_eq!(few.sections[1].1, "Banished · empty");
+		assert_eq!(few.sections[0].2[0].width(), PILE_CARD_W);
+		// Many cards: smaller, and the last one still inside the panel.
+		let many = opened(panel, &[("Trash", 60), ("Banished", 20)], 0.7);
+		let last = many.sections[1].2.last().unwrap();
+		assert!(last.width() < PILE_CARD_W);
+		assert!(last.bottom <= panel.bottom);
+	}
+}

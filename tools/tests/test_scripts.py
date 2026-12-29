@@ -25,7 +25,7 @@ def load(name, path):
 	return vModule
 
 
-BUILD = load("ax_build", "gui/scripts/build.py")
+BUILD = load("ax_build", "table/scripts/build.py")
 AUDIT = load("ax_audit", "tools/audit.py")
 VERIFY = load("ax_verify", "tools/verify.py")
 AXGAMES = load("ax_games", "tools/axgames.py")
@@ -66,7 +66,7 @@ class BuildParts(unittest.TestCase):
 
 	def test_the_rule_files_have_the_mark_the_build_writes_on(self):
 		for vName in ("backup_rules.xml", "data_extraction_rules.xml"):
-			vText = (ROOT / "gui" / "android" / "res" / "xml" / vName).read_text(encoding="utf-8")
+			vText = (ROOT / "table" / "android" / "res" / "xml" / vName).read_text(encoding="utf-8")
 			self.assertIn("<!-- packs -->", vText, vName)
 
 	def test_manifest_sections_are_found_by_prefix(self):
@@ -77,10 +77,10 @@ class BuildParts(unittest.TestCase):
 
 	def test_each_program_kind_has_one_place_for_the_games(self):
 		for vKind in BUILD.KINDS:
-			vManifest = (ROOT / "gui" / vKind / "Cargo.toml").read_text(encoding="utf-8")
-			self.assertEqual(vManifest.count("axtable-lantern.workspace = true\n"), 1, vKind)
-			vListed = sum(len(BUILD.re.findall(r"axtable::games!\([^)]*\);", p.read_text(encoding="utf-8")))
-				for p in (ROOT / "gui" / vKind / "src").glob("*.rs"))
+			vManifest = (ROOT / "table" / vKind / "Cargo.toml").read_text(encoding="utf-8")
+			self.assertEqual(vManifest.count("arbiter-x-table-lantern.workspace = true\n"), 1, vKind)
+			vListed = sum(len(BUILD.re.findall(r"arbiter_x_table::games!\([^)]*\);", p.read_text(encoding="utf-8")))
+				for p in (ROOT / "table" / vKind / "src").glob("*.rs"))
 			self.assertEqual(vListed, 1, vKind)
 
 	def test_a_program_holds_the_example_when_asked(self):
@@ -138,11 +138,11 @@ class Audit(unittest.TestCase):
 			# A member of another workspace is checked with it.
 			(vMember / "client" / "Cargo.toml").write_text("[package]\nname = \"x\"\n", encoding="utf-8")
 			vFound = AUDIT.workspaces(vRoot, [(vOwn, vOwn / "client"), (vMember, vMember / "client"), (vMember, None)])
-			self.assertEqual(vFound, [vRoot, vRoot / "gui", vOwn, vOwn / "client"])
+			self.assertEqual(vFound, [vRoot, vRoot / "table", vOwn, vOwn / "client"])
 
 	def test_this_checkout_starts_with_its_two_workspaces(self):
 		vFound = AUDIT.here()
-		self.assertEqual(vFound[:2], [ROOT, ROOT / "gui"])
+		self.assertEqual(vFound[:2], [ROOT, ROOT / "table"])
 		for vPlace in vFound:
 			self.assertTrue(AUDIT.is_workspace(vPlace), vPlace)
 			self.assertTrue((vPlace / "Cargo.lock").is_file(), vPlace)

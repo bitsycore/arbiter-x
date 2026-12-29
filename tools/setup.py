@@ -10,8 +10,8 @@ with xcode-select --install; Debian and Ubuntu have it; Windows: scoop install p
 	python3 ax.py setup --all        # all of it
 	python3 ax.py setup --check ...  # only report, install nothing
 
-What each part needs and why: CLAUDE.md ("Setup on a new machine"), docs/gui/PLATFORMS.md
-(Android), gui/web/README.md (browser).
+What each part needs and why: CLAUDE.md ("Setup on a new machine"), docs/table/PLATFORMS.md
+(Android), table/web/README.md (browser).
 """
 
 import argparse
@@ -234,7 +234,7 @@ def core():
 # ==================
 
 def web():
-	print("\nBrowser (gui/web/README.md)")
+	print("\nBrowser (table/web/README.md)")
 	if has("rustup"):
 		rust_target("wasm32-unknown-unknown", "wasm32 target")
 	# The WASI SDK: Skia is compiled with its clang.
@@ -263,10 +263,10 @@ def web():
 	else:
 		missing(f"WASI SDK {WASI_SDK}", "https://github.com/WebAssembly/wasi-sdk/releases, unpack into ~/.local/share")
 	# wasm-bindgen-cli at the crate's version in the client's lock file.
-	vLock = (ROOT / "gui" / "Cargo.lock").read_text()
+	vLock = (ROOT / "table" / "Cargo.lock").read_text()
 	vMatch = re.search(r'^name = "wasm-bindgen"\nversion = "(.*)"', vLock, re.M)
 	if not vMatch:
-		sys.exit("no wasm-bindgen crate in gui/Cargo.lock: cannot tell which wasm-bindgen-cli to install")
+		sys.exit("no wasm-bindgen crate in table/Cargo.lock: cannot tell which wasm-bindgen-cli to install")
 	vWanted = vMatch.group(1)
 	vCurrent = output("wasm-bindgen", "--version").split(" ")[1:2]
 	vCurrent = vCurrent[0] if vCurrent else ""
@@ -289,7 +289,7 @@ def javac_works():
 
 
 def android():
-	print("\nAndroid (docs/gui/PLATFORMS.md section 5)")
+	print("\nAndroid (docs/table/PLATFORMS.md section 5)")
 	# A JDK: javac and keytool (Homebrew's OpenJDK is keg-only: its bin goes first on the PATH).
 	vJdkDirs = ["/opt/homebrew/opt/openjdk/bin", "/usr/local/opt/openjdk/bin"]
 	for vDir in vJdkDirs:
@@ -386,11 +386,11 @@ def main():
 	if OS != "windows":
 		print('  export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"   # once, in your shell profile')
 	print("  python3 ax.py verify              # every check (builds everything once)")
-	print("  cd gui && cargo run --release -p axtable-desktop   # the graphical client")
+	print("  cd table && cargo run --release -p arbiter-x-table-desktop   # the graphical client")
 	if vArgs.web or vArgs.all:
-		print("  python3 ax.py gui web --serve     # the browser version")
+		print("  python3 ax.py table web --serve     # the browser version")
 	if vArgs.android or vArgs.all:
-		print("  python3 ax.py gui apk --install  # the phone (USB debugging on)")
+		print("  python3 ax.py table apk --install  # the phone (USB debugging on)")
 	for vGame in axgames.having("SETUP_NOTE"):
 		print(f"  {vGame.SETUP_NOTE}")
 

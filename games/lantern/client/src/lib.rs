@@ -2,7 +2,7 @@
 //! client is here: it holds an `Engine`, offers only the answers the rules list, draws with
 //! the shared tools (`theme`, `text`, `ui`) and is a `Client` for the window hosts.
 //!
-//! What card games share comes from `ax-kit-cards`: the card held by the pointer and where it may
+//! What card games share comes from `arbiter-x-kit-card`: the card held by the pointer and where it may
 //! be dropped (`hold`), cards gliding to their new places, damage, kills, the arrows to
 //! targets and the cards that fly (`stage`), the hand's fan and rows of cards (`hand`). The
 //! game says what a drop sends and draws its own card faces.
@@ -17,29 +17,29 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::time::Duration;
 
-use arbiter_x_core::{Decider, Engine, ObjectId, Pending, PlayerId, Policy, Viewer};
-use arbiter_x_lantern::bot::{Bot, EASY, HARD, bot};
-use arbiter_x_lantern::cards::{self, Aim, Kind};
-use arbiter_x_lantern::{
+use arbiter_x_kernel::{Decider, Engine, ObjectId, Pending, PlayerId, Policy, Viewer};
+use arbiter_x_kernel_lantern::bot::{Bot, EASY, HARD, bot};
+use arbiter_x_kernel_lantern::cards::{self, Aim, Kind};
+use arbiter_x_kernel_lantern::{
 	Choice, End, Event, FIELD, LanternDuel, SHIELDS, SeatView, Setup, Target, Unit,
 };
-use ax_kit::draw::{fill, rounded, shadow, stroke};
-use ax_kit::hits::Hits;
-use ax_kit::input::Input;
-use ax_kit::time::Instant;
-use ax_kit::widgets::Ui;
-use ax_kit_cards::fx::{Effect, Lanes};
-use ax_kit_cards::hand::{self, Hand, Pose};
-use ax_kit_cards::hold::{Drop, Hold};
-use ax_kit_cards::stage::Stage;
+use arbiter_x_kit::draw::{fill, rounded, shadow, stroke};
+use arbiter_x_kit::hits::Hits;
+use arbiter_x_kit::input::Input;
+use arbiter_x_kit::time::Instant;
+use arbiter_x_kit::widgets::Ui;
+use arbiter_x_kit_card::fx::{Effect, Lanes};
+use arbiter_x_kit_card::hand::{self, Hand, Pose};
+use arbiter_x_kit_card::hold::{Drop, Hold};
+use arbiter_x_kit_card::stage::Stage;
 use skia_safe::{Canvas, Color, Point, Rect};
 
-use ax_kit::text::{Look, Text};
-use ax_kit::theme::Theme;
-use ax_kit::{theme, ui};
-use axtable::client::{Client, Key};
-use axtable::design::{HEIGHT, is_compact};
-use axtable::games::{Entry, Game};
+use arbiter_x_kit::text::{Look, Text};
+use arbiter_x_kit::theme::Theme;
+use arbiter_x_kit::{theme, ui};
+use arbiter_x_table::client::{Client, Key};
+use arbiter_x_table::design::{HEIGHT, is_compact};
+use arbiter_x_table::games::{Entry, Game};
 
 const ME: PlayerId = PlayerId(0);
 const BOT: PlayerId = PlayerId(1);
@@ -120,7 +120,7 @@ struct Rows {
 // MARK: The shell's entry
 // ==================
 
-/// Lantern Duel for a program's list of games (`axtable::games!`).
+/// Lantern Duel for a program's list of games (`arbiter_x_table::games!`).
 pub const ENTRY: Duel = Duel;
 
 /// How each host opens Lantern Duel: it needs no pack and no file.
@@ -164,11 +164,11 @@ impl Entry for Duel {
 		&GAME
 	}
 
-	fn libraries(&self) -> Vec<axtable::about::Library> {
+	fn libraries(&self) -> Vec<arbiter_x_table::about::Library> {
 		vec![
 			version_info(),
-			arbiter_x_lantern::version_info(),
-			ax_kit_cards::version_info(),
+			arbiter_x_kernel_lantern::version_info(),
+			arbiter_x_kit_card::version_info(),
 		]
 	}
 
@@ -183,7 +183,9 @@ impl Entry for Duel {
 
 	#[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
 	fn desktop_open(&self, _args: Vec<String>) -> Result<Box<dyn Client>, String> {
-		Ok(Box::new(Table::new(axtable::platform::entropy() % 10_000)))
+		Ok(Box::new(Table::new(
+			arbiter_x_table::platform::entropy() % 10_000,
+		)))
 	}
 
 	#[cfg(not(target_arch = "wasm32"))]
@@ -192,7 +194,9 @@ impl Entry for Duel {
 		_files: &std::path::Path,
 		_shipped: &mut dyn FnMut() -> Result<std::path::PathBuf, String>,
 	) -> Result<Box<dyn Client>, String> {
-		Ok(Box::new(Table::new(axtable::platform::entropy() % 10_000)))
+		Ok(Box::new(Table::new(
+			arbiter_x_table::platform::entropy() % 10_000,
+		)))
 	}
 
 	#[cfg(target_arch = "wasm32")]
@@ -713,7 +717,7 @@ impl Table {
 	fn piles(&self, rows: &Rows, player: PlayerId) -> Option<[Rect; 2]> {
 		let (width, height) = self.small();
 		let (card, _) = self.card_size();
-		let gap = ax_kit_cards::sizes::CARD_GAP;
+		let gap = arbiter_x_kit_card::sizes::CARD_GAP;
 		let field = FIELD as f32 * (card + gap) - gap;
 		let mat = self.mat(rows, player);
 		if (mat.width() - field) / 2.0 < 2.0 * width + 3.0 * PILE_GAP {
@@ -816,7 +820,7 @@ impl Table {
 		canvas.save();
 		if look.spent {
 			// On its side, small enough to stay in its place of the row.
-			let fit = (rect.width() + ax_kit_cards::sizes::CARD_GAP) / rect.height();
+			let fit = (rect.width() + arbiter_x_kit_card::sizes::CARD_GAP) / rect.height();
 			canvas.rotate(90.0, Some(rect.center()));
 			canvas.scale((fit, fit));
 			let center = rect.center();
@@ -834,7 +838,7 @@ impl Table {
 	/// faint in its place.
 	fn hand_look(&self, rows: &Rows, compact: bool) -> Hand<ObjectId> {
 		let fan = !compact && self.held.is_none();
-		let room = rows.hand - rows.hint - rows.hint_h >= ax_kit_cards::sizes::HOVER_LIFT;
+		let room = rows.hand - rows.hint - rows.hint_h >= arbiter_x_kit_card::sizes::HOVER_LIFT;
 		Hand {
 			fan,
 			lifted: match self.hover {
@@ -895,11 +899,11 @@ impl Table {
 
 	/// A card's width: the theme's hand card, smaller where five do not fit the window.
 	fn card_size(&self) -> (f32, f32) {
-		let width = ((self.width - 2.0 * MARGIN - 4.0 * ax_kit_cards::sizes::CARD_GAP) / 5.0)
-			.min(ax_kit_cards::sizes::CARD_HAND_W);
+		let width = ((self.width - 2.0 * MARGIN - 4.0 * arbiter_x_kit_card::sizes::CARD_GAP) / 5.0)
+			.min(arbiter_x_kit_card::sizes::CARD_HAND_W);
 		(
 			width,
-			width * ax_kit_cards::sizes::CARD_HAND_H / ax_kit_cards::sizes::CARD_HAND_W,
+			width * arbiter_x_kit_card::sizes::CARD_HAND_H / arbiter_x_kit_card::sizes::CARD_HAND_W,
 		)
 	}
 
@@ -907,13 +911,19 @@ impl Table {
 	fn row(&self, count: usize, top: f32) -> Vec<Rect> {
 		let (width, height) = self.card_size();
 		let area = Rect::from_xywh(MARGIN, top, self.width - 2.0 * MARGIN, height);
-		hand::even_row(area, count, width, height, ax_kit_cards::sizes::CARD_GAP)
+		hand::even_row(
+			area,
+			count,
+			width,
+			height,
+			arbiter_x_kit_card::sizes::CARD_GAP,
+		)
 	}
 
 	fn card(&self, canvas: &Canvas, rect: Rect, kind: Kind, look: Shown) {
 		let card = kind.card();
-		let scale = rect.width() / ax_kit_cards::sizes::CARD_HAND_W;
-		let shape = rounded(rect, ax_kit_cards::sizes::RADIUS_CARD_HAND * scale);
+		let scale = rect.width() / arbiter_x_kit_card::sizes::CARD_HAND_W;
+		let shape = rounded(rect, arbiter_x_kit_card::sizes::RADIUS_CARD_HAND * scale);
 		shadow(canvas, shape, 8.0, 4.0, 0.35);
 		if look.act {
 			ui::act_ring(canvas, shape, look.hover);
@@ -929,11 +939,14 @@ impl Table {
 			84.0 * scale,
 		);
 		let ground = if card.spell {
-			ax_kit_cards::theme::TAG_TIMING
+			arbiter_x_kit_card::theme::TAG_TIMING
 		} else {
-			ax_kit_cards::theme::CARD_GROUND_NEUTRAL
+			arbiter_x_kit_card::theme::CARD_GROUND_NEUTRAL
 		};
-		canvas.draw_rrect(rounded(art, ax_kit_cards::sizes::RADIUS_TAG), &fill(ground));
+		canvas.draw_rrect(
+			rounded(art, arbiter_x_kit_card::sizes::RADIUS_TAG),
+			&fill(ground),
+		);
 		// A unit's strength; a spell's amount.
 		let big = match card.effect {
 			_ if !card.spell => card.strength.to_string(),
@@ -976,7 +989,7 @@ impl Table {
 				22.0 * scale,
 			),
 			Look::new(
-				ax_kit_cards::sizes::TYPE_CARD_NAME_HAND * scale,
+				arbiter_x_kit_card::sizes::TYPE_CARD_NAME_HAND * scale,
 				theme::ink(),
 			)
 			.display(),
@@ -985,7 +998,7 @@ impl Table {
 		let (word, ink) = if look.damage > 0 {
 			(format!("{} damage", look.damage), theme::danger_ink())
 		} else {
-			(Self::word(kind), ax_kit_cards::theme::INK_TAG)
+			(Self::word(kind), arbiter_x_kit_card::theme::INK_TAG)
 		};
 		Self::sacrifice(canvas, rect, card.sacrifice, scale);
 		self.text.draw(
@@ -1011,14 +1024,14 @@ impl Table {
 				18.0 * scale,
 			),
 			Look::new(
-				ax_kit_cards::sizes::TYPE_CARD_TEXT * scale,
+				arbiter_x_kit_card::sizes::TYPE_CARD_TEXT * scale,
 				theme::ink_muted(),
 			)
 			.center(),
 		);
 		canvas.draw_rrect(
 			shape,
-			&stroke(theme::line_button(), ax_kit_cards::sizes::CARD_EDGE_W),
+			&stroke(theme::line_button(), arbiter_x_kit_card::sizes::CARD_EDGE_W),
 		);
 	}
 
@@ -1071,11 +1084,11 @@ impl Table {
 
 	/// A card's back: every card of the game has the same.
 	fn back(canvas: &Canvas, rect: Rect) {
-		let scale = rect.width() / ax_kit_cards::sizes::CARD_HAND_W;
-		let radius = ax_kit_cards::sizes::RADIUS_CARD_HAND * scale;
+		let scale = rect.width() / arbiter_x_kit_card::sizes::CARD_HAND_W;
+		let radius = arbiter_x_kit_card::sizes::RADIUS_CARD_HAND * scale;
 		let shape = rounded(rect, radius);
 		shadow(canvas, shape, 6.0, 3.0, 0.3);
-		canvas.draw_rrect(shape, &fill(ax_kit_cards::theme::CARD_GROUND_NEUTRAL));
+		canvas.draw_rrect(shape, &fill(arbiter_x_kit_card::theme::CARD_GROUND_NEUTRAL));
 		let inner = rect.with_inset((7.0 * scale, 7.0 * scale));
 		canvas.draw_rrect(
 			rounded(inner, radius * 0.6),
@@ -1090,7 +1103,7 @@ impl Table {
 		canvas.draw_circle(rect.center(), 5.0 * scale, &fill(theme::ink_muted()));
 		canvas.draw_rrect(
 			shape,
-			&stroke(theme::line_button(), ax_kit_cards::sizes::CARD_EDGE_W),
+			&stroke(theme::line_button(), arbiter_x_kit_card::sizes::CARD_EDGE_W),
 		);
 	}
 
@@ -1247,11 +1260,11 @@ impl Table {
 	/// A player's deck and discard pile: a back and the top card, each with its count.
 	fn draw_piles(&self, canvas: &Canvas, piles: [Rect; 2], player: PlayerId, seat: &SeatView) {
 		let [deck, discard] = piles;
-		let radius = ax_kit_cards::sizes::RADIUS_CARD_SMALL;
+		let radius = arbiter_x_kit_card::sizes::RADIUS_CARD_SMALL;
 		for (rect, name) in [(deck, "Deck"), (discard, "Discard")] {
 			canvas.draw_rrect(
 				rounded(rect, radius),
-				&stroke(ax_kit_cards::theme::LINE_MAT, theme::LINE_HAIR_W),
+				&stroke(arbiter_x_kit_card::theme::LINE_MAT, theme::LINE_HAIR_W),
 			);
 			self.text.draw(
 				canvas,
@@ -1261,7 +1274,7 @@ impl Table {
 			);
 		}
 		let count = |rect: Rect, cards: usize| {
-			ax_kit_cards::marks::medallion(
+			arbiter_x_kit_card::marks::medallion(
 				&self.text,
 				canvas,
 				Point::new(rect.center_x(), rect.bottom - 2.0),
@@ -1269,7 +1282,7 @@ impl Table {
 				&cards.to_string(),
 			);
 		};
-		if ax_kit_cards::piles::stack(canvas, deck, seat.deck, (0.0, 3.0), Self::back) {
+		if arbiter_x_kit_card::piles::stack(canvas, deck, seat.deck, (0.0, 3.0), Self::back) {
 			count(deck, seat.deck);
 		}
 		if let Some(top) = seat.discard.last() {
@@ -1285,12 +1298,12 @@ impl Table {
 
 	fn field(&self, canvas: &Canvas, hand: &Hand<ObjectId>, mat: Rect, top: f32, units: &[Unit]) {
 		canvas.draw_rrect(
-			rounded(mat, ax_kit_cards::sizes::RADIUS_MAT),
-			&fill(ax_kit_cards::theme::MAT),
+			rounded(mat, arbiter_x_kit_card::sizes::RADIUS_MAT),
+			&fill(arbiter_x_kit_card::theme::MAT),
 		);
 		canvas.draw_rrect(
-			rounded(mat, ax_kit_cards::sizes::RADIUS_MAT),
-			&stroke(ax_kit_cards::theme::LINE_MAT, theme::LINE_HAIR_W),
+			rounded(mat, arbiter_x_kit_card::sizes::RADIUS_MAT),
+			&stroke(arbiter_x_kit_card::theme::LINE_MAT, theme::LINE_HAIR_W),
 		);
 		let legal = self.legal();
 		for (unit, rect) in units.iter().zip(self.row(units.len(), top)) {
@@ -1573,7 +1586,9 @@ fn desktop_main(args: Vec<String>) -> Result<(), String> {
 	table.hard = hard;
 	table.new_bot();
 	let Some(path) = shot else {
-		return axtable::desktop::run_window(true, move || Ok(Box::new(table) as Box<dyn Client>));
+		return arbiter_x_table::desktop::run_window(true, move || {
+			Ok(Box::new(table) as Box<dyn Client>)
+		});
 	};
 	table.still = true;
 	let mut stand_in = bot(HARD, seed + 1);
@@ -1591,7 +1606,7 @@ fn desktop_main(args: Vec<String>) -> Result<(), String> {
 	while table.bot_plays() {}
 	std::fs::write(
 		&path,
-		axtable::shot_png(&mut table, size.0, size.1, (0.0, 0.0)),
+		arbiter_x_table::shot_png(&mut table, size.0, size.1, (0.0, 0.0)),
 	)
 	.map_err(|error| error.to_string())?;
 	println!("wrote {path}");
@@ -1767,7 +1782,7 @@ impl Client for Table {
 
 // The tests link no program: they hold this game.
 #[cfg(test)]
-axtable::games!(ENTRY);
+arbiter_x_table::games!(ENTRY);
 
 /// This library's name and version, for a page or a report that lists what a program is
 /// built from.
@@ -1787,7 +1802,7 @@ mod tests {
 		}
 
 		fn spot(&mut self, hit: Hit) -> Point {
-			axtable::shot_png(self, 1600, 900, (0.0, 0.0));
+			arbiter_x_table::shot_png(self, 1600, 900, (0.0, 0.0));
 			let rect = self.hits.rect_of(&hit).expect("on screen");
 			// The left edge: a hand card under its neighbor still shows there.
 			Point::new(rect.left + 4.0, rect.center_y())
@@ -1795,7 +1810,7 @@ mod tests {
 
 		/// The middle of a button, as it is drawn.
 		fn button(&mut self, button: Button) -> Point {
-			axtable::shot_png(self, 1600, 900, (0.0, 0.0));
+			arbiter_x_table::shot_png(self, 1600, 900, (0.0, 0.0));
 			self.input.rect_of(&button).expect("on screen").center()
 		}
 
@@ -1819,7 +1834,7 @@ mod tests {
 			assert!(self.held.is_some(), "nothing to pick up at {hit:?}");
 			self.pointer_moved((from.x + to.x) / 2.0, (from.y + to.y) / 2.0);
 			self.pointer_moved(to.x, to.y);
-			axtable::shot_png(self, 1600, 900, (0.0, 0.0));
+			arbiter_x_table::shot_png(self, 1600, 900, (0.0, 0.0));
 			self.released(to.x, to.y);
 		}
 	}
@@ -1862,7 +1877,7 @@ mod tests {
 					let from = table.spot(hit);
 					table.tap(from);
 					assert!(table.held.as_ref().is_some_and(|(_, hold)| hold.tapped));
-					axtable::shot_png(&mut table, 390, 844, (0.0, 0.0));
+					arbiter_x_table::shot_png(&mut table, 390, 844, (0.0, 0.0));
 					let to = match hit {
 						Hit::Card(_) | Hit::Unit(_) => to,
 						_ => unreachable!(),
@@ -1877,7 +1892,7 @@ mod tests {
 				answers += 1;
 				assert!(answers < 2_000, "the game does not end");
 			}
-			axtable::shot_png(&mut table, 390, 844, (0.0, 0.0));
+			arbiter_x_table::shot_png(&mut table, 390, 844, (0.0, 0.0));
 			let again = table.button(Button::Again);
 			table.tap(again);
 			assert!(table.over().is_none());
@@ -1984,7 +1999,7 @@ mod tests {
 			table.stage.moves.progress(Spot::Card(drawn)).is_none(),
 			"the flight is how it comes: it does not fade in too"
 		);
-		table.stage.age(ax_kit_cards::fx::FLY_TIME);
+		table.stage.age(arbiter_x_kit_card::fx::FLY_TIME);
 		assert!(!table.stage.waiting(Spot::Card(drawn)), "it has landed");
 	}
 }

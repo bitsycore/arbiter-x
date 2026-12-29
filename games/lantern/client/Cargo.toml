@@ -1,25 +1,25 @@
-# Lantern Duel's table: the example of a game's client. It depends on the shell (`gui/`), the
+# Lantern Duel's table: the example of a game's client. It depends on the shell (`table/`), the
 # toolkit, the card layer and its engine, and gives the shell one entry (`ENTRY`). A member
-# of the client's workspace (`gui/Cargo.toml`), whose programs hold it.
+# of the client's workspace (`table/Cargo.toml`), whose programs hold it.
 [package]
-name = "axtable-lantern"
+name = "arbiter-x-table-lantern"
 description = "Lantern Duel in AxTable: the example game's table, against its bot."
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
-workspace = "../../../gui"
+workspace = "../../../table"
 publish = false
 
 [lib]
 doctest = false
 
 [dependencies]
-axtable.workspace = true
-arbiter-x-core.workspace = true
-arbiter-x-lantern = { path = "../engine" }
-ax-kit.workspace = true
-ax-kit-cards.workspace = true
+arbiter-x-table.workspace = true
+arbiter-x-kernel.workspace = true
+arbiter-x-kernel-lantern = { path = "../engine" }
+arbiter-x-kit.workspace = true
+arbiter-x-kit-card.workspace = true
 skia-safe.workspace = true
 
 [lints]

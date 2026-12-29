@@ -1,12 +1,12 @@
 //! Whole games of Lantern Duel: they end, replay to the same state, and hide what they must.
 
-use arbiter_x_core::{
+use arbiter_x_kernel::{
 	Decider, Engine, GameRng, ObjectId, PairScore, PlayerId, Policy, RandomBot, Ruleset, Viewer,
 	check_imagined, check_replay, play_checked,
 };
-use arbiter_x_lantern::bot::{EASY, HARD, bot};
-use arbiter_x_lantern::cards::Kind;
-use arbiter_x_lantern::{
+use arbiter_x_kernel_lantern::bot::{EASY, HARD, bot};
+use arbiter_x_kernel_lantern::cards::Kind;
+use arbiter_x_kernel_lantern::{
 	Choice, Decision, Event, LIFE, LanternDuel, Setup, State, Target, Unit, View,
 };
 

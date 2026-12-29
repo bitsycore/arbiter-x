@@ -1,9 +1,9 @@
-# Deploying AxServer
+# Deploying AxRelay
 
-How to put the relay (`axserver`, see `README.md`) online. The names below are examples:
+How to put the relay (`axrelay`, see `README.md`) online. The names below are examples:
 use your own domain and paths.
 
-`axserver` speaks plain WebSocket. Clients refuse a server without TLS, so it always sits
+`axrelay` speaks plain WebSocket. Clients refuse a server without TLS, so it always sits
 behind a reverse proxy that holds the certificate. It keeps no data but the bug reports, if
 it is given a folder for them, and needs no configuration file, no database and no secret.
 
@@ -16,7 +16,7 @@ cargo test --release --locked -p arbiter-x-relay-server
 cargo build --release --locked -p arbiter-x-relay-server
 ```
 
-The program is `target/release/axserver`. Built for a musl target it is a single static
+The program is `target/release/axrelay`. Built for a musl target it is a single static
 file, which runs in an empty container image:
 
 ```dockerfile
@@ -27,15 +27,15 @@ RUN cargo test --release --locked -p arbiter-x-relay-server \
 	&& cargo build --release --locked -p arbiter-x-relay-server
 
 FROM scratch
-COPY --from=build /src/target/release/axserver /axserver
+COPY --from=build /src/target/release/axrelay /axrelay
 USER 65534:65534
-ENTRYPOINT ["/axserver"]
+ENTRYPOINT ["/axrelay"]
 ```
 
 ## 2. Run
 
 ```bash
-axserver --listen 127.0.0.1:8765 --trust-proxy
+axrelay --listen 127.0.0.1:8765 --trust-proxy
 ```
 
 - **Only the proxy may reach it.** Listen on the local machine, or on a private container
@@ -111,7 +111,7 @@ protocol 6): each client comes back by itself and the two open their game again 
 key, for 10 minutes after the start. A game whose two players were both away at that
 time, and a host still waiting for its guest, are lost.
 
-When the protocol's version grows (`PROTOCOL` in `src/lib.rs`; 2 since AxServer 0.2.0: a
+When the protocol's version grows (`PROTOCOL` in `src/lib.rs`; 2 since AxRelay 0.2.0: a
 player's id, coming back after a cut; 3 since 0.3.0: the server answers "are you there"; 6 since 0.7.0: a game has a key, and is opened again after a restart), the server, the clients and the web page change
 together: a server serves its own version only, and tells any other client which of the two is older, with its own version (since 0.4.0; the client shows it: "This server is older than the game: it speaks relay protocol 1 and the game needs 3").
 Deploy the server, then the page, one after the other. Nothing changes in the proxy: the server pings every connection every 40 seconds, so

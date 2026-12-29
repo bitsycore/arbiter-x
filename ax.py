@@ -2,7 +2,7 @@
 """Arbiter X: every action that is not a cargo command, from one entry.
 
 This file only hands a command to its part: the project's (tools/), the client's
-(gui/scripts/build.py) and each game's, which also run by themselves. The games are the
+(table/scripts/build.py) and each game's, which also run by themselves. The games are the
 ones this checkout holds: each gives its command and its help in games/<id>/ax_game.py
 (tools/axgames.py). A new project command gets its line in HELP below.
 """
@@ -21,7 +21,7 @@ PARTS = {
 	"verify": "tools/verify.py",
 	"selfplay": "tools/selfplay.py",
 	"audit": "tools/audit.py",
-	"gui": "gui/scripts/build.py",
+	"table": "table/scripts/build.py",
 }
 for gGame in GAMES:
 	if hasattr(gGame, "COMMAND"):
@@ -39,7 +39,7 @@ Arbiter X: every action that is not a cargo command. Python 3.9 or later, any te
 Project (from any directory):
   setup [--web] [--android] [--all] [--check]
                         check the tools the builds need and install what is missing
-  verify [--no-gui]     every check a commit needs: the scripts' tests, fmt, clippy, tests,
+  verify [--no-table]     every check a commit needs: the scripts' tests, fmt, clippy, tests,
                         release build, each game's checks, the client, what ships compiled
   verify --slow         only the slow tests the others leave out (minutes)
   selfplay [SEED]       the long runs: fuzz, real decks, random decks, rules checked
@@ -48,33 +48,33 @@ Project (from any directory):
                         workspace (the root's, the client's, each game's)
 
 Graphical client, AxTable (from any directory):
-  gui desktop [FOLDER] [--universal] [--no-art]
+  table desktop [FOLDER] [--universal] [--no-art]
                         build the client into a play folder (default ~/Desktop/AxTable);
                         --no-art: a build to give away, with no card image in it
-  gui web [--serve [PORT]]
+  table web [--serve [PORT]]
                         the browser build in target/web, served on 127.0.0.1 with --serve
-  gui export-web [FOLDER] [--no-build]
+  table export-web [FOLDER] [--no-build]
                         the browser build as a self-contained folder
-  gui release-web [FOLDER] [--art]
+  table release-web [FOLDER] [--art]
                         the browser build for a public site (no card image in it)
-  gui apk [--install] [--no-art]
+  table apk [--install] [--no-art]
                         the Android APK in target/apk
-  gui install-apk APK   install an APK on the connected phone and start it
-  gui ios [--install] [--no-art]
+  table install-apk APK install an APK on the connected phone and start it
+  table ios [--install] [--no-art]
                         the iOS app in target/ios (macOS)
-  gui ship [FOLDER] [--install] [--no-art]
+  table ship [FOLDER] [--install] [--no-art]
                         every local release in one folder (macOS)
-  gui check             compile what ships without building it: the desktop program with
+  table check           compile what ships without building it: the desktop program with
                         every game found, the browser's when its tools are here
-  gui version           print the build version (the shell's, then each game's commit)
-  gui icon              draw the icon and the logo again (needs Pillow)
-  gui fonts FOLDER      cut the fonts the client carries again (needs fontTools)
-  gui sounds FOLDER     make the client's sounds again from the CC0 pack (needs ffmpeg)
+  table version         print the build version (the shell's, then each game's commit)
+  table icon            draw the icon and the logo again (needs Pillow)
+  table fonts FOLDER    cut the fonts the client carries again (needs fontTools)
+  table sounds FOLDER   make the client's sounds again from the CC0 pack (needs ffmpeg)
 
 {games}examples:
   python3 ax.py setup --check
   python3 ax.py verify
-  python3 ax.py gui desktop
+  python3 ax.py table desktop
 {examples}
 Games here: {names}.
 More: {more}."""
@@ -82,10 +82,10 @@ More: {more}."""
 
 def help_text():
 	"""HELP with what the games here add: their commands, an example each, their pages."""
-	vParts = "|".join(["gui"] + [g.COMMAND for g in GAMES if hasattr(g, "COMMAND")])
+	vParts = "|".join(["table"] + [g.COMMAND for g in GAMES if hasattr(g, "COMMAND")])
 	vBlocks = "".join(g.HELP + "\n\n" for g in GAMES if hasattr(g, "HELP"))
 	vExamples = "".join(f"  {g.EXAMPLE}\n" for g in GAMES if hasattr(g, "EXAMPLE"))
-	vMore = ["tools/README.md", "gui/scripts/README.md"] + [g.README for g in GAMES if hasattr(g, "README")]
+	vMore = ["tools/README.md", "table/scripts/README.md"] + [g.README for g in GAMES if hasattr(g, "README")]
 	vNames = ", ".join(f"{g.NAME} ({g.ID})" for g in GAMES) or "none (clone one into games/)"
 	return HELP.format(parts=vParts, games=vBlocks, examples=vExamples, names=vNames, more=", ".join(vMore))
 

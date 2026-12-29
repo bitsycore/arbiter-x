@@ -1,4 +1,4 @@
-//! `axserver`: runs the common server (`arbiter_x_relay_server::serve`).
+//! `axrelay`: runs the common server (`arbiter_x_relay_server::serve`).
 
 #![forbid(unsafe_code)]
 
@@ -6,9 +6,8 @@ use std::net::SocketAddr;
 
 use arbiter_x_relay_server::Limits;
 
-const USAGE: &str =
-	"usage: axserver [--listen ADDRESS:PORT] [--status ADDRESS:PORT] [--trust-proxy]
-                [--connections N] [--per-address N] [--reports FOLDER] | axserver --version
+const USAGE: &str = "usage: axrelay [--listen ADDRESS:PORT] [--status ADDRESS:PORT] [--trust-proxy]
+                [--connections N] [--per-address N] [--reports FOLDER] | axrelay --version
 
   --listen ADDRESS:PORT  where to listen (default 127.0.0.1:8765: this machine only, for a
                          reverse proxy that adds TLS; clients refuse a server without it)
@@ -56,7 +55,7 @@ fn main() {
 			},
 			"--version" => {
 				let (name, version) = arbiter_x_relay_server::version_info();
-				println!("axserver {version} ({name})");
+				println!("axrelay {version} ({name})");
 				return;
 			}
 			"-h" | "--help" => {
@@ -72,32 +71,32 @@ fn main() {
 	{
 		Ok(runtime) => runtime,
 		Err(error) => {
-			eprintln!("axserver: no runtime: {error}");
+			eprintln!("axrelay: no runtime: {error}");
 			std::process::exit(1);
 		}
 	};
 	let ended = runtime.block_on(async {
 		let listener = tokio::net::TcpListener::bind(listen).await?;
 		eprintln!(
-			"axserver {}: listening on {listen} (protocol {})",
+			"axrelay {}: listening on {listen} (protocol {})",
 			env!("CARGO_PKG_VERSION"),
 			arbiter_x_relay_server::PROTOCOL
 		);
 		let status = match status {
 			Some(address) => {
 				let listener = tokio::net::TcpListener::bind(address).await?;
-				eprintln!("axserver: status on {address}");
+				eprintln!("axrelay: status on {address}");
 				Some(listener)
 			}
 			None => None,
 		};
 		if let Some(folder) = &limits.reports {
-			eprintln!("axserver: bug reports in {}", folder.display());
+			eprintln!("axrelay: bug reports in {}", folder.display());
 		}
 		arbiter_x_relay_server::serve_with_status(listener, status, limits).await
 	});
 	if let Err(error) = ended {
-		eprintln!("axserver: {error}");
+		eprintln!("axrelay: {error}");
 		std::process::exit(1);
 	}
 }

@@ -1,8 +1,8 @@
-//! A bot for Lantern Duel: the kernel's search (`arbiter_x_core::search`) with the few lines
+//! A bot for Lantern Duel: the kernel's search (`arbiter_x_kernel::search`) with the few lines
 //! a game owes it, how good a state is for a player.
 
-use arbiter_x_core::PlayerId;
-use arbiter_x_core::search::{AsListed, Budget, Evaluator, Level, SearchBot, WIN};
+use arbiter_x_kernel::PlayerId;
+use arbiter_x_kernel::search::{AsListed, Budget, Evaluator, Level, SearchBot, WIN};
 
 use crate::{LanternDuel, State, other};
 

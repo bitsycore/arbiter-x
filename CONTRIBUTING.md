@@ -4,7 +4,7 @@ Arbiter X is a card-game rules engine in Rust, its graphical client (AxTable) an
 built on them. The code is under the MIT license (`LICENSE`). A game is a folder of
 `games/`: Lantern Duel, the example, is here, and a larger game is a repository of its own,
 cloned there, with its own notices for what is its publisher's
-([docs/core/BUILD_YOUR_OWN_GAME.md](docs/core/BUILD_YOUR_OWN_GAME.md)).
+([docs/kernel/BUILD_YOUR_OWN_GAME.md](docs/kernel/BUILD_YOUR_OWN_GAME.md)).
 
 This page is the short way in. The full working notes are [CLAUDE.md](CLAUDE.md); every
 document is listed in [docs/README.md](docs/README.md).
@@ -26,7 +26,7 @@ python3 ax.py setup --all          # also the browser and Android builds (--web,
                                    # --android); --check only reports
 export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"   # macOS: add to ~/.zshrc
 python3 ax.py verify               # every check a commit needs
-python3 ax.py gui desktop          # the graphical client in a play folder
+python3 ax.py table desktop          # the graphical client in a play folder
 ```
 
 What the script leaves to you: Homebrew or scoop themselves, Xcode's tools, the Android SDK
@@ -43,29 +43,30 @@ export CARGO_HOME=~/scoop/persist/rustup/.cargo RUSTUP_HOME=~/scoop/persist/rust
 ```
 
 Each platform's tools: [tools/README.md](tools/README.md) and
-[docs/gui/PLATFORMS.md](docs/gui/PLATFORMS.md).
+[docs/table/PLATFORMS.md](docs/table/PLATFORMS.md).
 
 ## Where things are
 
 | Part | Folder | Read first |
 | --- | --- | --- |
-| The kernel | `core/` | [docs/core/ARCHITECTURE.md](docs/core/ARCHITECTURE.md) |
-| A game on the kernel | `games/lantern/` | [games/lantern/README.md](games/lantern/README.md), [docs/core/BUILD_YOUR_OWN_GAME.md](docs/core/BUILD_YOUR_OWN_GAME.md) |
+| The kernel | `kernel/` | [docs/kernel/ARCHITECTURE.md](docs/kernel/ARCHITECTURE.md) |
+| A game on the kernel | `games/lantern/` | [games/lantern/README.md](games/lantern/README.md), [docs/kernel/BUILD_YOUR_OWN_GAME.md](docs/kernel/BUILD_YOUR_OWN_GAME.md) |
 | A game with a repository of its own | `games/<id>/` (cloned there) | its `README.md`, then its working notes (`games/<id>/CLAUDE.md`) |
-| The graphical client | `gui/` | [docs/gui/GUI.md](docs/gui/GUI.md), then [DESIGN](docs/gui/DESIGN.md) before a change |
+| The graphical client | `table/` | [docs/table/TABLE.md](docs/table/TABLE.md), then [DESIGN](docs/table/DESIGN.md) before a change |
 | The relay server | `relay/server/` | [relay/server/README.md](relay/server/README.md) |
 
 ## Conventions
 
 - **Rust**: edition 2024, hard tabs (`rustfmt.toml`). `cargo fmt --all` before a commit, in the workspace of what
-  changed (the root, `gui`, a game's own and its client's);
-  clippy clean with `-D warnings`. Let-chains are the norm. No `unsafe` in `core/` and
+  changed (the root, `table`, a game's own and its client's);
+  clippy clean with `-D warnings`. Let-chains are the norm. No `unsafe` in `kernel/` and
   `relay/server/`.
 - **Line endings**: every text file is LF (`.gitattributes`, which also marks the binary
   types). With CRLF, every scenario snapshot reports "outcome changed". A Python script
   that writes text opens it with `newline='\n'`.
-- **Names**: library and tool crates are `arbiter-x-*`; a program built on them has an `Ax`
-  name (AxTable, AxServer).
+- **Names**: the three parts are AxKernel, AxTable and AxRelay. Every crate is
+  `arbiter-x-PART` (`arbiter-x-kernel`), a game's `arbiter-x-PART-GAME`
+  (`arbiter-x-kernel-lantern`).
 - **Rules are cited by key**, not by official number: every new mechanic gets a key in
   its game's index, and the rules tests point to keys.
 - **Data**: a publisher's data is loaded at runtime from packs, never compiled in. Card art
@@ -79,12 +80,12 @@ Each platform's tools: [tools/README.md](tools/README.md) and
 
 ## How a feature is built
 
-- **The kernel** (`core/`, `pack/`): what is generic goes there; a game keeps its own
+- **The kernel** (`kernel/`, `pack/`): what is generic goes there; a game keeps its own
   checks, targets, effects and keywords.
 - **A game** follows its own notes (`games/<id>/CLAUDE.md`, in its repository). A change
   that needs the kernel, the shell or the scripts is this repository's commit first, then
   the game's.
-- **The client** follows [docs/gui/DESIGN.md](docs/gui/DESIGN.md).
+- **The client** follows [docs/table/DESIGN.md](docs/table/DESIGN.md).
 - **The server** keeps `relay/server/tests/relay.rs` passing and adds the hostile case of what it
   touches.
 - **Documents** describe what exists; an item is removed from its to-do list once done.
@@ -98,8 +99,8 @@ python3 ax.py verify     # fmt, clippy -D warnings, tests, release build, then e
 python3 ax.py selfplay   # engine or bot changes: self-play with rule checks, 0 errors
 ```
 
-`selfplay` prints its seed first; a failing game prints its own. A client change: `cd gui &&
-cargo test`, clippy, and a look at the screens ([docs/gui/CODE.md](docs/gui/CODE.md),
+`selfplay` prints its seed first; a failing game prints its own. A client change: `cd table &&
+cargo test`, clippy, and a look at the screens ([docs/table/CODE.md](docs/table/CODE.md),
 section 1).
 
 ## Report a bug

@@ -1,0 +1,75 @@
+//! arbiter-x-kit-card: what card games share on a table. It sits above the toolkit
+//! (`arbiter-x-kit`: Skia, the theme, text, widgets) and under each game's client, and names
+//! no game: a game says what its cards are and draws their faces.
+//!
+//! - [`hold`]: a card held by the pointer (dragged, aimed with an arrow, or picked up by a
+//!   tap), the places it may be dropped and what each drop means to the game, and how all
+//!   of it is drawn.
+//! - [`moves`]: cards gliding from where they were to where they are after a change, and
+//!   new ones fading in.
+//! - [`fx`]: short effects with their timing: damage rising from a card, a card that dies, a
+//!   card flying between two places, an arrow drawn to a target, a word stamped across a
+//!   place, something gained at a plate; flights that leave in turn and what waits for them.
+//! - [`stage`]: the three above kept together: a change's glides, a flight with the card
+//!   that waits for it, one tick.
+//! - [`hand`]: a hand as a fan, the card under the pointer lifted out of it and drawn last,
+//!   a held card faint in its place; cards lined up in a centered row.
+//! - [`marks`]: what a table marks its places with, drawn in code: a die, crossed swords, the
+//!   score as diamonds, a medallion, the tray, the chip on what was picked, a question's icon.
+//! - [`menu`]: the answers of one place, when a drop or a press there may mean several.
+//! - [`piles`]: a deck as a back with another under it, a pile's empty place, a hand seen
+//!   from the other side.
+//! - [`banner`]: a word across the table when a turn begins.
+//! - [`shown`]: cards shown over the table: a strip of revealed cards that fades, a pile
+//!   opened to be read.
+//!
+//! A table uses it as: on a press, make a [`hold::Hold`] with the drops the rules allow; on a
+//! move, `Hold::move_to`; on a release, `Hold::target_at` and send what that drop holds.
+//! After every change, `stage::Stage::change` with the cards' places before and after.
+
+pub mod banner;
+pub mod fx;
+pub mod hand;
+pub mod hold;
+pub mod marks;
+pub mod menu;
+pub mod moves;
+pub mod piles;
+pub mod shown;
+pub mod sizes;
+pub mod stage;
+pub mod theme;
+
+/// The looks of the table's words, in the theme in use (`kit::text::Look`): an effect
+/// changes only the size as it pops.
+pub mod looks {
+	use arbiter_x_kit::text::Look;
+	use arbiter_x_kit::theme;
+
+	/// "−3" on its red pill.
+	pub fn damage() -> Look {
+		Look::new(22.0, theme::on_damage()).bold().center()
+	}
+	/// "+1 POINT" on its accent pill.
+	pub fn gain() -> Look {
+		Look::new(20.0, theme::on_accent()).bold().center()
+	}
+	/// A word stamped across a place.
+	pub fn stamp() -> Look {
+		Look::new(34.0, theme::accent()).display().center()
+	}
+	/// What the drop under a held card does.
+	pub fn drop() -> Look {
+		Look::new(theme::TEXT_BODY, theme::ink()).bold().center()
+	}
+	/// Why a place refuses a held card.
+	pub fn refusal() -> Look {
+		drop().color(theme::danger_ink())
+	}
+}
+
+/// This library's name and version, for a page or a report that lists what a program is
+/// built from.
+pub const fn version_info() -> (&'static str, &'static str) {
+	(env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"))
+}

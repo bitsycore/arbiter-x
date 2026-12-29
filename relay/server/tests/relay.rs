@@ -1399,7 +1399,7 @@ async fn a_game_opened_again_does_not_wait_forever() {
 
 /// A folder of its own for a test's reports, empty.
 fn folder(name: &str) -> PathBuf {
-	let folder = std::env::temp_dir().join(format!("axserver-{}-{name}", std::process::id()));
+	let folder = std::env::temp_dir().join(format!("axrelay-{}-{name}", std::process::id()));
 	let _ = std::fs::remove_dir_all(&folder);
 	folder
 }

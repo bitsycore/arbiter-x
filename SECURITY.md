@@ -1,6 +1,6 @@
 # Security
 
-Arbiter X has one part that faces the internet: AxServer, the relay two players meet on by a
+Arbiter X has one part that faces the internet: AxRelay, the relay two players meet on by a
 code (`relay/server/`). A game's public page uses it for games online. This file says what is in
 scope, how to report a problem, and what not to do against the live server.
 
@@ -12,7 +12,7 @@ scope, how to report a problem, and what not to do against the live server.
   way to make the server run, store or log what a client sent, to crash it, to take another
   player's seat, to read or join a room without its code or password, or to pass a frame off
   as the server's own word is a security problem.
-- **The client's network code**: the page in `gui/web/`, and in a game's client (its own
+- **The client's network code**: the page in `table/web/`, and in a game's client (its own
   repository) how it talks to the relay and to the other player and how it fetches card
   images. A message from the server or from the other player that makes a client crash, fill
   the memory, write outside the player's folder, run something, or fetch from a host it

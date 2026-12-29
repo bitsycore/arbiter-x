@@ -12,19 +12,19 @@ NAME may be left out:
 	verify(step)    its checks, after the workspace's own (`step(title, *command, cwd=)`
 	                runs one, stops on a failure and returns the output)
 	verify_client(step, count)
-	                the checks of its client, after the shell's (skipped with --no-gui;
+	                the checks of its client, after the shell's (skipped with --no-table;
 	                `count(output)` prints how many tests passed)
 	verify_slow(step, count)
 	                its slow tests, for `ax.py verify --slow`
 	CLIENT, CLIENT_CRATE
 	                its table in AxTable: the folder and the name of the crate that gives
-	                its `ENTRY`. `ax.py gui` writes the program that links the shell with
+	                its `ENTRY`. `ax.py table` writes the program that links the shell with
 	                every game found (AX_GAME=ID[,ID] names them instead). CLIENT_KINDS:
 	                the kinds of program that hold it beside other games (desktop, web,
 	                android, ios; all when left out). RANK: its place on the screen that
 	                chooses a game (lower first, 100 when left out)
 	TAG             what its release tags begin with (`mygame-v`): a build's version then
-	                says its version in place of its commit (`ax.py gui version`)
+	                says its version in place of its commit (`ax.py table version`)
 	BUILT_FROM      what a program is built from in its repository (paths from its folder):
 	                a commit that touches nothing of it leaves the build's version as it
 	                was (every commit counts when left out)

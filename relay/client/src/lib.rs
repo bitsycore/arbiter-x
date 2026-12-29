@@ -8,7 +8,7 @@
 //! host answers with its TCP port, and the two talk over one TCP connection, one JSON
 //! message per line. In the browser the page reaches the network through a relay (`web.rs`).
 //!
-//! Online, the two meet on the common server instead (`relay/server/`, AxServer): each opens a
+//! Online, the two meet on the common server instead (`relay/server/`, AxRelay): each opens a
 //! WebSocket to it, the host is given a six-letter code, the guest sends it, and the server
 //! passes their messages to each other, unread. The server's address is the game's to keep
 //! (a setting); `server_address` says whether one may be used.

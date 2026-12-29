@@ -1,7 +1,7 @@
-# The Rust every build uses (the main workspace and gui/, which sits below this file): the
+# The Rust every build uses (the main workspace and table/, which sits below this file): the
 # workspace's rust-version is 1.100. Cross targets (wasm32, Android, iOS, the second macOS
 # architecture) are not listed, so a machine downloads only what it builds: ax.py setup and
-# ax.py gui add them with rustup when a build needs one.
+# ax.py table add them with rustup when a build needs one.
 [toolchain]
 channel = "1.100.1"
 components = ["rustfmt", "clippy"]

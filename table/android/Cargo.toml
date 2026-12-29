@@ -1,0 +1,25 @@
+# The graphical client as an Android library (`libmain.so`, loaded by SDL's Java activity): its
+# entry point `SDL_main`, the app's storage and the packs copied out of the APK. Everything else
+# is the client library (`table`). Built by `ax.py table apk` (profile `dist`).
+[package]
+name = "arbiter-x-table-android"
+description = "The graphical client's Android wrapper: SDL_main, the app's storage and the packs from the APK."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+name = "main"
+path = "src/lib.rs"
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[target.'cfg(target_os = "android")'.dependencies]
+arbiter-x-table.workspace = true
+arbiter-x-table-lantern.workspace = true
+
+[lints]
+workspace = true

@@ -975,7 +975,7 @@ mod tests {
 	#[test]
 	fn the_web_relay_meets_desktop_clients() {
 		let script =
-			std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../gui/web/page/serve.py");
+			std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../table/web/page/serve.py");
 		let port = TcpListener::bind(("127.0.0.1", 0))
 			.unwrap()
 			.local_addr()

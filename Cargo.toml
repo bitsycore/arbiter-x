@@ -2,12 +2,12 @@
 # server, and the client's side of it), and
 # Lantern Duel, the example of a game. A game with a workspace of its own lives in its
 # folder of `games/` (`games/<id>`, a repository of its own) and is not named here, so this
-# workspace builds without it. The client is another one (`gui/`). Every crate here has
+# workspace builds without it. The client is another one (`table/`). Every crate here has
 # its own version.
 [workspace]
 resolver = "3"
 members = [
-	"core",
+	"kernel",
 	"pack",
 	"games/lantern/engine",
 	"relay/server",
@@ -16,7 +16,7 @@ members = [
 # A game's own workspace is not this one's. It must be said: Cargo, reading a crate another
 # workspace asks for by path, takes the first workspace root it has already read above that
 # crate, before the nearest one. A member named above stays one.
-exclude = ["games", "gui"]
+exclude = ["games", "table"]
 
 [workspace.package]
 edition = "2024"
@@ -25,7 +25,7 @@ license = "MIT"
 publish = false
 
 [workspace.dependencies]
-arbiter-x-core = { path = "core" }
+arbiter-x-kernel = { path = "kernel" }
 arbiter-x-pack = { path = "pack", default-features = false }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
@@ -61,5 +61,5 @@ strip = true
 [profile.dev.package."*"]
 opt-level = 2
 
-[profile.dev.package.arbiter-x-core]
+[profile.dev.package.arbiter-x-kernel]
 opt-level = 2

@@ -1,0 +1,24 @@
+# The graphical client on an iPad or iPhone: its entry point (`SDL_RunApp`) and where the
+# player's files go. Everything else is the client library (`table`). Built and bundled by
+# `ax.py table ios`.
+[package]
+name = "arbiter-x-table-ios"
+description = "The graphical client's iOS wrapper: SDL_RunApp, the packs in the bundle, the player's files in Documents."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "arbiter-x-table-ios"
+path = "src/main.rs"
+test = false
+doctest = false
+
+[target.'cfg(target_os = "ios")'.dependencies]
+arbiter-x-table.workspace = true
+arbiter-x-table-lantern.workspace = true
+
+[lints]
+workspace = true

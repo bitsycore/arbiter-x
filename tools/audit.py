@@ -4,7 +4,7 @@
 	python3 ax.py audit             # cargo audit, then cargo deny check, in each workspace
 	python3 ax.py audit --list      # only say which workspaces
 
-The workspaces are the root's, the client's (gui/) and, for each game found that is a
+The workspaces are the root's, the client's (table/) and, for each game found that is a
 workspace of its own, its folder and its client's. `cargo audit` reads the advisories against
 each lock file; `cargo deny check` (the root's deny.toml for all of them) adds the licenses,
 the sources and the banned crates. Both must be installed (`cargo install cargo-audit
@@ -33,7 +33,7 @@ def is_workspace(folder):
 def workspaces(root, games):
 	"""Every workspace to check, in order: the root's, the client's, then each game's own and
 	its client's. `games`: (folder, client folder or None) pairs."""
-	vFound = [Path(root), Path(root) / "gui"]
+	vFound = [Path(root), Path(root) / "table"]
 	for vFolder, vClient in games:
 		for vPlace in (vFolder, vClient):
 			if vPlace and is_workspace(vPlace) and Path(vPlace) not in vFound:

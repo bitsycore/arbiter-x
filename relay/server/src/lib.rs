@@ -1,4 +1,4 @@
-//! AxServer: where two players meet by a code, from anywhere.
+//! AxRelay: where two players meet by a code, from anywhere.
 //!
 //! Today it is a relay. One client hosts and is given a code; the other joins with it; from
 //! then on every text frame of one is passed to the other, unread. The clients make and check

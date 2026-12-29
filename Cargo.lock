@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "arbiter-x-core"
+name = "arbiter-x-kernel"
 version = "0.8.0"
 dependencies = [
  "rand_chacha",
@@ -14,10 +14,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "arbiter-x-lantern"
+name = "arbiter-x-kernel-lantern"
 version = "0.1.0"
 dependencies = [
- "arbiter-x-core",
+ "arbiter-x-kernel",
  "serde",
 ]
 

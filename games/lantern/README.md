@@ -51,18 +51,18 @@ with a Sacrifice carries a cracked Energy disc under its cost for each Energy it
 ## The files
 
 ```
-games/lantern/engine/          arbiter-x-lantern
+games/lantern/engine/          arbiter-x-kernel-lantern
 	src/cards.rs               the thirteen cards and the deck
 	src/lib.rs                 the state, the one decision, the rules (impl Ruleset)
 	src/bot.rs                 the bot: the kernel's search and how good a state is
 	tests/games.rs             whole games (they end, replay, hide what they must), then each rule
-games/lantern/client/          axtable-lantern: its table in AxTable, on the card layer (gui/ax-kit-cards)
+games/lantern/client/          arbiter-x-table-lantern: its table in AxTable, on the card layer (table/kit-card)
 	src/lib.rs                 the table (a Client) and ENTRY, what AxTable's shell asks of a game
 ```
 
 ## What a game owes the kernel
 
-One type implements `arbiter_x_core::Ruleset` (`LanternDuel`):
+One type implements `arbiter_x_kernel::Ruleset` (`LanternDuel`):
 
 - `setup` builds the first state from a seed. Card ids are given after the shuffle, so an id
   never says what a hidden card is.
@@ -83,28 +83,28 @@ state (life and Shields, units, cards in hand, Energy). Its two levels are data 
 ## Run it
 
 ```bash
-cargo test -p arbiter-x-lantern                    # the rules
-python3 ax.py gui desktop                          # AxTable, which asks for a game at its start
+cargo test -p arbiter-x-kernel-lantern                    # the rules
+python3 ax.py table desktop                          # AxTable, which asks for a game at its start
 target/gui/release/AxTable --game lantern          # straight to it
-cd gui && cargo run --release -p axtable-desktop   # AxTable with Lantern Duel alone
+cd table && cargo run --release -p arbiter-x-table-desktop   # AxTable with Lantern Duel alone
 ```
 
-`ax.py gui desktop` writes the program with every game found in `games/`; the programs in
-`gui/` (`desktop`, `web`, `android`, `ios`) are what it starts from, and hold Lantern Duel
-alone: they build with no other game's folder near. `AX_GAME=lantern python3 ax.py gui
+`ax.py table desktop` writes the program with every game found in `games/`; the programs in
+`table/` (`desktop`, `web`, `android`, `ios`) are what it starts from, and hold Lantern Duel
+alone: they build with no other game's folder near. `AX_GAME=lantern python3 ax.py table
 desktop` packages Lantern Duel alone. In a browser with several games: `?game=lantern`.
 
 ## A game of your own
 
 1. A crate with a `Ruleset` (copy `games/lantern/engine`), and its tests.
 2. Its client, a crate in its folder (`games/<id>/client`) that depends on the shell
-   (`axtable`): a type that implements `axtable::client::Client` (draw, pointer, keys,
-   time) and one `axtable::games::Entry` that opens it, as `games/lantern/client` does.
+   (`arbiter-x-table`): a type that implements `arbiter_x_table::client::Client` (draw, pointer, keys,
+   time) and one `arbiter_x_table::games::Entry` that opens it, as `games/lantern/client` does.
    The shell's manifest never names it.
 3. In its `games/<id>/ax_game.py`, `CLIENT` and `CLIENT_CRATE` (`tools/axgames.py`):
-   `ax.py gui ...` then writes the program with it beside the other games found. The card
-   layer (`gui/ax-kit-cards`) gives it drag and drop, gliding cards, the hand's fan and the usual
+   `ax.py table ...` then writes the program with it beside the other games found. The card
+   layer (`table/kit-card`) gives it drag and drop, gliding cards, the hand's fan and the usual
    effects: the game says what each drop sends and draws its card faces.
 
 Where such a game lives (a repository of its own, cloned into `games/<id>`), its packs, its
-art and its public page: `docs/core/BUILD_YOUR_OWN_GAME.md`.
+art and its public page: `docs/kernel/BUILD_YOUR_OWN_GAME.md`.

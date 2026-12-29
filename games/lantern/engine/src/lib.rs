@@ -34,7 +34,7 @@
 pub mod bot;
 pub mod cards;
 
-use arbiter_x_core::{
+use arbiter_x_kernel::{
 	GameRng, Issue, ObjectId, Pending, PlayerId, Privacy, RuleError, RuleKey, Ruleset,
 	TABLETOP_RULE, TableOp, Viewer,
 };

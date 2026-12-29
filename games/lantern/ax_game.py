@@ -9,5 +9,5 @@ NAME = "Lantern Duel"
 # Its table in AxTable, beside the other games on a desktop and in a browser; a phone's
 # program holds it only when it is the one game here.
 CLIENT = Path(__file__).resolve().parent / "client"
-CLIENT_CRATE = "axtable-lantern"
+CLIENT_CRATE = "arbiter-x-table-lantern"
 CLIENT_KINDS = ("desktop", "web")

@@ -1,7 +1,7 @@
-# AxServer
+# AxRelay
 
 The common server two players meet on by a code, from anywhere (`arbiter-x-relay-server`, program
-`axserver`). It knows no game: any client built on Arbiter X can use it.
+`axrelay`). It knows no game: any client built on Arbiter X can use it.
 
 **Today it is a relay** (step 1 of 2). One client hosts and is given a code; the other joins
 with it; from then on the server passes each message of one to the other, unread. The two
@@ -12,9 +12,9 @@ the game and being its authority, is not built.
 
 ```bash
 cargo run --release -p arbiter-x-relay-server             # listens on 127.0.0.1:8765
-./target/release/axserver --listen 127.0.0.1:8765 --trust-proxy
-./target/release/axserver --help
-./target/release/axserver --version                       # axserver X.Y.Z
+./target/release/axrelay --listen 127.0.0.1:8765 --trust-proxy
+./target/release/axrelay --help
+./target/release/axrelay --version                       # axrelay X.Y.Z
 ```
 
 It speaks plain WebSocket and listens on this machine only by default. **Put a reverse
