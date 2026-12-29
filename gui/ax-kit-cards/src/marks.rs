@@ -110,6 +110,11 @@ pub fn medallion(painter: &Text, canvas: &Canvas, center: Point, radius: f32, te
 	);
 }
 
+/// How wide `picked_chip` draws `text`.
+pub fn picked_chip_width(painter: &Text, text: &str, scale: f32) -> f32 {
+	painter.label_width(&text.to_uppercase(), 10.5 * scale) + 32.0 * scale
+}
+
 /// A chip on a card or place already picked: ivory, with a check and what happens to it.
 pub fn picked_chip(painter: &Text, canvas: &Canvas, text: &str, top: Point, scale: f32) -> Rect {
 	let size = 10.5 * scale;

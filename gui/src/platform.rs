@@ -88,6 +88,39 @@ pub fn unix_seconds() -> u64 {
 	}
 }
 
+/// Seconds east of UTC on the player's clock at `at` (seconds since 1970): a date is shown in
+/// their own time. 0 when the system does not say.
+pub fn utc_offset(at: u64) -> i64 {
+	#[cfg(not(target_arch = "wasm32"))]
+	{
+		use sdl3_sys::time::{SDL_DateTime, SDL_TimeToDateTime};
+		let Some(ticks) = i64::try_from(at)
+			.ok()
+			.and_then(|at| at.checked_mul(1_000_000_000))
+		else {
+			return 0;
+		};
+		let mut date = SDL_DateTime::default();
+		// SAFETY: SDL reads the system's clock settings and writes `date`, which outlives the
+		// call; it needs no window and no `SDL_Init`.
+		if unsafe { SDL_TimeToDateTime(ticks, &raw mut date, true) } {
+			i64::from(date.utc_offset)
+		} else {
+			0
+		}
+	}
+	#[cfg(target_arch = "wasm32")]
+	{
+		let date = js_sys::Date::new(&(at as f64 * 1000.0).into());
+		let minutes = date.get_timezone_offset();
+		if minutes.is_finite() {
+			-(minutes as i64) * 60
+		} else {
+			0
+		}
+	}
+}
+
 /// The player's own files (their decks): a folder on the desktop, the page's `localStorage` in
 /// the browser (one entry per file, keyed by its path, kept by the browser for this site).
 pub mod files {
@@ -349,5 +382,20 @@ pub fn open_folder(dir: &std::path::Path) -> Result<(), String> {
 	{
 		let _ = dir;
 		Err("no file manager here".into())
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	/// A time zone is at most 14 hours from UTC and a whole number of minutes; a date too far
+	/// to be one is no error.
+	#[test]
+	fn the_players_clock_is_near_utc() {
+		for at in [0, 1_766_000_000, 1_782_000_000] {
+			let offset = super::utc_offset(at);
+			assert!(offset.abs() <= 14 * 3600, "{offset}");
+			assert_eq!(offset % 60, 0);
+		}
+		assert_eq!(super::utc_offset(u64::MAX), 0);
 	}
 }
