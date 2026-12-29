@@ -43,6 +43,7 @@ pub mod logfile;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod metal;
 pub mod platform;
+pub mod report;
 pub mod sound;
 pub mod thinker;
 #[cfg(target_arch = "wasm32")]

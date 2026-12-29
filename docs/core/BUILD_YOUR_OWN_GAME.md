@@ -191,6 +191,9 @@ hashes (`Engine::state_hash`); how its players meet and what its messages are is
 Each game uses its own path on a server (`/endpoints/<id>/`), so one host serves several.
 The protocol and its limits: `relay/server/README.md`.
 
+The same server keeps bug reports (`--reports FOLDER`): a client writes one with
+`axtable::report::Report` and sends it with `arbiter_x_relay_client::Report`.
+
 ## 9. What is shared, and what may be
 
 Today the shared layer is the kernel plus a small card vocabulary, `arbiter_x_core::vocab`:

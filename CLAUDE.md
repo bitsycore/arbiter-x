@@ -51,7 +51,9 @@ the kernel by path with the version it was written for (`arbiter-x-core = { path
   names cut to plain letters).
 - `relay/server/`: AxServer (`arbiter-x-relay-server`, program `axserver`), a relay two players meet on
   by a code; it passes their messages unread and keeps the seat of a player whose connection
-  ended. Built against hostile input: no `unsafe`, nothing received is run, stored or logged,
+  ended. Built against hostile input: no `unsafe`, nothing received is run or logged, nothing
+  is stored but bug reports (`--reports FOLDER`, off by default: `src/reports.rs` keeps them
+  as cleaned text, zipped, and never reads what they say),
   a limit on every size, time, rate and count (`relay/server/README.md`). A change there keeps
   `relay/server/tests/relay.rs` passing and adds the hostile case of what it touches.
   `--status ADDRESS:PORT` (off by default) answers what is open now as JSON, for the
@@ -66,7 +68,7 @@ the kernel by path with the version it was written for (`arbiter-x-core = { path
 - `gui/` (`axtable`, SDL3 + Skia on the GPU, its own workspace): the shell, a library that
   knows no game (the window hosts, the screen that chooses a game, the player's files, the
   one sound, a bot's thread: `thinker.rs`, what a program is built from for an About page:
-  `about.rs`), with `ax-kit/` (`ax-kit`: the Skia toolkit,
+  `about.rs`, a bug report as text: `report.rs`), with `ax-kit/` (`ax-kit`: the Skia toolkit,
   no game code), `ax-kit-cards/` (`ax-kit-cards`: what card games share on a table, no game
   code), `ax-kit-demo/`
   (program `AxKitDemo`, the toolkit's gallery), `scripts/` (`ax.py gui`) and the page of the
@@ -182,7 +184,7 @@ failing game prints its own seed. Both run in any terminal and from any director
 command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 - **The client**: `cd gui && cargo test` (the shell, the toolkit, the card layer, the
-  gallery and Lantern Duel's table: 119 tests and two doc tests) and `cargo test` in a
+  gallery and Lantern Duel's table: 123 tests and two doc tests) and `cargo test` in a
   game's `client` (its table's);
   in both, `cargo fmt --all` and clippy (`--workspace --all-targets`); the program with
   every game and the wasm code, which no test links, are compiled by `ax.py gui check`

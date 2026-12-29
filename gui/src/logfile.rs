@@ -73,6 +73,31 @@ pub fn is_open() -> bool {
 	LOG.lock().is_ok_and(|log| log.is_some())
 }
 
+/// The end of the open log, whole lines, `most` bytes at most (none open: nothing).
+pub fn tail(most: usize) -> String {
+	let Ok(guard) = LOG.lock() else {
+		return String::new();
+	};
+	let Some(log) = guard.as_ref() else {
+		return String::new();
+	};
+	std::fs::read(&log.path).map_or_else(|_| String::new(), |bytes| last_lines(&bytes, most))
+}
+
+/// The last whole lines of `bytes` that fit in `most`.
+fn last_lines(bytes: &[u8], most: usize) -> String {
+	let from = bytes.len().saturating_sub(most);
+	let start = match from {
+		0 => 0,
+		// The line cut there is left out.
+		_ => bytes[from - 1..]
+			.iter()
+			.position(|byte| *byte == b'\n')
+			.map_or(bytes.len(), |end| from + end),
+	};
+	String::from_utf8_lossy(&bytes[start..]).into_owned()
+}
+
 /// Adds a line with its time (UTC), rotating the file once it passes `CAP`.
 pub fn append(line: &str) {
 	let Ok(mut guard) = LOG.lock() else {
@@ -153,6 +178,17 @@ mod tests {
 	fn times_read_as_dates() {
 		assert_eq!(stamp(0), "1970-01-01 00:00:00");
 		assert_eq!(stamp(1_797_241_265), "2026-12-14 09:41:05");
+	}
+
+	#[test]
+	fn the_logs_end_is_whole_lines() {
+		let log = b"one\ntwo\nthree\n";
+		assert_eq!(last_lines(log, 100), "one\ntwo\nthree\n");
+		assert_eq!(last_lines(log, 14), "one\ntwo\nthree\n");
+		assert_eq!(last_lines(log, 10), "two\nthree\n");
+		assert_eq!(last_lines(log, 9), "three\n");
+		assert_eq!(last_lines(log, 2), "");
+		assert_eq!(last_lines(b"", 5), "");
 	}
 
 	/// A full log is kept once as `.1` and a new one starts.

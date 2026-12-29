@@ -96,6 +96,7 @@ gui/src/
 	chooser.rs     the first screen of a build with several games: one panel a game
 	about.rs       what a program is built from (build, system, drawing, every library's
 	               version_info): the sections an About page draws and copies
+	report.rs      a bug report as one JSON text, from what a game's client knows of it
 	desktop.rs     the desktop and phone host: SDL3 window, GPU or CPU frames, events
 	web.rs         the browser host (page in web/page/main.js); gpu.rs: Graphite on wgpu
 	gl.rs, metal.rs   Skia on OpenGL (desktop, Android) and on Metal (Apple systems)
@@ -124,7 +125,8 @@ gui/src/
 	               workspace, tied to no client): a code on the local network (native.rs;
 	               web.rs through the page's relay), the common server (conn.rs: a
 	               WebSocket, TLS), a link that outlives a cut (steady.rs); a game gives
-	               its messages (`Talk`) and gets `Host`, `Join`, `Link`
+	               its messages (`Talk`) and gets `Host`, `Join`, `Link`; a bug report
+	               sent to that server (report.rs)
 	loading.rs     the first frame while a game loads; logfile.rs: AxTable.log
 	autosave.rs    background saves
 	alert.rs       the window's call when a game waits for the player; sound.rs: its one sound
