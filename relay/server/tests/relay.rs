@@ -1,7 +1,9 @@
 //! The relay against real connections: two players meet and talk, and whatever a hostile
 //! client sends, the server answers with a fixed text or closes, and goes on serving.
 
+use std::io::Read;
 use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use arbiter_x_relay_server::{Limits, SAID, serve, serve_with_status};
@@ -10,6 +12,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::timeout;
 use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 type Client = WebSocketStream<MaybeTlsStream<TcpStream>>;
@@ -37,6 +40,14 @@ fn roomy() -> Limits {
 
 async fn connect(address: SocketAddr) -> Client {
 	connect_async(format!("ws://{address}")).await.unwrap().0
+}
+
+/// Connects as a proxy does for the client at `from`.
+async fn connect_as(address: SocketAddr, from: &str) -> Client {
+	let mut request = format!("ws://{address}").into_client_request().unwrap();
+	let headers = request.headers_mut();
+	headers.insert("x-forwarded-for", from.parse().unwrap());
+	connect_async(request).await.unwrap().0
 }
 
 /// The next text frame, or `None` when the connection ended.
@@ -1384,4 +1395,266 @@ async fn a_game_opened_again_does_not_wait_forever() {
 	tokio::time::sleep(Duration::from_millis(600)).await;
 	let mut other = come_back_with(address, OLD_CODE, OTHER_ID, NO_KEY).await;
 	assert_eq!(json(&mut other).await["connected"], true);
+}
+
+/// A folder of its own for a test's reports, empty.
+fn folder(name: &str) -> PathBuf {
+	let folder = std::env::temp_dir().join(format!("axserver-{}-{name}", std::process::id()));
+	let _ = std::fs::remove_dir_all(&folder);
+	folder
+}
+
+/// Limits of a server that keeps reports in `folder`, wide enough for a test.
+fn reporting(folder: &Path) -> Limits {
+	Limits {
+		reports: Some(folder.to_owned()),
+		reports_each: 1000,
+		reports_all: 1000,
+		..roomy()
+	}
+}
+
+/// Asks to send a report of `bytes` bytes.
+async fn reporter(address: SocketAddr, bytes: usize) -> Client {
+	let mut client = connect(address).await;
+	say(&mut client, &format!(r#"{{"v":6,"report":{bytes}}}"#)).await;
+	client
+}
+
+/// Sends `words` as a report, in one frame, and returns the last answer.
+async fn report(address: SocketAddr, words: &str) -> serde_json::Value {
+	let mut client = reporter(address, words.len()).await;
+	assert_eq!(json(&mut client).await["ready"], true);
+	say(&mut client, words).await;
+	json(&mut client).await
+}
+
+/// The names in `folder`, sorted.
+fn names(folder: &Path) -> Vec<String> {
+	let mut names: Vec<String> = std::fs::read_dir(folder)
+		.unwrap()
+		.map(|entry| entry.unwrap().file_name().into_string().unwrap())
+		.collect();
+	names.sort_unstable();
+	names
+}
+
+/// The text of the only report in `folder`.
+fn kept(folder: &Path) -> String {
+	let names = names(folder);
+	let [name] = names.as_slice() else {
+		panic!("one report, not {names:?}");
+	};
+	let file = std::fs::File::open(folder.join(name)).unwrap();
+	let mut zip = zip::ZipArchive::new(file).unwrap();
+	assert_eq!(zip.len(), 1);
+	let mut text = String::new();
+	let mut inside = zip.by_index(0).unwrap();
+	assert_eq!(inside.name().unwrap(), "report.txt");
+	inside.read_to_string(&mut text).unwrap();
+	text
+}
+
+#[tokio::test]
+async fn a_report_is_kept_zipped_under_the_servers_own_name() {
+	let folder = folder("kept");
+	let address = server(reporting(&folder)).await;
+	// In several frames, larger together than one may be.
+	let words = "é: a line of a game\n".repeat(8000);
+	assert!(words.len() > 64 << 10);
+	let mut client = reporter(address, words.len()).await;
+	assert_eq!(json(&mut client).await["ready"], true);
+	for part in words
+		.as_bytes()
+		.chunks("é: a line of a game\n".len() * 1000)
+	{
+		say(&mut client, std::str::from_utf8(part).unwrap()).await;
+	}
+	assert_eq!(json(&mut client).await["reported"], true);
+	assert_eq!(text(&mut client).await, None, "closed once kept");
+	assert_eq!(kept(&folder), words);
+	let name = &names(&folder)[0];
+	// report-YYYYMMDD-HHMMSS-xxxxxxxx.zip
+	assert_eq!(name.len(), "report-20261229-141503-0a1b2c3d.zip".len());
+	assert!(
+		name.starts_with("report-") && name.ends_with(".zip"),
+		"{name}"
+	);
+	std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[tokio::test]
+async fn a_report_holds_text_only_and_never_names_a_file() {
+	let folder = folder("clean");
+	let address = server(reporting(&folder)).await;
+	let words = "../../etc/passwd\r\n\u{0}\u{1b}[2J$(rm -rf /)\u{202E}<script>\u{FEFF}";
+	assert_eq!(report(address, words).await["reported"], true);
+	assert_eq!(kept(&folder), "../../etc/passwd\n[2J$(rm -rf /)<script>");
+	// Nothing left once cleaned: nothing is kept.
+	let answer = report(address, "\u{0}\u{1b} \u{200B}").await;
+	assert_eq!(answer["error"], "unreadable report");
+	assert_eq!(names(&folder).len(), 1);
+	std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[tokio::test]
+async fn a_report_out_of_shape_is_refused_and_nothing_is_kept() {
+	let folder = folder("shape");
+	let address = server(Limits {
+		report_bytes: 1000,
+		..reporting(&folder)
+	})
+	.await;
+	for bad in [
+		r#"{"v":6,"report":0}"#.to_string(),
+		r#"{"v":6,"report":-1}"#.to_string(),
+		r#"{"v":6,"report":1.5}"#.to_string(),
+		r#"{"v":6,"report":"10"}"#.to_string(),
+		r#"{"v":6,"report":99999999999999999999999}"#.to_string(),
+		r#"{"v":6,"report":10,"list":true}"#.to_string(),
+		r#"{"v":6,"report":10,"name":"../x"}"#.to_string(),
+		r#"{"v":6,"report":10,"file":"../x"}"#.to_string(),
+		format!(r#"{{"v":6,"report":10,"id":"{HOST_ID}"}}"#),
+		format!(r#"{{"v":6,"report":10,"host":true,"id":"{HOST_ID}"}}"#),
+	] {
+		let mut client = connect(address).await;
+		say(&mut client, &bad).await;
+		assert_eq!(refused(&mut client).await, "unreadable request", "{bad}");
+	}
+	let mut client = reporter(address, 1001).await;
+	assert_eq!(refused(&mut client).await, "the report is too large");
+	// More than was announced, and frames that hold nothing.
+	for words in ["12345678901", ""] {
+		let mut client = reporter(address, 10).await;
+		assert_eq!(json(&mut client).await["ready"], true);
+		say(&mut client, words).await;
+		assert_eq!(refused(&mut client).await, "unreadable report");
+	}
+	// Cut in too many pieces.
+	let mut client = reporter(address, 1000).await;
+	assert_eq!(json(&mut client).await["ready"], true);
+	for _ in 0..257 {
+		say(&mut client, "a").await;
+	}
+	assert_eq!(refused(&mut client).await, "unreadable report");
+	// Bytes that are no text.
+	let mut client = reporter(address, 4).await;
+	assert_eq!(json(&mut client).await["ready"], true);
+	client
+		.send(Message::binary(vec![0x50, 0x4b, 0x03, 0x04]))
+		.await
+		.unwrap();
+	assert_eq!(refused(&mut client).await, "a report is text only");
+	// A frame larger than any may be, and one given up halfway.
+	let mut client = reporter(address, 1000).await;
+	assert_eq!(json(&mut client).await["ready"], true);
+	let _ = client.send(Message::text("a".repeat(70 << 10))).await;
+	assert_eq!(text(&mut client).await, None);
+	let mut client = reporter(address, 1000).await;
+	assert_eq!(json(&mut client).await["ready"], true);
+	say(&mut client, "half").await;
+	drop(client);
+	tokio::time::sleep(Duration::from_millis(200)).await;
+	assert!(names(&folder).is_empty());
+	// Whatever was sent, players still meet and a good report is still kept.
+	pair(address).await;
+	assert_eq!(report(address, "good").await["reported"], true);
+	std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[tokio::test]
+async fn a_server_given_no_folder_takes_no_report() {
+	let address = server(roomy()).await;
+	let mut client = reporter(address, 10).await;
+	assert_eq!(
+		refused(&mut client).await,
+		"this server takes no bug reports"
+	);
+}
+
+#[tokio::test]
+async fn reports_are_not_sent_at_will() {
+	let too_many = "too many reports: try again later";
+	// From one address: those given up halfway count too.
+	let folder = folder("flood");
+	let address = server(Limits {
+		reports_each: 2,
+		..reporting(&folder)
+	})
+	.await;
+	let mut client = reporter(address, 10).await;
+	assert_eq!(json(&mut client).await["ready"], true);
+	drop(client);
+	assert_eq!(report(address, "one").await["reported"], true);
+	let mut client = reporter(address, 10).await;
+	assert_eq!(refused(&mut client).await, too_many);
+	assert_eq!(names(&folder).len(), 1);
+	// From everyone together, each from an address of their own (as a proxy tells them).
+	let address = server(Limits {
+		reports_each: 1,
+		reports_all: 2,
+		trust_proxy: true,
+		..reporting(&folder)
+	})
+	.await;
+	for (from, taken) in [(1, true), (2, true), (3, false)] {
+		let mut client = connect_as(address, &format!("203.0.113.{from}")).await;
+		say(&mut client, r#"{"v":6,"report":10}"#).await;
+		if taken {
+			assert_eq!(json(&mut client).await["ready"], true);
+		} else {
+			assert_eq!(refused(&mut client).await, too_many);
+		}
+	}
+	std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[tokio::test]
+async fn a_slow_report_is_not_waited_for_and_few_come_at_once() {
+	let folder = folder("slow");
+	let address = server(Limits {
+		reports_at_once: 1,
+		report_time: Duration::from_millis(600),
+		..reporting(&folder)
+	})
+	.await;
+	let mut slow = reporter(address, 10).await;
+	assert_eq!(json(&mut slow).await["ready"], true);
+	let mut second = reporter(address, 10).await;
+	assert_eq!(
+		refused(&mut second).await,
+		"the server is busy: try again in a minute"
+	);
+	assert_eq!(refused(&mut slow).await, "the report took too long");
+	// Its place is free again.
+	assert_eq!(report(address, "quick").await["reported"], true);
+	std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[tokio::test]
+async fn the_folder_of_reports_does_not_grow_forever() {
+	let full = "the server can keep no more reports";
+	let folder = folder("full");
+	let address = server(Limits {
+		reports_files: 2,
+		..reporting(&folder)
+	})
+	.await;
+	for _ in 0..2 {
+		assert_eq!(report(address, "one more").await["reported"], true);
+	}
+	assert_eq!(report(address, "one more").await["error"], full);
+	let address = server(Limits {
+		reports_bytes: 1000,
+		..reporting(&folder)
+	})
+	.await;
+	assert_eq!(report(address, &"a".repeat(990)).await["error"], full);
+	assert_eq!(names(&folder).len(), 2);
+	// Taken away by the server's owner, there is room again.
+	for name in names(&folder) {
+		std::fs::remove_file(folder.join(name)).unwrap();
+	}
+	assert_eq!(report(address, &"a".repeat(990)).await["reported"], true);
+	std::fs::remove_dir_all(&folder).unwrap();
 }

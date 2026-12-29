@@ -10,6 +10,7 @@ use std::marker::PhantomData;
 
 use crate::clock::Instant;
 use crate::conn::Conn;
+use crate::report::Sending;
 use crate::steady::{APART, Calling, Kept, Listing, Standing, Steady, UNREADABLE, WENT_APART};
 use crate::{ONLINE_CODE_LEN, Room, Talk};
 
@@ -362,6 +363,22 @@ impl<M: Talk> Host<M> {
 			calling.again()?;
 		}
 		Ok(())
+	}
+}
+
+/// A bug report on its way to the common server.
+pub struct Report(Sending<Conn>);
+
+impl Report {
+	/// Sends `text` (`REPORT_MAX` bytes at most) to the server at `address`.
+	pub fn send(address: &str, text: String) -> Result<Report, String> {
+		let address = crate::server_address(address)?;
+		Ok(Report(Sending::open(&address, text)?))
+	}
+
+	/// Whether the server kept it, or nothing yet.
+	pub fn poll(&mut self) -> Option<Result<(), String>> {
+		self.0.poll()
 	}
 }
 

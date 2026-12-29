@@ -40,10 +40,16 @@
 //!    its hello is read for `v` alone first, since the rest may be of a shape this version
 //!    does not know.
 //!
-//! What keeps it safe: nothing a client sends is run, logged, written anywhere, used as a
-//! path or given to a shell; the only text read is the first frame, into a fixed shape (a
-//! later frame is at most compared with one fixed text), and every size, time, rate and
-//! count has a limit (`Limits`). No `unsafe`.
+//! 8. `{"v":6,"report":BYTES}` asks to send a bug report of that many bytes. Answered
+//!    `{"ready":true}`, the client sends it in text frames, up to that count exactly, and is
+//!    answered `{"reported":true}` once it is kept (`reports`). Refused by a server that was
+//!    given no folder for them (`Limits::reports`).
+//!
+//! What keeps it safe: nothing a client sends is run, logged, used as a path or given to a
+//! shell, and nothing is written but a bug report, as cleaned text in a zip the server names,
+//! in the one folder given for them; the only text read is the first frame, into a fixed
+//! shape (a later frame is at most compared with one fixed text), and every size, time, rate
+//! and count has a limit (`Limits`). No `unsafe`.
 //!
 //! What it holds of a client's words, in memory only and only while a host waits: the
 //! room's name (short, no control or direction characters; the one text of a client another
@@ -61,8 +67,11 @@
 
 #![forbid(unsafe_code)]
 
+mod reports;
+
 use std::collections::HashMap;
 use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -148,6 +157,22 @@ pub struct Limits {
 	pub status_time: Duration,
 	/// Hosts waiting, and games, in one status (the oldest first); the counts are whole.
 	pub status_rooms: usize,
+	/// The folder bug reports are kept in (made if it is not there); none: they are refused.
+	pub reports: Option<PathBuf>,
+	/// A report's size, in bytes.
+	pub report_bytes: usize,
+	/// How long a report may take to come, once asked for.
+	pub report_time: Duration,
+	/// Reports received at once, from everyone.
+	pub reports_at_once: usize,
+	/// Reports one address may send in `reports_window`, sent whole or not.
+	pub reports_each: u32,
+	/// Reports everyone together may send in `reports_window`.
+	pub reports_all: u32,
+	pub reports_window: Duration,
+	/// What the folder may hold before reports are refused: files, and bytes.
+	pub reports_files: usize,
+	pub reports_bytes: u64,
 	/// The address is read from `X-Forwarded-For` (its last entry): only behind a reverse
 	/// proxy that sets it, never when clients reach the server directly.
 	pub trust_proxy: bool,
@@ -177,6 +202,15 @@ impl Default for Limits {
 			status_connections: 8,
 			status_time: Duration::from_secs(2),
 			status_rooms: 200,
+			reports: None,
+			report_bytes: 2 << 20,
+			report_time: Duration::from_secs(60),
+			reports_at_once: 8,
+			reports_each: 5,
+			reports_all: 100,
+			reports_window: Duration::from_secs(3600),
+			reports_files: 5000,
+			reports_bytes: 512 << 20,
 			trust_proxy: false,
 		}
 	}
@@ -228,6 +262,9 @@ struct Hello {
 	/// Asks for the open rooms.
 	#[serde(default)]
 	list: bool,
+	/// Asks to send a bug report of this many bytes.
+	#[serde(default)]
+	report: Option<usize>,
 }
 
 /// What a player's connection is handed to send.
@@ -296,6 +333,10 @@ struct State {
 	tries: HashMap<IpAddr, (Instant, u32)>,
 	/// Lists asked by an address: since when, how many.
 	lists: HashMap<IpAddr, (Instant, u32)>,
+	/// Reports sent by an address: since when, how many.
+	reports: HashMap<IpAddr, (Instant, u32)>,
+	/// Reports sent by everyone: since when, how many.
+	all_reports: Option<(Instant, u32)>,
 	/// The hosts waiting, by code.
 	waiting: HashMap<String, Waiting>,
 	/// The games going on, by code.
@@ -319,6 +360,24 @@ impl State {
 	/// Counts a list asked by `address`; false once it asked too many.
 	fn may_list(&mut self, address: IpAddr, limits: &Limits) -> bool {
 		counted(&mut self.lists, address, limits.lists, limits.tries_window)
+	}
+
+	/// Counts a report sent by `address`; false once it, or everyone together, sent too many.
+	fn may_report(&mut self, address: IpAddr, limits: &Limits) -> bool {
+		let (most, window) = (limits.reports_each, limits.reports_window);
+		if !counted(&mut self.reports, address, most, window) {
+			return false;
+		}
+		let now = Instant::now();
+		let (since, count) = self
+			.all_reports
+			.filter(|(since, _)| now.duration_since(*since) < window)
+			.unwrap_or((now, 0));
+		if count >= limits.reports_all {
+			return false;
+		}
+		self.all_reports = Some((since, count + 1));
+		true
 	}
 
 	/// The open rooms that have a name, by name: `most` at most.
@@ -420,16 +479,20 @@ fn counted(
 	true
 }
 
+/// Whether `letter` is not drawn as a letter (a control character) or turns or hides the text
+/// around it (a direction mark, a space of no width).
+fn is_unseen(letter: char) -> bool {
+	letter.is_control()
+		|| matches!(letter, '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
+}
+
 /// Whether `name` may be a room's: some text, short, with nothing that is not drawn as a
 /// letter (control characters) or that turns the text around it (direction marks).
 fn is_name(name: &str, limits: &Limits) -> bool {
 	!name.is_empty()
 		&& name.trim() == name
 		&& name.chars().count() <= limits.name_chars
-		&& !name.chars().any(|letter| {
-			letter.is_control()
-				|| matches!(letter, '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
-		})
+		&& !name.chars().any(is_unseen)
 }
 
 /// Whether `pass` may be a password: some bytes, not many.
@@ -454,6 +517,7 @@ struct Shared {
 	state: Mutex<State>,
 	/// When the server began.
 	started: Instant,
+	reports: reports::Reports,
 }
 
 impl Shared {
@@ -539,7 +603,11 @@ pub async fn serve_with_status(
 	status: Option<TcpListener>,
 	limits: Limits,
 ) -> std::io::Result<()> {
+	if let Some(folder) = &limits.reports {
+		std::fs::create_dir_all(folder)?;
+	}
 	let shared = Arc::new(Shared {
+		reports: reports::Reports::new(&limits),
 		limits,
 		state: Mutex::default(),
 		started: Instant::now(),
@@ -716,13 +784,37 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 	let Ok(hello) = serde_json::from_str::<Hello>(first.as_str()) else {
 		return refuse(&mut socket, "unreadable request").await;
 	};
-	// The open rooms: asked, answered, closed.
-	if hello.list {
-		let alone =
-			!hello.host && hello.join.is_none() && hello.back.is_none() && hello.key.is_none();
-		if !alone || hello.name.is_some() || hello.pass.is_some() || !hello.id.is_empty() {
+	// Asked by whoever plays with nobody: such a hello says nothing else.
+	if hello.list || hello.report.is_some() {
+		let alone = !hello.host
+			&& hello.join.is_none()
+			&& hello.back.is_none()
+			&& hello.key.is_none()
+			&& hello.name.is_none()
+			&& hello.pass.is_none()
+			&& hello.id.is_empty();
+		if !alone || (hello.list && hello.report.is_some()) {
 			return refuse(&mut socket, "unreadable request").await;
 		}
+	}
+	if let Some(bytes) = hello.report {
+		if limits.reports.is_none() {
+			return refuse(&mut socket, "this server takes no bug reports").await;
+		}
+		if bytes == 0 {
+			return refuse(&mut socket, "unreadable request").await;
+		}
+		if bytes > limits.report_bytes {
+			return refuse(&mut socket, "the report is too large").await;
+		}
+		// Counted before it comes: one given up halfway cost as much.
+		if !shared.state().may_report(address, &limits) {
+			return refuse(&mut socket, "too many reports: try again later").await;
+		}
+		return reports::receive(&shared, &mut socket, bytes).await;
+	}
+	// The open rooms: asked, answered, closed.
+	if hello.list {
 		let rooms = {
 			let mut state = shared.state();
 			state

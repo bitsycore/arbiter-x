@@ -38,12 +38,14 @@ mod conn;
 mod native;
 mod steady;
 #[cfg(not(target_arch = "wasm32"))]
-pub use native::{Host, Join, Link, Rooms};
+pub use native::{Host, Join, Link, Report, Rooms};
+mod report;
+pub use report::REPORT_MAX;
 pub use steady::{Kept, Standing};
 #[cfg(target_arch = "wasm32")]
 mod web;
 #[cfg(target_arch = "wasm32")]
-pub use web::{Host, Join, Link, Rooms};
+pub use web::{Host, Join, Link, Report, Rooms};
 
 /// What a game's two clients say to each other. A message is one JSON object with a `say`
 /// field naming it (`#[serde(tag = "say")]`): the link tells a message from its own frames
@@ -279,6 +281,16 @@ pub fn player_id(kept: Option<&str>) -> Result<(String, bool), String> {
 	))
 }
 
+/// What a player may be called in what others read (a bug report): the same for one id, and
+/// nothing that leads back to it (half its size), since the id itself is a secret.
+pub fn player_tag(id: &str) -> String {
+	// FNV-1a, 64 bits.
+	let tag = id.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |tag, byte| {
+		(tag ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+	});
+	format!("{tag:016x}")
+}
+
 /// What a server says to a player.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Greeting {
@@ -429,6 +441,15 @@ mod tests {
 	use super::*;
 
 	/// An id that is kept stays; anything else kept gives a new one.
+	#[test]
+	fn a_players_tag_tells_players_apart_and_not_their_id() {
+		let (one, two) = (player_id(None).unwrap().0, player_id(None).unwrap().0);
+		assert_eq!(player_tag(&one), player_tag(&one));
+		assert_ne!(player_tag(&one), player_tag(&two));
+		assert_eq!(player_tag(&one).len(), 16);
+		assert!(!steady::is_id(&player_tag(&one)));
+	}
+
 	#[test]
 	fn a_player_id_is_made_once() {
 		let (id, new) = player_id(None).unwrap();

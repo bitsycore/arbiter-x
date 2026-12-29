@@ -8,7 +8,7 @@ use arbiter_x_relay_server::Limits;
 
 const USAGE: &str =
 	"usage: axserver [--listen ADDRESS:PORT] [--status ADDRESS:PORT] [--trust-proxy]
-                [--connections N] [--per-address N] | axserver --version
+                [--connections N] [--per-address N] [--reports FOLDER] | axserver --version
 
   --listen ADDRESS:PORT  where to listen (default 127.0.0.1:8765: this machine only, for a
                          reverse proxy that adds TLS; clients refuse a server without it)
@@ -18,7 +18,9 @@ const USAGE: &str =
   --trust-proxy          read a client's address from X-Forwarded-For (its last entry):
                          only behind a reverse proxy that sets it
   --connections N        connections at once, all told (default 2000)
-  --per-address N        connections at once from one address (default 8)";
+  --per-address N        connections at once from one address (default 8)
+  --reports FOLDER       keep the bug reports players send there, zipped, as text only
+                         (made if missing; without it they are refused)";
 
 fn main() {
 	let mut listen: SocketAddr = ([127, 0, 0, 1], 8765).into();
@@ -47,6 +49,10 @@ fn main() {
 			"--per-address" => match args.next().and_then(|value| value.parse().ok()) {
 				Some(count) => limits.per_address = count,
 				None => fail("--per-address needs a number"),
+			},
+			"--reports" => match args.next().filter(|folder| !folder.is_empty()) {
+				Some(folder) => limits.reports = Some(folder.into()),
+				None => fail("--reports needs a folder"),
 			},
 			"--version" => {
 				let (name, version) = arbiter_x_relay_server::version_info();
@@ -85,6 +91,9 @@ fn main() {
 			}
 			None => None,
 		};
+		if let Some(folder) = &limits.reports {
+			eprintln!("axserver: bug reports in {}", folder.display());
+		}
 		arbiter_x_relay_server::serve_with_status(listener, status, limits).await
 	});
 	if let Err(error) = ended {

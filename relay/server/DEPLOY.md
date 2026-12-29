@@ -4,8 +4,8 @@ How to put the relay (`axserver`, see `README.md`) online. The names below are e
 use your own domain and paths.
 
 `axserver` speaks plain WebSocket. Clients refuse a server without TLS, so it always sits
-behind a reverse proxy that holds the certificate. It keeps no data and needs no
-configuration file, no database and no secret.
+behind a reverse proxy that holds the certificate. It keeps no data but the bug reports, if
+it is given a folder for them, and needs no configuration file, no database and no secret.
 
 ## 1. Build
 
@@ -44,6 +44,10 @@ axserver --listen 127.0.0.1:8765 --trust-proxy
   players share one limit. Only behind a proxy.
 - `--connections N`: keep it below what the proxy can hold (it uses two connections for
   each player).
+- `--reports FOLDER`: keep the bug reports players send there. The one place the program
+  writes: with a read-only file system, a volume of its own that its user (65534 above) may
+  write to, on a disk with 512 MiB to spare. Without the flag, players are told this server
+  takes none.
 - Run it without rights: an unprivileged user, a read-only file system, no capabilities, a
   memory limit, a restart on failure.
 
@@ -92,11 +96,13 @@ The server does not look at the path: each game can have its own.
 
 ## 4. Check
 
-- The log has one line, "listening on …", and nothing after.
+- The log has one line, "listening on …" (a second one with `--reports`, naming its folder),
+  and nothing after.
 - From outside, the server's own port does not answer, and the domain answers 404 with a
   valid certificate.
 - In AxTable, set the server's address, then Play, Online, Host a game: a six-letter code
   means everything works. Join with it from a second machine.
+- With `--reports`: in the game, Report a bug, Send. A zip is in the folder.
 
 ## Updating
 

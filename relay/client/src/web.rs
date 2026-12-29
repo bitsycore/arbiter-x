@@ -14,6 +14,7 @@ use web_sys::{MessageEvent, WebSocket};
 
 use std::marker::PhantomData;
 
+use crate::report::Sending;
 use crate::steady::{
 	APART, Calling, Event, Kept, Listing, Pipe, Standing, Steady, UNREADABLE, WENT_APART,
 };
@@ -447,6 +448,22 @@ impl<M: Talk> Host<M> {
 			_ => {}
 		}
 		Ok(())
+	}
+}
+
+/// A bug report on its way to the common server.
+pub struct Report(Sending<Socket>);
+
+impl Report {
+	/// Sends `text` (`REPORT_MAX` bytes at most) to the server at `address`.
+	pub fn send(address: &str, text: String) -> Result<Report, String> {
+		let address = crate::server_address(address)?;
+		Ok(Report(Sending::open(&address, text)?))
+	}
+
+	/// Whether the server kept it, or nothing yet.
+	pub fn poll(&mut self) -> Option<Result<(), String>> {
+		self.0.poll()
 	}
 }
 
