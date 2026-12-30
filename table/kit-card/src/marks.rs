@@ -7,7 +7,7 @@ use arbiter_x_kit::draw::with_alpha;
 use arbiter_x_kit::text::{Look, Text};
 use arbiter_x_kit::theme;
 use arbiter_x_kit::ui::*;
-use skia_safe::{Canvas, Color, Point, Rect};
+use skia_safe::{Canvas, Color, Point, RRect, Rect};
 
 /// A tray on the table (a row of cards with no mat of its own): sunk a little, darker than
 /// the ground under it, in a hairline as the mats have.
@@ -381,6 +381,35 @@ pub fn ask_badge(canvas: &Canvas, icon: AskIcon, center: Point, radius: f32) {
 	);
 }
 
+/// One ring of `calling_ring`, from its start to the next's.
+const RING_EVERY: f32 = 2.4;
+/// The part of that time it spreads; it rests for the other.
+const RING_SPREADS: f32 = 0.6;
+/// How far past its shape it goes.
+const RING_REACH: f32 = 13.0;
+
+/// How far a ring is out of its shape and how strong, `seconds` after it began calling
+/// (`None`: a still one, for a table without animations).
+fn ring_at(seconds: Option<f32>) -> (f32, f32) {
+	let Some(seconds) = seconds else {
+		return (4.0, 0.6);
+	};
+	let t = (seconds % RING_EVERY / RING_EVERY / RING_SPREADS).min(1.0);
+	(RING_REACH * (1.0 - (1.0 - t).powi(2)), 0.85 * (1.0 - t))
+}
+
+/// The game waits for its player here: a gold ring spreads from `shape` and fades, again and
+/// again, `seconds` after it began (`None`: a still ring).
+pub fn calling_ring(canvas: &Canvas, shape: RRect, seconds: Option<f32>) {
+	let (out, alpha) = ring_at(seconds);
+	if alpha > 0.0 {
+		canvas.draw_rrect(
+			shape.with_outset((out, out)),
+			&paint::stroke(with_alpha(theme::accent(), alpha), 2.0),
+		);
+	}
+}
+
 /// The score as a row of diamonds from `left` around `center_y`, one per point to win (at
 /// most 12), filled up to `points`; returns the right edge.
 pub fn points_track(
@@ -425,4 +454,22 @@ pub fn points_track(
 		canvas.restore();
 	}
 	left + count as f32 * (size + gap) - gap
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// The ring starts on its shape, goes out as it fades, rests, then starts again; without
+	/// animations it stands still and shows.
+	#[test]
+	fn a_calling_ring_spreads_fades_and_starts_again() {
+		let spreads = RING_EVERY * RING_SPREADS;
+		let (start, half) = (ring_at(Some(0.0)), ring_at(Some(spreads / 2.0)));
+		assert_eq!(start.0, 0.0);
+		assert!(half.0 > start.0 && half.1 < start.1 && half.1 > 0.0);
+		assert_eq!(ring_at(Some(spreads + 0.1)).1, 0.0, "it rests");
+		assert!(ring_at(Some(RING_EVERY + 0.01)).1 > 0.8, "and starts again");
+		assert!(ring_at(None).1 > 0.0);
+	}
 }
