@@ -14,11 +14,15 @@
 //!
 //! The pictures of a game's cards are a pack of their own ([`art`]), read one at a time.
 //!
+//! Where a game's packs are, those that come with a program and those a player installs and
+//! removes: [`installed`].
+//!
 //! This crate reads and writes the container: where the packs of a place are, their text
 //! files, their manifests, zipping. What the files of a kind mean (a card, a deck list) is
 //! each game's to read.
 
 pub mod art;
+pub mod installed;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -175,12 +179,33 @@ impl PackSource {
 		let at = |error: &dyn std::fmt::Display| format!("{}/{name}: {error}", self.label);
 		let manifest: Manifest<B> = read(name, text).map_err(|error| at(&error))?;
 		if manifest.format != PACK_FORMAT {
+			let newer = if manifest.format > PACK_FORMAT {
+				" (made for a newer version)"
+			} else {
+				""
+			};
 			return Err(at(&format!(
-				"format {}, this engine reads format {PACK_FORMAT}",
+				"format {}, this engine reads format {PACK_FORMAT}{newer}",
 				manifest.format
 			)));
 		}
 		Ok(manifest)
+	}
+}
+
+/// The most a pack's text files hold, one and all together: a pack may be a stranger's file.
+const MOST_TEXT: u64 = 64 << 20;
+const MOST_TEXTS: u64 = 512 << 20;
+
+/// A text of at most `most` bytes.
+fn read_text(source: &mut dyn std::io::Read, most: u64) -> Result<String, String> {
+	use std::io::Read;
+	let mut text = String::new();
+	let read = source.take(most + 1).read_to_string(&mut text);
+	match read {
+		Ok(read) if read as u64 > most => Err("too long for a pack's text".into()),
+		Ok(_) => Ok(text),
+		Err(error) => Err(error.to_string()),
 	}
 }
 
@@ -218,8 +243,8 @@ pub fn read_zip_from(
 	label: &str,
 	source: impl std::io::Read + std::io::Seek,
 ) -> Result<Files, String> {
-	use std::io::Read;
 	let at = |error: &dyn std::fmt::Display| format!("{label}: {error}");
+	let mut left = MOST_TEXTS;
 	let mut archive = zip::ZipArchive::new(source).map_err(|error| at(&error))?;
 	let mut files = Files::new();
 	for index in 0..archive.len() {
@@ -231,10 +256,9 @@ pub fn read_zip_from(
 		if !is_text(&name) {
 			continue;
 		}
-		let mut text = String::new();
-		entry
-			.read_to_string(&mut text)
+		let text = read_text(&mut entry, left.min(MOST_TEXT))
 			.map_err(|error| at(&format!("{name}: {error}")))?;
+		left -= text.len() as u64;
 		files.insert(name, text);
 	}
 	Ok(files)
@@ -307,9 +331,14 @@ pub fn read_packs(path: &Path) -> Result<Vec<PackSource>, String> {
 }
 
 /// Writes a pack folder: its manifest, then `cards/`, `decks/` and `usage/` (replaced; other
-/// files there, like notes, are kept).
+/// files there, like notes, are kept, and so are the deck lists of a card pack written without
+/// any).
 pub fn write_folder(dir: &Path, files: &Files) -> Result<(), String> {
+	let holds = |part: &str| files.keys().any(|file| file.starts_with(part));
 	for part in ["cards", "decks", "usage"] {
+		if part == "decks" && holds("cards/") && !holds("decks/") {
+			continue;
+		}
 		let old = dir.join(part);
 		if old.is_dir() {
 			std::fs::remove_dir_all(&old).map_err(|error| format!("{}: {error}", old.display()))?;
@@ -478,6 +507,24 @@ pub fn pack_name<B>(manifest: &Manifest<B>) -> String {
 #[cfg(all(test, feature = "yaml"))]
 mod tests {
 	use super::*;
+
+	/// A tool that writes a card pack's cards again leaves the deck lists it holds.
+	#[test]
+	fn a_card_packs_decks_stay_when_its_cards_are_written() {
+		let dir = std::env::temp_dir().join(format!("ax-pack-{}", std::process::id()));
+		let files = |names: &[&str]| -> Files {
+			let named = names.iter().map(|name| (name.to_string(), "x".to_string()));
+			named.collect()
+		};
+		write_folder(&dir, &files(&["cards/a.yaml", "decks/one.txt"])).unwrap();
+		write_folder(&dir, &files(&["cards/b.yaml"])).unwrap();
+		let kept: Vec<String> = read_folder(&dir).unwrap().into_keys().collect();
+		assert_eq!(kept, ["cards/b.yaml", "decks/one.txt"]);
+		write_folder(&dir, &files(&["cards/b.yaml", "decks/two.txt"])).unwrap();
+		let kept: Vec<String> = read_folder(&dir).unwrap().into_keys().collect();
+		assert_eq!(kept, ["cards/b.yaml", "decks/two.txt"]);
+		std::fs::remove_dir_all(&dir).unwrap();
+	}
 
 	/// A YAML file built reads as the same data, under its built name.
 	#[test]
