@@ -203,7 +203,7 @@ pub trait Client {
 	fn page_decodes(&mut self) {}
 	/// Images for the page to decode now, each once: a ticket and the file's bytes.
 	#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-	fn art_jobs(&mut self) -> Vec<(u32, std::rc::Rc<Vec<u8>>)> {
+	fn art_jobs(&mut self) -> Vec<(u32, std::sync::Arc<Vec<u8>>)> {
 		Vec::new()
 	}
 	/// A ticket's image: its size and its pixels (RGBA, not premultiplied), or none when

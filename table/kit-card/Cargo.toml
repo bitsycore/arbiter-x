@@ -11,5 +11,12 @@ publish = false
 arbiter-x-kit.workspace = true
 skia-safe.workspace = true
 
+# Decoded pictures are kept as textures of the GPU the shell draws on (`pictures.rs`).
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+skia-safe = { workspace = true, features = ["gl"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+skia-safe = { workspace = true, features = ["wgpu"] }
+
 [lints]
 workspace = true
