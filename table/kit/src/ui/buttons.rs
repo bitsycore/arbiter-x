@@ -334,6 +334,20 @@ pub fn glass_chip(
 	pill
 }
 
+/// A [`glass_chip`] centered under `top` (a word on the edge of a card).
+pub fn glass_chip_centered(
+	painter: &Text,
+	canvas: &Canvas,
+	text: &str,
+	top: Point,
+	ink: Color,
+	scale: f32,
+) -> Rect {
+	let left = top.x - glass_chip_width(painter, text, scale) / 2.0;
+	let at = Point::new(left, top.y);
+	glass_chip(painter, canvas, text, at, false, ink, scale)
+}
+
 /// The width `glass_chip` takes for `text` at `scale`.
 pub fn glass_chip_width(painter: &Text, text: &str, scale: f32) -> f32 {
 	painter.label_width(text, 10.5 * scale) + 16.0 * scale
@@ -352,4 +366,21 @@ pub fn count_pill(painter: &Text, canvas: &Canvas, rect: Rect, text: &str) {
 		rect,
 		Look::new(theme::TEXT_BODY, theme::ink()).bold().center(),
 	);
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn a_centered_chip_is_as_far_from_both_sides() {
+		let text = Text::new();
+		let mut surface = skia_safe::surfaces::raster_n32_premul((200, 60)).expect("a surface");
+		let (top, ink) = (Point::new(100.0, 10.0), Color::WHITE);
+		for (words, scale) in [("Lag", 0.9), ("Taken back", 1.0)] {
+			let chip = glass_chip_centered(&text, surface.canvas(), words, top, ink, scale);
+			assert!((chip.center_x() - top.x).abs() < 0.01 && chip.top == top.y);
+			assert_eq!(chip.width(), glass_chip_width(&text, words, scale));
+		}
+	}
 }

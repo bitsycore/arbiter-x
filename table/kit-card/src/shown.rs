@@ -1,14 +1,42 @@
 //! Cards shown over the table: a strip of cards just revealed, which stays a few seconds and
-//! fades, and a pile opened to be read, its cards sized so that all of it fits. Both give
-//! where each card goes; the game draws its faces there.
+//! fades, a pile opened to be read, its cards sized so that all of it fits, and the large card
+//! beside the one pointed at. All give where each card goes; the game draws its faces there.
 
 use std::time::Duration;
 
 use arbiter_x_kit::draw;
 use arbiter_x_kit::text::{Look, Text};
 use arbiter_x_kit::theme;
-use arbiter_x_kit::ui;
+use arbiter_x_kit::ui::{self, Within};
 use skia_safe::{Canvas, Point, Rect};
+
+// ==================
+// MARK: A card to read
+// ==================
+
+/// Where a card of `size` is shown for what is at `anchor` (a card, or the pointer as an empty
+/// rect): `gap` to its right, else to its left, on its middle, inside `room`.
+pub fn beside(anchor: Rect, size: (f32, f32), gap: f32, room: Rect) -> Rect {
+	let (width, height) = size;
+	let left = if anchor.right + gap + width < room.right {
+		anchor.right + gap
+	} else {
+		anchor.left - gap - width
+	};
+	let top = (anchor.center_y() - height / 2.0).within(room.top, room.bottom - height);
+	Rect::from_xywh(left.max(room.left), top, width, height)
+}
+
+/// The same over `anchor`, centered on it, its foot `gap` above `top`.
+pub fn above(anchor: Rect, top: f32, size: (f32, f32), gap: f32, room: Rect) -> Rect {
+	let (width, height) = size;
+	Rect::from_xywh(
+		(anchor.center_x() - width / 2.0).within(room.left, room.right - width),
+		(top - gap - height).max(room.top),
+		width,
+		height,
+	)
+}
 
 // ==================
 // MARK: Revealed cards
@@ -230,6 +258,26 @@ impl Opened {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn the_large_card_stays_in_its_room_and_off_what_it_is_of() {
+		let room = Rect::from_ltrb(8.0, 8.0, 1000.0, 892.0);
+		let size = (300.0, 420.0);
+		let small = |left: f32, top: f32| Rect::from_xywh(left, top, 80.0, 112.0);
+		let right = beside(small(100.0, 400.0), size, 16.0, room);
+		assert_eq!((right.left, right.center_y()), (196.0, 456.0));
+		// No room at the right: at the left. Near an edge: moved into the room.
+		assert_eq!(beside(small(800.0, 400.0), size, 16.0, room).right, 784.0);
+		assert_eq!(beside(small(100.0, 0.0), size, 16.0, room).top, 8.0);
+		assert_eq!(beside(small(100.0, 800.0), size, 16.0, room).bottom, 892.0);
+		// A room too narrow for both sides keeps its left edge.
+		let narrow = Rect::from_ltrb(8.0, 8.0, 340.0, 892.0);
+		assert_eq!(beside(small(100.0, 400.0), size, 16.0, narrow).left, 8.0);
+		let over = above(small(500.0, 700.0), 700.0, size, 12.0, room);
+		assert_eq!((over.center_x(), over.bottom), (540.0, 688.0));
+		assert_eq!(above(small(8.0, 700.0), 700.0, size, 12.0, room).left, 8.0);
+		assert_eq!(above(small(8.0, 100.0), 100.0, size, 12.0, room).top, 8.0);
+	}
 
 	#[test]
 	fn a_strip_fades_then_ends() {

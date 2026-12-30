@@ -31,6 +31,7 @@ use arbiter_x_kit::widgets::Ui;
 use arbiter_x_kit_card::fx::{Effect, Lanes};
 use arbiter_x_kit_card::hand::{self, Hand, Pose};
 use arbiter_x_kit_card::hold::{Drop, Hold};
+use arbiter_x_kit_card::spent;
 use arbiter_x_kit_card::stage::Stage;
 use skia_safe::{Canvas, Color, Point, Rect};
 
@@ -817,17 +818,22 @@ impl Table {
 		if alpha < 1.0 {
 			canvas.save_layer_alpha_f(rect.with_outset((30.0, 30.0)), alpha);
 		}
-		canvas.save();
 		if look.spent {
 			// On its side, small enough to stay in its place of the row.
-			let fit = (rect.width() + arbiter_x_kit_card::sizes::CARD_GAP) / rect.height();
-			canvas.rotate(90.0, Some(rect.center()));
-			canvas.scale((fit, fit));
-			let center = rect.center();
-			canvas.translate((center.x / fit - center.x, center.y / fit - center.y));
+			let ratio = rect.width() / rect.height();
+			let wide = rect.width() + arbiter_x_kit_card::sizes::CARD_GAP;
+			let lying = Rect::from_xywh(
+				rect.center_x() - wide / 2.0,
+				rect.center_y() - wide * ratio / 2.0,
+				wide,
+				wide * ratio,
+			);
+			spent::draw(canvas, lying, ratio, |card| {
+				self.card(canvas, card, kind, look)
+			});
+		} else {
+			self.card(canvas, rect, kind, look);
 		}
-		self.card(canvas, rect, kind, look);
-		canvas.restore();
 		if alpha < 1.0 {
 			canvas.restore();
 		}

@@ -3,6 +3,7 @@
 //! has for them, around the mark in its corner: what does not fit is cut between two lines, and
 //! can be read from a later one.
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use arbiter_x_kit::draw::{fill, rounded, shape};
@@ -261,6 +262,49 @@ impl Flow {
 	}
 }
 
+/// The card whose text the wheel scrolled, and the line it is shown from: one card at a time.
+/// `K` names a card on the table.
+pub struct Scrolled<K>(Cell<Option<(K, usize)>>);
+
+impl<K> Default for Scrolled<K> {
+	fn default() -> Self {
+		Scrolled(Cell::new(None))
+	}
+}
+
+impl<K: Copy + PartialEq> Scrolled<K> {
+	/// The line the text of `card` is shown from.
+	pub fn line(&self, card: K) -> usize {
+		let line = self.0.get().filter(|(of, _)| *of == card);
+		line.map_or(0, |(_, line)| line)
+	}
+
+	/// The wheel turned over `card`: a line a notch, down for a negative `delta`.
+	pub fn wheel(&self, card: K, delta: f32) {
+		let line = self.line(card);
+		let line = if delta < 0.0 {
+			line + 1
+		} else if delta > 0.0 {
+			line.saturating_sub(1)
+		} else {
+			line
+		};
+		self.0.set(Some((card, line)));
+	}
+
+	/// The text of `card` was drawn, and could start no further than `line` ([`Flow::from`]):
+	/// the wheel goes back from there at once.
+	pub fn reached(&self, card: K, line: usize) {
+		if self.line(card) > line {
+			self.0.set(Some((card, line)));
+		}
+	}
+
+	pub fn clear(&self) {
+		self.0.set(None);
+	}
+}
+
 #[cfg(test)]
 mod tests {
 	use skia_safe::Contains;
@@ -292,6 +336,24 @@ mod tests {
 			let line = Rect::from_wh(width, rules.height());
 			assert!(line.contains(place.center()));
 		}
+	}
+
+	#[test]
+	fn the_wheel_scrolls_one_card_and_stops_at_its_last_lines() {
+		let scrolled = Scrolled::default();
+		for _ in 0..9 {
+			scrolled.wheel(1, -0.5);
+		}
+		assert_eq!((scrolled.line(1), scrolled.line(2)), (9, 0));
+		scrolled.reached(2, 0);
+		scrolled.reached(1, 4);
+		scrolled.wheel(1, 1.0);
+		assert_eq!(scrolled.line(1), 3);
+		scrolled.wheel(2, 1.0);
+		assert_eq!((scrolled.line(1), scrolled.line(2)), (0, 0));
+		scrolled.wheel(2, -1.0);
+		scrolled.clear();
+		assert_eq!(scrolled.line(2), 0);
 	}
 
 	const WORDS: &str = "one two three four five six seven eight nine ten eleven twelve \
