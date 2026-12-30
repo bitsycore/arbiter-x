@@ -31,8 +31,8 @@ use arbiter_x_kit::widgets::Ui;
 use arbiter_x_kit_card::fx::{Effect, Lanes};
 use arbiter_x_kit_card::hand::{self, Hand, Pose};
 use arbiter_x_kit_card::hold::{Drop, Hold};
-use arbiter_x_kit_card::spent;
 use arbiter_x_kit_card::stage::Stage;
+use arbiter_x_kit_card::{sheet, spent};
 use skia_safe::{Canvas, Color, Point, Rect};
 
 use arbiter_x_kit::text::{Look, Text};
@@ -1329,54 +1329,29 @@ impl Table {
 	}
 
 	fn game_over(&self, ui: &Ui<Button>, winner: PlayerId) {
-		let canvas = ui.canvas;
 		// Nothing under the dim answers the pointer: only the panel's buttons, added below.
 		self.hits.clear();
-		let width = (self.width - 2.0 * MARGIN).min(420.0);
-		let rect = Rect::from_xywh(
-			(self.width - width) / 2.0,
-			HEIGHT / 2.0 - 130.0,
-			width,
-			250.0,
-		);
-		ui.sheet(rect, None);
-		self.text.draw(
-			canvas,
-			if winner == ME {
-				"You win"
-			} else {
-				"The bot wins"
-			},
-			Rect::from_xywh(rect.left, rect.top + 28.0, width, 60.0),
-			Look::new(theme::TEXT_RESULT, theme::ink())
-				.display()
-				.center(),
-		);
+		let buttons = [
+			(Button::Again, "Play again", ui::Style::Primary),
+			(Button::Quit, "Quit", ui::Style::Ghost),
+		];
+		let sheet = sheet::end(Rect::from_wh(self.width, HEIGHT), 56.0, buttons.len());
+		let title = if winner == ME {
+			"You win"
+		} else {
+			"The bot wins"
+		};
+		sheet.draw(ui, title, theme::ink(), None);
 		let loser = if winner == ME { "The bot" } else { "You" };
 		let why = match self.ended {
 			Some(End::EmptyDeck) => format!("{loser} had no card left to draw."),
 			Some(End::Conceded) => format!("{loser} gave up."),
 			_ => format!("{loser} ran out of life."),
 		};
-		self.text.draw(
-			canvas,
-			&why,
-			Rect::from_xywh(rect.left + 12.0, rect.top + 100.0, width - 24.0, 24.0),
-			Look::new(theme::TEXT_LEAD, theme::ink_muted()).center(),
-		);
-		let half = (width - 3.0 * 20.0) / 2.0;
-		let buttons = [
-			(Button::Again, "Play again", ui::Style::Primary),
-			(Button::Quit, "Quit", ui::Style::Ghost),
-		];
-		for (index, (hit, label, style)) in buttons.into_iter().enumerate() {
-			let button = Rect::from_xywh(
-				rect.left + 20.0 + index as f32 * (half + 20.0),
-				rect.bottom - 20.0 - theme::BUTTON_PRIMARY_H,
-				half,
-				theme::BUTTON_PRIMARY_H,
-			);
-			ui.button(button, label, style, hit);
+		let look = Look::new(theme::TEXT_LEAD, theme::ink_muted());
+		sheet.line(ui, 0, &why, look);
+		for ((hit, label, style), button) in buttons.into_iter().zip(&sheet.buttons) {
+			ui.button(*button, label, style, hit);
 		}
 	}
 

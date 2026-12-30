@@ -130,7 +130,7 @@ table/src/
 	               decoded off the frame at the size drawn, within a budget; rules: a card's text
 	               with its keywords as tags, and the wheel on it; log: what happened,
 	               line by line, with card names to point at; ask: a question's panel over
-	               the table
+	               the table; sheet: a game's end and the pause menu over it dimmed
 	               (table/kit-card/src, named here crate::cardkit)
 	(play)         below the screen, for any client (arbiter-x-play, in the root's workspace):
 	               files.rs, host.rs, time.rs; autosave.rs: background saves; store.rs:
@@ -176,17 +176,19 @@ wait until it lands and not glide or fade in meanwhile, `tick` forgets what is o
 plays an effect where its card is drawn now), `hand` (the fan, the card lifted under the
 pointer; `Hand<K>` says how each card stands (`pose`), draws the lifted one last (`order`) and a
 held one faint (`alpha`); `row` and `even_row` line cards up centered, overlapping where they do
-not fit), `menu::Menu<I>` (the answers of one place), `spent` (the place a card on its side takes
-in a row, its marks and shade, `draw` for one that turns), `shown::beside` and `above` (where the
-large card goes, kept in its room), `pictures::Pictures` (a card's
+not fit), `menu::Menu<I>` (the answers of one place), `spent` (the place a card on its side takes in a row, its marks and
+shade, `draw` for one that turns), `shown::beside` and `above` (where the large card goes, kept in
+its room), `pictures::Pictures` (a card's
 picture by its key, decoded in eighths of its file's size by worker threads or by a browser's
 page, then a GPU texture, the least recently used dropped past a budget; each call is given a
 function that says where the file is, `Found`; what is not there yet is asked for and `poll`
 says when it came; a face kept as an image is made again while `waited` changes under it, once
 per `arrived`), `rules` (a rules text in `Piece`s, its keywords as colored tags; `Flow` lays it in
-a card's room, around the mark in its corner, cut between lines and read from a later one;
-`Scrolled` keeps the line the wheel brought a card to), `log` (a `Line` with its weight and links, drawn in a `Ui::scroll_log`) and
-`ask::lay` (where a question's icon, title, card, answers and fold button go). It is written as the kit is: a hold and
+a card's room, around the mark in its corner, cut between lines and read from a later one; `Scrolled` keeps the line the wheel brought a card
+to), `log` (a `Line` with its weight and links, drawn in a `Ui::scroll_log`),
+`ask::lay` (where a question's icon, title, card, answers and fold button go) and `sheet` (`end` and
+`pause`: where the panel of a game's end or of the pause menu and its buttons are, then `draw`,
+`line` and `note`). It is written as the kit is: a hold and
 its drops are built in a chain (`Drop::on(rect, what).ghost(..)`,
 `Hold::new(..).aimed(..).refusing(..).above(..)`), its words have looks (`arbiter_x_kit_card::looks`), and
 a table draws its effects with `Stage::draw`. A game's module holds the rest: what a drop sends
