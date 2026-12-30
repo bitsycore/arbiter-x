@@ -185,7 +185,9 @@ function that says where the file is, `Found`; what is not there yet is asked fo
 says when it came; a face kept as an image is made again while `waited` changes under it, once
 per `arrived`), `rules` (a rules text in `Piece`s, its keywords as colored tags; `Flow` lays it in
 a card's room, around the mark in its corner, cut between lines and read from a later one; `Scrolled` keeps the line the wheel brought a card
-to), `log` (a `Line` with its weight and links, drawn in a `Ui::scroll_log`),
+to), `log` (a `Line` with its kind, its mark in the gutter and the cards
+it names, a small card before each name, drawn in a `Ui::scroll_log`; `Heights` keeps each line's
+height, so a long log is laid out once),
 `ask::lay` (where a question's icon, title, card, answers and fold button go) and `sheet` (`end` and
 `pause`: where the panel of a game's end or of the pause menu and its buttons are, then `draw`,
 `line` and `note`). It is written as the kit is: a hold and

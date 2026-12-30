@@ -27,7 +27,8 @@
 //!   browser's page, and kept within a budget.
 //! - [`rules`]: a card's rules text, its keywords as small colored tags, and the line the
 //!   wheel brought it to.
-//! - [`log`]: what happened, as lines with turns, marks and card names to point at.
+//! - [`log`]: what happened, as lines with turns, marks and small cards before the names to
+//!   point at.
 //! - [`ask`]: a question over the table: its icon, its title, its card, room for answers.
 //! - [`sheet`]: the panels over the dimmed table: a game's end, the pause menu.
 //!
