@@ -43,6 +43,8 @@ pub mod logfile;
 mod metal;
 pub mod platform;
 pub mod report;
+#[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
+pub mod shot;
 pub mod sound;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
@@ -79,6 +81,31 @@ pub fn note(line: &str) {
 	eprintln!("{line}");
 	#[cfg(not(target_arch = "wasm32"))]
 	logfile::append(line);
+}
+
+/// Where the player's files are when it is not the system's folder: the one the command line
+/// asked for, or a phone's.
+static USER_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Where the player's files are (settings, decks, games, installed packs): the folder asked for
+/// (`--decks DIR`), else the system's for the user's app data (`SDL_GetPrefPath`:
+/// `%APPDATA%\bitsycore\AxTable` on Windows, `~/Library/Application Support/bitsycore/AxTable` on
+/// macOS, `~/.local/share/bitsycore/AxTable` on Linux). None in a browser, or when the system
+/// gives none.
+pub fn user_dir() -> Option<PathBuf> {
+	if let Some(dir) = USER_DIR.get() {
+		return Some(dir.clone());
+	}
+	#[cfg(target_arch = "wasm32")]
+	return None;
+	#[cfg(not(target_arch = "wasm32"))]
+	return sdl3::filesystem::get_pref_path("bitsycore", "AxTable").ok();
+}
+
+/// Whether that folder was asked for (`--decks DIR`): what the player keeps elsewhere is not
+/// looked for.
+pub fn user_dir_asked() -> bool {
+	USER_DIR.get().is_some()
 }
 
 /// A path relative to the current directory, else next to the program (or in its macOS app's
@@ -188,7 +215,9 @@ pub fn run_phone(
 	files: PathBuf,
 	shipped: impl FnOnce() -> Result<PathBuf, String> + 'static,
 ) -> Result<(), String> {
-	logfile::open(&files.join("decks"));
+	let user_dir = files.join("decks");
+	logfile::open(&user_dir);
+	let _ = USER_DIR.set(user_dir);
 	logfile::catch_panics();
 	// It draws on the GPU unless the saved settings say otherwise (read before the window is
 	// made).
@@ -203,28 +232,30 @@ pub fn run_phone(
 /// The desktop program (`desktop/`), from its command line (without the program's name):
 ///
 /// ```text
-/// AxTable [--game ID|choose] [the game's own options]
+/// AxTable [--game ID|choose] [--decks DIR] [--shot FILE.png [--size WxH] [--insets TOP,BOTTOM]]
+///         [the game's own options]
 /// ```
 ///
 /// `--game` names the game to open; without it, a program that holds several games asks on
-/// its first screen (and a screenshot, `--shot`, is its first game's). The rest of the line
-/// is the game's: each client crate describes its own (Lantern Duel's:
-/// `games/lantern/client/src/lib.rs`).
+/// its first screen (and a screenshot is its first game's). `--decks` is the folder of the
+/// player's files ([`user_dir`]). `--shot` writes a picture in place of opening a window
+/// ([`shot`]). The rest of the line is the game's: each client crate describes its own (Lantern
+/// Duel's: `games/lantern/client/src/lib.rs`).
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
-pub fn run_desktop(args: Vec<String>) -> Result<(), String> {
+pub fn run_desktop(mut args: Vec<String>) -> Result<(), String> {
 	let shot = args.iter().any(|arg| arg == "--shot");
-	if !shot {
-		logfile::catch_panics();
+	let folder = shot::option(&mut args, "--decks", "DIR");
+	if let Ok(Some(dir)) = &folder {
+		let _ = USER_DIR.set(PathBuf::from(dir));
 	}
-	let result = games::desktop(args);
-	if let Err(error) = &result {
-		// Before the player's folder was known: the log goes to the usual one.
-		if !shot
-			&& !logfile::is_open()
-			&& let Ok(dir) = sdl3::filesystem::get_pref_path("bitsycore", "AxTable")
-		{
+	if !shot {
+		if let Some(dir) = user_dir() {
 			logfile::open(&dir);
 		}
+		logfile::catch_panics();
+	}
+	let result = folder.and_then(|_| games::desktop(args));
+	if let Err(error) = &result {
 		if shot {
 			note(&format!("error: {error}"));
 		} else {

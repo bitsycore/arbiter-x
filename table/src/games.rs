@@ -260,16 +260,7 @@ fn one_or_choose(list: impl Fn() -> Choices + 'static) -> Result<Box<dyn Client>
 /// unless a game is named. The rest of the line is the game's.
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
 pub fn desktop(mut args: Vec<String>) -> Result<(), String> {
-	let asked = match args.iter().position(|arg| arg == "--game") {
-		Some(at) => {
-			args.remove(at);
-			if at >= args.len() {
-				return Err("--game ID".into());
-			}
-			Some(args.remove(at))
-		}
-		None => None,
-	};
+	let asked = crate::shot::option(&mut args, "--game", "ID")?;
 	let shot = args.iter().any(|arg| arg == "--shot");
 	let chosen = match asked.as_deref() {
 		Some(CHOOSE) => None,
@@ -306,13 +297,10 @@ fn on_desktop(line: Vec<String>, named: Option<&'static str>) -> impl Fn() -> Ch
 }
 
 /// The choice in a window; the game chosen reads the command line as if it had been named.
-/// `--shot FILE.png [--size WxH]` writes a picture of the choice instead.
+/// A screenshot is of the choice.
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
-fn choose_on_desktop(args: Vec<String>) -> Result<(), String> {
-	let after = |name: &str| {
-		let at = args.iter().position(|arg| arg == name)?;
-		args.get(at + 1).cloned()
-	};
+fn choose_on_desktop(mut args: Vec<String>) -> Result<(), String> {
+	let shot = crate::shot::take(&mut args)?;
 	let gpu = entries()
 		.iter()
 		.find_map(|entry| entry.desktop_gpu(&args))
@@ -324,23 +312,8 @@ fn choose_on_desktop(args: Vec<String>) -> Result<(), String> {
 	}
 	offer(list);
 	let mut chooser = Chooser::new(games);
-	if let Some(path) = after("--shot") {
-		let size = after("--size");
-		let (width, height) = match size.as_deref().map(|size| size.split_once('x')) {
-			Some(Some((width, height))) => (
-				width.parse().map_err(|_| "--size WxH")?,
-				height.parse().map_err(|_| "--size WxH")?,
-			),
-			Some(None) => return Err("--size WxH".into()),
-			None => (1600, 900),
-		};
-		std::fs::write(
-			&path,
-			crate::shot_png(&mut chooser, width, height, (0.0, 0.0)),
-		)
-		.map_err(|error| error.to_string())?;
-		println!("wrote {path}");
-		return Ok(());
+	if let Some(shot) = shot {
+		return shot.write(&mut chooser);
 	}
 	crate::desktop::run_window(gpu, move || Ok(Box::new(chooser) as Box<dyn Client>))
 }

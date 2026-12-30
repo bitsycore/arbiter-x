@@ -1542,31 +1542,23 @@ impl Table {
 }
 
 /// The example game from the desktop's command line:
-/// `[SEED] [--bot easy|hard] [--shot FILE.png [--after N] [--size WxH]]`. A screenshot is
-/// taken after N of the player's decisions, which the bot answers.
+/// `[SEED] [--bot easy|hard] [--after N]`. A screenshot (`arbiter_x_table::shot`) is taken after
+/// N of the player's decisions, which the bot answers.
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
-fn desktop_main(args: Vec<String>) -> Result<(), String> {
+fn desktop_main(mut args: Vec<String>) -> Result<(), String> {
 	let mut seed = std::time::SystemTime::now()
 		.duration_since(std::time::UNIX_EPOCH)
 		.map_or(1, |elapsed| elapsed.as_secs() % 10_000);
-	let (mut shot, mut after, mut size, mut hard) = (None::<String>, 0usize, (1600, 900), true);
+	let shot = arbiter_x_table::shot::take(&mut args)?;
+	let (mut after, mut hard) = (0usize, true);
 	let mut rest = args.iter();
 	while let Some(arg) = rest.next() {
 		match arg.as_str() {
-			"--shot" => shot = Some(rest.next().cloned().ok_or("--shot FILE.png")?),
 			"--after" => {
 				after = rest
 					.next()
 					.and_then(|value| value.parse().ok())
 					.ok_or("--after N")?;
-			}
-			"--size" => {
-				let value = rest.next().ok_or("--size WxH")?;
-				let (width, height) = value.split_once('x').ok_or("--size WxH")?;
-				size = (
-					width.parse().map_err(|_| "--size WxH")?,
-					height.parse().map_err(|_| "--size WxH")?,
-				);
 			}
 			"--bot" => {
 				hard = match rest.next().map(String::as_str) {
@@ -1585,7 +1577,7 @@ fn desktop_main(args: Vec<String>) -> Result<(), String> {
 	let mut table = Table::new(seed);
 	table.hard = hard;
 	table.new_bot();
-	let Some(path) = shot else {
+	let Some(shot) = shot else {
 		return arbiter_x_table::desktop::run_window(true, move || {
 			Ok(Box::new(table) as Box<dyn Client>)
 		});
@@ -1604,13 +1596,7 @@ fn desktop_main(args: Vec<String>) -> Result<(), String> {
 		table.apply(ME, legal[index]);
 	}
 	while table.bot_plays() {}
-	std::fs::write(
-		&path,
-		arbiter_x_table::shot_png(&mut table, size.0, size.1, (0.0, 0.0)),
-	)
-	.map_err(|error| error.to_string())?;
-	println!("wrote {path}");
-	Ok(())
+	shot.write(&mut table)
 }
 
 impl Client for Table {

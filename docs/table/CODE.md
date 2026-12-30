@@ -44,8 +44,11 @@ cd ..
 ./target/gui/release/AxTable 7 --shot board.png --after 3 --size 1920x1080
 ```
 
-`--shot FILE` draws the client offscreen and writes a PNG, without a window. The rest of the
-line is the game's (a seed, `--after N`: after N of your decisions).
+`--shot FILE` draws the client offscreen and writes a PNG, without a window (`--size WxH`,
+`--insets TOP,BOTTOM` for a phone's bars), and changes none of the player's files (`shot.rs`).
+`--decks DIR` is the folder of the player's files in place of the system's
+(`arbiter_x_table::user_dir`). The rest of the line is the game's (a seed, `--after N`: after N of your
+decisions).
 
 What it is built on (`table/Cargo.toml`):
 
@@ -98,6 +101,7 @@ table/src/
 	               where they do not all fit
 	about.rs       what a program is built from (build, system, drawing, every library's
 	               version_info): the sections an About page draws and copies
+	shot.rs        a screenshot from the command line: its options, for every game
 	report.rs      a bug report as files (the words, the facts, the game), from what a
 	               game's client knows of it
 	desktop.rs     the desktop and phone host: SDL3 window, GPU or CPU frames, events
