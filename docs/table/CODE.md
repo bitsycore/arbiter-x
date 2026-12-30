@@ -117,7 +117,8 @@ table/src/
 	               as backs, a pile's empty place, a hand seen from the other side;
 	               banner: a word across the table as a turn begins; shown: a strip of
 	               revealed cards, a pile opened to be read; pictures: card pictures
-	               decoded off the drawing thread, within a budget; log: what happened,
+	               decoded off the drawing thread, within a budget; rules: a card's text
+	               with its keywords as tags; log: what happened,
 	               line by line, with card names to point at; ask: a question's panel over
 	               the table
 	               (table/kit-card/src, named here crate::cardkit)
@@ -167,7 +168,8 @@ pointer; `Hand<K>` says how each card stands (`pose`), draws the lifted one last
 held one faint (`alpha`); `row` and `even_row` line cards up centered, overlapping where they do
 not fit), `menu::Menu<I>` (the answers of one place), `pictures::Pictures` (a game gives a
 function from a key to a file's bytes; `draw` asks for what is not there yet and `poll` says
-when it came), `log` (a `Line` with its weight and links, drawn in a `Ui::scroll_log`) and
+when it came), `rules` (a rules text in `Piece`s, its keywords as colored tags; `lines` says where
+its words stand, for a mark to stay clear of), `log` (a `Line` with its weight and links, drawn in a `Ui::scroll_log`) and
 `ask::lay` (where a question's icon, title, card, answers and fold button go). It is written as the kit is: a hold and
 its drops are built in a chain (`Drop::on(rect, what).ghost(..)`,
 `Hold::new(..).aimed(..).refusing(..).above(..)`), its words have looks (`arbiter_x_kit_card::looks`), and

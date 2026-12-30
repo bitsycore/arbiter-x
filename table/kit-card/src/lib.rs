@@ -23,6 +23,7 @@
 //! - [`shown`]: cards shown over the table: a strip of revealed cards that fades, a pile
 //!   opened to be read.
 //! - [`pictures`]: card pictures decoded off the drawing thread and kept within a budget.
+//! - [`rules`]: a card's rules text, its keywords as small colored tags.
 //! - [`log`]: what happened, as lines with turns, marks and card names to point at.
 //! - [`ask`]: a question over the table: its icon, its title, its card, room for answers.
 //!
@@ -41,6 +42,7 @@ pub mod menu;
 pub mod moves;
 pub mod pictures;
 pub mod piles;
+pub mod rules;
 pub mod shown;
 pub mod sizes;
 pub mod stage;
