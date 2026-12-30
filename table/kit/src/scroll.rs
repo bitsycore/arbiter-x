@@ -115,7 +115,7 @@ pub struct Scroll {
 	max: Cell<f32>,
 	/// Kept at the end (a log): the stored offset counts from the bottom, so content added
 	/// below stays in view.
-	from_end: bool,
+	from_end: Cell<bool>,
 }
 
 impl Default for Scroll {
@@ -126,7 +126,7 @@ impl Default for Scroll {
 			viewport: Cell::new(Rect::default()),
 			bar: Cell::new(None),
 			max: Cell::new(0.0),
-			from_end: false,
+			from_end: Cell::new(false),
 		}
 	}
 }
@@ -136,20 +136,25 @@ impl Scroll {
 	/// there as lines are added, unless scrolled back.
 	pub fn from_end() -> Scroll {
 		Scroll {
-			from_end: true,
+			from_end: Cell::new(true),
 			..Scroll::default()
 		}
+	}
+
+	/// Kept at the end of its content from now on ([`Scroll::from_end`]), or at its top.
+	pub fn keep_end(&self, on: bool) {
+		self.from_end.set(on);
 	}
 
 	/// The content moves this way for a positive raw change (down from the top, or up from
 	/// the end).
 	fn sign(&self) -> f32 {
-		if self.from_end { -1.0 } else { 1.0 }
+		if self.from_end.get() { -1.0 } else { 1.0 }
 	}
 
 	/// The offset from the top for a stored offset (and back: the same mapping).
 	fn shown(&self, raw: f32) -> f32 {
-		if self.from_end {
+		if self.from_end.get() {
 			self.max.get() - raw
 		} else {
 			raw
@@ -480,7 +485,8 @@ impl Scroll {
 		}
 		let track = Rect::from_xywh(bar_x, view.top, BAR_W, view.height());
 		self.bar.set(Some(track));
-		canvas.draw_rrect(
+		crate::draw::shape(
+			canvas,
 			paint::rounded(track, BAR_W / 2.0),
 			&paint::fill(style.track),
 		);
@@ -493,7 +499,8 @@ impl Scroll {
 		} else {
 			(0.0, style.thumb)
 		};
-		canvas.draw_rrect(
+		crate::draw::shape(
+			canvas,
 			paint::rounded(
 				Rect::from_xywh(track.left - grow, top, track.width() + grow * 2.0, height),
 				BAR_W / 2.0 + grow,

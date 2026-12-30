@@ -13,16 +13,17 @@ use skia_safe::{Canvas, Color, Point, RRect, Rect};
 /// the ground under it, in a hairline as the mats have.
 pub fn tray(canvas: &Canvas, rect: Rect) {
 	let shape = paint::rounded(rect, crate::sizes::RADIUS_MAT);
-	canvas.draw_rrect(shape, &paint::fill(crate::theme::TRAY_FILL));
+	arbiter_x_kit::draw::shape(canvas, shape, &paint::fill(crate::theme::TRAY_FILL));
 	let shade = Rect::from_ltrb(rect.left, rect.top, rect.right, rect.top + 12.0);
 	canvas.save();
-	canvas.clip_rrect(shape, None, true);
+	arbiter_x_kit::draw::clip(canvas, shape);
 	canvas.draw_rect(
 		shade,
 		&paint::vertical(shade, theme::edge_shade(), theme::edge_shade().with_a(0)),
 	);
 	canvas.restore();
-	canvas.draw_rrect(
+	arbiter_x_kit::draw::shape(
+		canvas,
 		shape,
 		&paint::stroke(crate::theme::LINE_MAT, theme::LINE_HAIR_W),
 	);
@@ -35,8 +36,9 @@ pub fn die(canvas: &Canvas, center: Point, size: f32, face: u8, color: Color, an
 	let rect = Rect::from_xywh(center.x - size / 2.0, center.y - size / 2.0, size, size);
 	let shape = paint::rounded(rect, size * 0.2);
 	shadow(canvas, shape, size * 0.12, size * 0.06, 0.55);
-	canvas.draw_rrect(shape, &paint::fill(color));
-	canvas.draw_rrect(
+	arbiter_x_kit::draw::shape(canvas, shape, &paint::fill(color));
+	arbiter_x_kit::draw::shape(
+		canvas,
 		shape.with_inset((1.0, 1.0)),
 		&paint::stroke(lighter(color, 0.25), 2.0),
 	);
@@ -129,7 +131,7 @@ pub fn picked_chip(painter: &Text, canvas: &Canvas, text: &str, top: Point, scal
 	let pill = Rect::from_xywh(top.x - width / 2.0, top.y, width, 19.0 * scale);
 	let shape = paint::rounded(pill, pill.height() / 2.0);
 	shadow(canvas, shape, 6.0, 2.0, 0.5);
-	canvas.draw_rrect(shape, &paint::fill(theme::ink()));
+	arbiter_x_kit::draw::shape(canvas, shape, &paint::fill(theme::ink()));
 	let c = Point::new(pill.left + 8.0 * scale + icon / 2.0, pill.center_y());
 	let check = skia_safe::Path::polygon(
 		&[
@@ -282,7 +284,7 @@ pub fn ask_icon(
 			);
 		}
 		AskIcon::Play => {
-			canvas.draw_rrect(paint::rounded(card(-0.06, 0.04), 0.05 * u), &line);
+			arbiter_x_kit::draw::shape(canvas, paint::rounded(card(-0.06, 0.04), 0.05 * u), &line);
 			canvas.draw_path(
 				&polygon(&[
 					(0.28, -0.46),
@@ -321,11 +323,11 @@ pub fn ask_icon(
 			canvas.draw_circle(at(0.0, -0.16), 0.11 * u, &paint::fill(back));
 		}
 		AskIcon::Discard => {
-			canvas.draw_rrect(paint::rounded(card(-0.14, -0.06), 0.05 * u), &line);
+			arbiter_x_kit::draw::shape(canvas, paint::rounded(card(-0.14, -0.06), 0.05 * u), &line);
 			arrow(0.3, -0.3, 0.32);
 		}
 		AskIcon::Take => {
-			canvas.draw_rrect(paint::rounded(card(-0.14, 0.06), 0.05 * u), &line);
+			arbiter_x_kit::draw::shape(canvas, paint::rounded(card(-0.14, 0.06), 0.05 * u), &line);
 			arrow(0.3, 0.32, -0.3);
 		}
 		AskIcon::Choice => {
@@ -403,7 +405,8 @@ fn ring_at(seconds: Option<f32>) -> (f32, f32) {
 pub fn calling_ring(canvas: &Canvas, shape: RRect, seconds: Option<f32>) {
 	let (out, alpha) = ring_at(seconds);
 	if alpha > 0.0 {
-		canvas.draw_rrect(
+		arbiter_x_kit::draw::shape(
+			canvas,
 			shape.with_outset((out, out)),
 			&paint::stroke(with_alpha(theme::accent(), alpha), 2.0),
 		);

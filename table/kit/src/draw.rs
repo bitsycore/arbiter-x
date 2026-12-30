@@ -6,9 +6,11 @@ use std::hash::Hasher;
 
 use skia_safe::gradient::{Colors, Gradient, Interpolation, shaders};
 use skia_safe::{
-	BlurStyle, Canvas, Color, Color4f, MaskFilter, Paint, PaintStyle, Point, RRect, Rect, Shader,
-	TileMode,
+	BlurStyle, Canvas, Color, Color4f, MaskFilter, Paint, PaintStyle, Path, Point, RRect, Rect,
+	Shader, TileMode,
 };
+
+use crate::theme;
 
 /// A gradient along the line `from`..`to`: `stops` places each color (0 to 1), evenly spread
 /// without them. The one place that names Skia's gradient call.
@@ -102,6 +104,65 @@ pub fn rounded(rect: Rect, radius: f32) -> RRect {
 	RRect::new_rect_xy(rect, radius, radius)
 }
 
+/// The most of a shape's height or width a cut corner takes.
+const CUT_MOST: f32 = 0.35;
+
+/// The outline of `shape` where the theme in use cuts its corners (`theme::Corners`): none
+/// where it rounds them, or for a shape with square corners.
+pub fn cut_outline(shape: &RRect) -> Option<Path> {
+	let theme::Corners::Cut { which, scale } = theme::material().corners else {
+		return None;
+	};
+	let rect = *shape.rect();
+	let cut = (shape.simple_radii().x * scale).min(rect.width().min(rect.height()) * CUT_MOST);
+	if cut < 0.5 {
+		return None;
+	}
+	let (l, t, r, b) = (rect.left, rect.top, rect.right, rect.bottom);
+	// Clockwise from the top left: each corner, and where its cut starts and ends.
+	let corners = [
+		((l, t), (l, t + cut), (l + cut, t)),
+		((r, t), (r - cut, t), (r, t + cut)),
+		((r, b), (r, b - cut), (r - cut, b)),
+		((l, b), (l + cut, b), (l, b - cut)),
+	];
+	let mut points = [Point::default(); 8];
+	let mut count = 0;
+	for ((corner, from, to), cut) in corners.into_iter().zip(which) {
+		for point in if cut { [from, to] } else { [corner, corner] } {
+			points[count] = point.into();
+			count += 1;
+		}
+	}
+	Some(Path::polygon(&points, true, None, None))
+}
+
+/// Draws a shape with rounded corners, or with the theme's cut ones: what a panel, a button or
+/// a mark is drawn with, never `Canvas::draw_rrect`.
+pub fn shape(canvas: &Canvas, shape: RRect, paint: &Paint) {
+	match cut_outline(&shape) {
+		Some(path) => canvas.draw_path(&path, paint),
+		None => canvas.draw_rrect(shape, paint),
+	};
+}
+
+/// Keeps what is drawn from here inside `shape`, with the theme's corners.
+pub fn clip(canvas: &Canvas, shape: RRect) {
+	match cut_outline(&shape) {
+		Some(path) => canvas.clip_path(&path, None, true),
+		None => canvas.clip_rrect(shape, None, true),
+	};
+}
+
+/// Keeps what is drawn from here outside `shape`, with the theme's corners.
+pub fn clip_out(canvas: &Canvas, shape: RRect) {
+	let out = skia_safe::ClipOp::Difference;
+	match cut_outline(&shape) {
+		Some(path) => canvas.clip_path(&path, out, true),
+		None => canvas.clip_rrect(shape, out, true),
+	};
+}
+
 /// A paint that runs from `top` to `bottom` down `rect`.
 pub fn vertical(rect: Rect, top: Color, bottom: Color) -> Paint {
 	let mut paint = Paint::default();
@@ -127,7 +188,7 @@ pub fn shadow(canvas: &Canvas, shape: RRect, blur: f32, offset: f32, alpha: f32)
 		.set_anti_alias(true)
 		.set_color(Color::from_argb((alpha * 255.0) as u8, 0, 0, 0));
 	paint.set_mask_filter(MaskFilter::blur(BlurStyle::Normal, blur, None));
-	canvas.draw_rrect(shape.with_offset((0.0, offset)), &paint);
+	self::shape(canvas, shape.with_offset((0.0, offset)), &paint);
 }
 
 /// Fades what is drawn from here to the canvas's `restore`, as one picture (its parts do not
@@ -153,4 +214,45 @@ pub fn similarity_scale(canvas: &Canvas) -> Option<f32> {
 	let sy = (c * c + d * d).sqrt();
 	let square = (a * c + b * d).abs() <= 0.001 * sx * sy;
 	(sx > 0.0 && (sx - sy).abs() <= 0.001 * sx && square).then_some(sx)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use crate::theme::{Corners, MIDNIGHT_GOLD, Material, PLAQUE, Theme};
+
+	static CUT: Theme = Theme {
+		material: Material {
+			corners: Corners::Cut {
+				which: [true, false, true, false],
+				scale: 1.5,
+			},
+			..PLAQUE
+		},
+		..MIDNIGHT_GOLD
+	};
+
+	/// Whether each corner of a square of 40 is drawn, clockwise from the top left.
+	fn corners() -> [bool; 4] {
+		let mut surface = skia_safe::surfaces::raster_n32_premul((40, 40)).unwrap();
+		let square = rounded(Rect::from_wh(40.0, 40.0), 8.0);
+		shape(surface.canvas(), square, &fill(Color::WHITE));
+		let image = surface.image_snapshot();
+		let pixels = image.peek_pixels().unwrap();
+		[(1, 1), (38, 1), (38, 38), (1, 38)].map(|at| pixels.get_color(at).a() > 128)
+	}
+
+	#[test]
+	fn a_theme_rounds_its_corners_or_cuts_the_ones_it_says() {
+		let square = rounded(Rect::from_wh(40.0, 40.0), 8.0);
+		assert!(cut_outline(&square).is_none(), "round by default");
+		assert_eq!(corners(), [false; 4]);
+		crate::theme::set(&CUT);
+		let cut = cut_outline(&square).expect("cut");
+		assert_eq!(*cut.bounds(), Rect::from_wh(40.0, 40.0));
+		assert_eq!(corners(), [false, true, false, true]);
+		let flat = rounded(Rect::from_wh(40.0, 40.0), 0.0);
+		assert!(cut_outline(&flat).is_none(), "a square stays one");
+		crate::theme::set(&MIDNIGHT_GOLD);
+	}
 }

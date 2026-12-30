@@ -14,16 +14,17 @@ pub(crate) fn darker(color: Color, amount: f32) -> Color {
 }
 
 /// The theme's mark for "you can act here": a gold line on a rounded rectangle's edge and a
-/// tight halo outside it (`theme::ACT_GLOW` out under the pointer, `strong`; two thirds of it
+/// tight halo outside it (`theme::material().glow` out under the pointer, `strong`; two thirds of it
 /// else). The line keeps the mark readable on a bright picture, where a halo alone is lost.
 pub fn act_ring(canvas: &Canvas, shape: RRect, strong: bool) {
 	glow(
 		canvas,
 		shape,
 		paint::with_alpha(theme::accent(), if strong { 0.7 } else { 0.45 }),
-		theme::ACT_GLOW * if strong { 1.0 } else { 0.67 },
+		theme::material().glow * if strong { 1.0 } else { 0.67 },
 	);
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		shape.with_outset((1.0, 1.0)),
 		&paint::stroke(theme::accent(), if strong { 3.0 } else { 2.0 }),
 	);
@@ -35,9 +36,10 @@ pub fn pick_ring(canvas: &Canvas, shape: RRect) {
 		canvas,
 		shape,
 		paint::with_alpha(theme::ink(), 0.45),
-		theme::ACT_GLOW * 0.67,
+		theme::material().glow * 0.67,
 	);
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		shape.with_outset((1.5, 1.5)),
 		&paint::stroke(theme::ink(), 3.0),
 	);
@@ -50,7 +52,7 @@ pub fn hover_glow(canvas: &Canvas, shape: RRect) {
 		canvas,
 		shape,
 		paint::with_alpha(theme::ink(), 0.28),
-		theme::ACT_GLOW * 0.9,
+		theme::material().glow * 0.9,
 	);
 }
 
@@ -113,14 +115,14 @@ pub fn glow(canvas: &Canvas, shape: RRect, color: Color, reach: f32) {
 
 pub(super) fn blurred_halo(canvas: &Canvas, shape: RRect, color: Color, reach: f32) {
 	canvas.save();
-	canvas.clip_rrect(shape, skia_safe::ClipOp::Difference, true);
+	crate::draw::clip_out(canvas, shape);
 	let mut halo = paint::stroke(color, reach);
 	halo.set_mask_filter(skia_safe::MaskFilter::blur(
 		skia_safe::BlurStyle::Normal,
 		reach * 0.45,
 		None,
 	));
-	canvas.draw_rrect(shape, &halo);
+	crate::draw::shape(canvas, shape, &halo);
 	canvas.restore();
 }
 
@@ -157,7 +159,11 @@ pub(super) fn lit_table(canvas: &Canvas, area: Rect, light: Rect) {
 		canvas.draw_rect(area, &paint);
 	}
 	// Grain, so the table is a material and not a gradient: fine noise, gray, laid softly.
-	if let Some(noise) = skia_safe::shaders::fractal_noise((0.85, 0.85), 3, 7.0, None) {
+	let grained = theme::material().grain > 0.0;
+	if let Some(noise) = grained
+		.then(|| skia_safe::shaders::fractal_noise((0.85, 0.85), 3, 7.0, None))
+		.flatten()
+	{
 		let gray = [
 			0.33, 0.33, 0.33, 0.0, 0.0, 0.33, 0.33, 0.33, 0.0, 0.0, 0.33, 0.33, 0.33, 0.0, 0.0,
 			0.0, 0.0, 0.0, 0.0, 1.0,
@@ -167,9 +173,10 @@ pub(super) fn lit_table(canvas: &Canvas, area: Rect, light: Rect) {
 			.set_shader(noise)
 			.set_color_filter(skia_safe::color_filters::matrix_row_major(&gray, None))
 			.set_blend_mode(skia_safe::BlendMode::SoftLight)
-			.set_alpha_f(theme::TABLE_GRAIN);
+			.set_alpha_f(theme::material().grain);
 		canvas.draw_rect(area, &grain);
 	}
+	ground_effects(canvas, area);
 	// The corners fall into the dark: the eye stays on the middle.
 	let mut corners = Paint::default();
 	corners.set_anti_alias(true);
@@ -184,15 +191,83 @@ pub(super) fn lit_table(canvas: &Canvas, area: Rect, light: Rect) {
 	}
 }
 
+/// What a theme adds over its lit table: its own shader, a grid, dark lines across.
+fn ground_effects(canvas: &Canvas, area: Rect) {
+	let material = theme::material();
+	if let Some(Ok(shader)) = ground_shader(theme::current(), area) {
+		let mut paint = Paint::default();
+		paint.set_shader(shader);
+		canvas.draw_rect(area, &paint);
+	}
+	if let Some(grid) = material.grid.filter(|grid| grid.step >= 1.0) {
+		let line = paint::stroke(grid.color, 1.0);
+		let mut x = area.left + grid.step / 2.0;
+		while x < area.right {
+			canvas.draw_line((x, area.top), (x, area.bottom), &line);
+			x += grid.step;
+		}
+		let mut y = area.top + grid.step / 2.0;
+		while y < area.bottom {
+			canvas.draw_line((area.left, y), (area.right, y), &line);
+			y += grid.step;
+		}
+	}
+	if material.scanlines > 0.0 {
+		let line = paint::stroke(with_alpha(Color::BLACK, material.scanlines), 1.0);
+		let mut y = area.top + 0.5;
+		while y < area.bottom {
+			canvas.draw_line((area.left, y), (area.right, y), &line);
+			y += 3.0;
+		}
+	}
+}
+
+/// The shader `theme` adds over its table in `area`: none when it has none, what is wrong
+/// when it does not compile. A theme's test asks for it.
+pub fn ground_shader(
+	theme: &theme::Theme,
+	area: Rect,
+) -> Option<Result<skia_safe::Shader, String>> {
+	let source = theme.material.shader?;
+	let effect = match skia_safe::RuntimeEffect::make_for_shader(source, None) {
+		Ok(effect) => effect,
+		Err(error) => return Some(Err(error)),
+	};
+	// The uniforms, in the order the effect lays them out.
+	let mut values = vec![0u8; effect.uniform_size()];
+	for uniform in effect.uniforms() {
+		let color = |color: Color| {
+			let color = skia_safe::Color4f::from(color);
+			vec![color.r, color.g, color.b, color.a]
+		};
+		let floats = match uniform.name() {
+			"size" => vec![area.width(), area.height()],
+			"ground" => color(theme.table),
+			"light" => color(theme.table_light),
+			"accent" => color(theme.accent),
+			other => return Some(Err(format!("a uniform nothing gives: {other}"))),
+		};
+		let bytes: Vec<u8> = floats.into_iter().flat_map(f32::to_ne_bytes).collect();
+		if uniform.size_in_bytes() != bytes.len() {
+			return Some(Err(format!("{}: another type than given", uniform.name())));
+		}
+		values[uniform.offset()..uniform.offset() + bytes.len()].copy_from_slice(&bytes);
+	}
+	let place = skia_safe::Matrix::translate((area.left, area.top));
+	let shader = effect.make_shader(skia_safe::Data::new_copy(&values), &[], Some(&place));
+	Some(shader.ok_or_else(|| "no shader from these uniforms".into()))
+}
+
 /// A raised surface of `color` in a rounded `rect`: lighter at its top and darker at its
 /// bottom, with the edges' light and shade (`bevel`).
 pub fn raised(canvas: &Canvas, rect: Rect, radius: f32, color: Color) {
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		paint::rounded(rect, radius),
 		&paint::vertical(
 			rect,
-			lighter(color, theme::RAISE_LIGHT),
-			darker(color, theme::RAISE_SHADE),
+			lighter(color, theme::material().raise_light),
+			darker(color, theme::material().raise_shade),
 		),
 	);
 	bevel(canvas, rect, radius);
@@ -201,6 +276,12 @@ pub fn raised(canvas: &Canvas, rect: Rect, radius: f32, color: Color) {
 /// The light caught inside a raised surface's top edge, fading down its sides, and the
 /// shade inside its bottom edge.
 pub fn bevel(canvas: &Canvas, rect: Rect, radius: f32) {
+	let strength = theme::material().bevel;
+	if strength <= 0.0 {
+		return;
+	}
+	let light = with_alpha(theme::edge_light(), strength);
+	let dark = with_alpha(theme::edge_shade(), strength);
 	let inner = paint::rounded(rect.with_inset((0.75, 0.75)), (radius - 0.75).max(0.0));
 	let reach = (rect.height() * 0.5).min(26.0);
 	let edge = |from: f32, to: f32, colors: [Color; 2]| {
@@ -215,31 +296,30 @@ pub fn bevel(canvas: &Canvas, rect: Rect, radius: f32) {
 		}
 		line
 	};
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		inner,
-		&edge(
-			rect.top,
-			rect.top + reach,
-			[theme::edge_light(), theme::edge_light().with_a(0)],
-		),
+		&edge(rect.top, rect.top + reach, [light, light.with_a(0)]),
 	);
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		inner,
-		&edge(
-			rect.bottom - reach,
-			rect.bottom,
-			[theme::edge_shade().with_a(0), theme::edge_shade()],
-		),
+		&edge(rect.bottom - reach, rect.bottom, [dark.with_a(0), dark]),
 	);
 }
 
 /// A frame's metal around `shape`: the bronze line, set off by a dark one outside it.
 pub fn frame(canvas: &Canvas, shape: RRect) {
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		shape.with_outset((1.0, 1.0)),
 		&paint::stroke(theme::frame_under(), 1.5),
 	);
-	canvas.draw_rrect(shape, &paint::stroke(theme::frame(), theme::LINE_HAIR_W));
+	crate::draw::shape(
+		canvas,
+		shape,
+		&paint::stroke(theme::frame(), theme::LINE_HAIR_W),
+	);
 }
 
 /// A stroke of the frame's metal with a sheen across `rect`: light at one corner, deep past
@@ -410,7 +490,8 @@ pub fn panel(canvas: &Canvas, rect: Rect, accent: bool) {
 		shadow(canvas, shape, 18.0, 10.0, 0.45);
 	} else {
 		// It stands on the table: a thin dark under its bottom edge, no blur.
-		canvas.draw_rrect(
+		crate::draw::shape(
+			canvas,
 			shape.with_offset((0.0, 1.5)),
 			&paint::fill(theme::frame_under()),
 		);
@@ -428,25 +509,49 @@ pub fn panel(canvas: &Canvas, rect: Rect, accent: bool) {
 /// second line, when the rect is tall enough to hold one.
 pub fn plaque(canvas: &Canvas, rect: Rect, radius: f32, strength: f32) {
 	let shape = paint::rounded(rect, radius);
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		shape.with_outset((1.0, 1.0)),
 		&paint::stroke(theme::frame_under(), 1.5),
 	);
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		shape,
 		&paint::stroke(with_alpha(theme::frame(), strength), theme::LINE_HAIR_W),
 	);
+	if theme::material().border == theme::Border::Brackets {
+		return brackets(canvas, rect, strength);
+	}
 	if rect.height() < 96.0 || rect.width() < 96.0 {
 		return;
 	}
 	let inset = theme::PLAQUE_INSET;
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		paint::rounded(rect.with_inset((inset, inset)), (radius - inset).max(1.0)),
 		&paint::stroke(
 			with_alpha(theme::frame(), strength * theme::PLAQUE_LINE),
 			theme::LINE_HAIR_W,
 		),
 	);
+}
+
+/// The marks of a border in brackets: a thick angle in the two corners a theme leaves whole
+/// (top right and bottom left), as long as the panel allows.
+fn brackets(canvas: &Canvas, rect: Rect, strength: f32) {
+	let reach = (rect.width().min(rect.height()) * 0.2).clamp(6.0, 22.0);
+	let mark = paint::stroke(with_alpha(theme::frame_light(), strength), 2.0);
+	let (l, t, r, b) = (rect.left, rect.top, rect.right, rect.bottom);
+	for points in [
+		[(r - reach, t), (r, t), (r, t + reach)],
+		[(l, b - reach), (l, b), (l + reach, b)],
+	] {
+		let mut angle = skia_safe::PathBuilder::new();
+		angle.move_to(points[0]);
+		angle.line_to(points[1]);
+		angle.line_to(points[2]);
+		canvas.draw_path(&angle.detach(), &mark);
+	}
 }
 
 /// A rule with a small diamond of the frame's metal at its middle, `width` wide around
@@ -481,17 +586,18 @@ pub fn ornament(canvas: &Canvas, x: f32, y: f32, width: f32) {
 /// hairline.
 pub fn well(canvas: &Canvas, rect: Rect) {
 	let shape = paint::rounded(rect, theme::RADIUS_BUTTON_SMALL);
-	canvas.draw_rrect(shape, &paint::fill(theme::rail()));
+	crate::draw::shape(canvas, shape, &paint::fill(theme::rail()));
 	let reach = (rect.height() * 0.4).min(9.0);
 	let shade = Rect::from_ltrb(rect.left, rect.top, rect.right, rect.top + reach);
 	canvas.save();
-	canvas.clip_rrect(shape, None, true);
+	crate::draw::clip(canvas, shape);
 	canvas.draw_rect(
 		shade,
 		&paint::vertical(shade, theme::edge_shade(), theme::edge_shade().with_a(0)),
 	);
 	canvas.restore();
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		shape,
 		&paint::stroke(theme::line_hair(), theme::LINE_HAIR_W),
 	);

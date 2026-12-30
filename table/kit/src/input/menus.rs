@@ -211,7 +211,11 @@ impl<H: Clone + PartialEq> Input<H> {
 		};
 		let width = text.width(&note, theme::TEXT_S, crate::text::Face::Bold) + 20.0;
 		let plate = Rect::from_xywh(bounds.left + 8.0, bounds.bottom - 32.0, width, 24.0);
-		canvas.draw_rrect(paint::rounded(plate, 5.0), &paint::fill(theme::glass()));
+		crate::draw::shape(
+			canvas,
+			paint::rounded(plate, 5.0),
+			&paint::fill(theme::glass()),
+		);
 		text.draw(
 			canvas,
 			&note,

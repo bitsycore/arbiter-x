@@ -161,7 +161,7 @@ impl<I> Menu<I> {
 	/// The light of the row under the pointer, over its button.
 	fn light(canvas: &Canvas, rect: Rect) {
 		let shape = draw::rounded(rect, ui::button_radius(rect));
-		canvas.draw_rrect(shape, &draw::fill(theme::hover_fill()));
+		arbiter_x_kit::draw::shape(canvas, shape, &draw::fill(theme::hover_fill()));
 	}
 
 	/// The menu: its frame and a button a row, lit under `pointer`.

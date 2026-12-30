@@ -269,7 +269,9 @@ impl Text {
 		let styled = |run: &Run| {
 			let mut style = TextStyle::new();
 			let families: &[&str] = match run.face {
-				Face::Display => &[theme::FACE_DISPLAY, self.family.as_str()],
+				Face::Display if theme::material().display == theme::Display::Serif => {
+					&[theme::FACE_DISPLAY, self.family.as_str()]
+				}
 				_ => &[self.family.as_str()],
 			};
 			style

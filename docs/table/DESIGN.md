@@ -30,6 +30,15 @@ track (`ui::segment`), a page's views are tabs on a rail (`ui::tab`), filters ar
   under its top edge; a filled button stands on a lip and sinks onto it when pressed. What
   floats over the table (accent panels, sheets) casts a shadow and wears the frame. The
   values are the theme's "Materials". No glow but the accent's.
+- What a theme is made of is its `material` (`theme::Material`, `PLAQUE` by default), beside
+  its colors: corners round or cut (`Corners`: which ones, how much), a panel's border
+  (`Border`: a plaque, or a thin line with thick marks in the corners), how raised a surface
+  is (`raise_light`, `raise_shade`, `bevel`, all 0 for a flat look), a button's lip, how far
+  the accent's glow reaches, and the table's ground: grain, a grid, scanlines, and a shader of
+  the theme's own in SkSL (`shader`, drawn once and kept; a theme's test compiles it with
+  `ui::ground_shader`). `display` is the face of titles: the serif, or the text face in
+  capitals. Shapes follow the corners because they are drawn with `draw::shape`, `draw::clip`
+  and `draw::clip_out`, never `Canvas::draw_rrect`.
 - The frame's metal is a duller gold than the accent (`theme::frame()`): it never says "you
   can act here".
 - One gold accent (`theme::accent()`), only for "you can act here": a playable card's mark

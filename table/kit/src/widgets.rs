@@ -308,7 +308,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 	}
 
 	/// Where a rect of the content being drawn shows on screen (none: out of view).
-	fn on_screen(&self, rect: Rect) -> Option<Rect> {
+	pub fn on_screen(&self, rect: Rect) -> Option<Rect> {
 		match self.shift.get() {
 			Some(shift) => {
 				let mut seen = rect.with_offset((0.0, -shift.by));
@@ -350,7 +350,8 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			anim::ripple(self.canvas, shape, self.local(at), seconds, theme::ripple());
 		}
 		if self.host.focused(hit) {
-			self.canvas.draw_rrect(
+			crate::draw::shape(
+				self.canvas,
 				shape.with_outset((3.0, 3.0)),
 				&paint::stroke(theme::ink(), 1.5),
 			);
@@ -545,9 +546,9 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		let state = self.state(&hit);
 		let shape = paint::rounded(rect, theme::RADIUS_BUTTON_SMALL);
 		if selected {
-			self.canvas
-				.draw_rrect(shape, &paint::fill(theme::control_fill()));
-			self.canvas.draw_rrect(
+			crate::draw::shape(self.canvas, shape, &paint::fill(theme::control_fill()));
+			crate::draw::shape(
+				self.canvas,
 				paint::rounded(rect.left_strip(3.0).pad_xy(0.0, 6.0), 1.5),
 				&paint::fill(if state.disabled {
 					theme::ink_disabled()
@@ -556,8 +557,7 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 				}),
 			);
 		} else if state.hover {
-			self.canvas
-				.draw_rrect(shape, &paint::fill(theme::hover_fill()));
+			crate::draw::shape(self.canvas, shape, &paint::fill(theme::hover_fill()));
 		}
 		self.touch(shape, &hit);
 		self.add(rect, Some(hit), Kind::Row);
@@ -801,13 +801,14 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		} else {
 			theme::rail()
 		};
-		self.canvas.draw_rrect(shape, &paint::fill(ground));
-		self.canvas.draw_rrect(
+		crate::draw::shape(self.canvas, shape, &paint::fill(ground));
+		crate::draw::shape(
+			self.canvas,
 			shape,
 			&paint::stroke(theme::line_hair(), theme::LINE_HAIR_W),
 		);
 		self.canvas.save();
-		self.canvas.clip_rrect(shape, None, true);
+		crate::draw::clip(self.canvas, shape);
 		self.canvas
 			.draw_rect(rect.left_strip(4.0), &paint::fill(entry.bar));
 		self.canvas.restore();
@@ -879,7 +880,8 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		for (index, cell) in crate::layout::split_row(row, letters, GAP).enumerate() {
 			ui::well(self.canvas, cell);
 			if focused && index == code.chars().count() {
-				self.canvas.draw_rrect(
+				crate::draw::shape(
+					self.canvas,
 					paint::rounded(cell, theme::RADIUS_BUTTON_SMALL),
 					&paint::stroke(paint::with_alpha(theme::ink(), 0.6), 1.0),
 				);
@@ -912,8 +914,11 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			);
 			let cap = self.text.look_width(key, look::help().bold()) + 14.0;
 			let [cap, what_at] = crate::cols!(row, 8.0; cap, crate::layout::FILL);
-			self.canvas
-				.draw_rrect(paint::rounded(cap, 4.0), &paint::fill(theme::hover_fill()));
+			crate::draw::shape(
+				self.canvas,
+				paint::rounded(cap, 4.0),
+				&paint::fill(theme::hover_fill()),
+			);
 			self.text(cap, key, look::help().bold().color(theme::ink()).center());
 			self.text(what_at, what, look::note());
 		}
@@ -1082,11 +1087,29 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 	/// `viewport` and is clipped to it; the wheel, a drag and the bar move it
 	/// (`Input::wheel`, `press`, `moved`). What is drawn inside is clicked where it shows.
 	pub fn scroll(&self, hit: H, viewport: Rect, content: f32, draw: impl FnOnce(Rect)) {
+		self.scrolled(hit, viewport, content, false, draw);
+	}
+
+	/// [`Ui::scroll`] kept at the end of its content, as a log is: it shows the last lines
+	/// as they come, unless scrolled back.
+	pub fn scroll_log(&self, hit: H, viewport: Rect, content: f32, draw: impl FnOnce(Rect)) {
+		self.scrolled(hit, viewport, content, true, draw);
+	}
+
+	fn scrolled(
+		&self,
+		hit: H,
+		viewport: Rect,
+		content: f32,
+		from_end: bool,
+		draw: impl FnOnce(Rect),
+	) {
 		let mut draw = Some(draw);
 		self.host.scroll(&hit, &mut |scroll: &Scroll| {
 			let Some(draw) = draw.take() else {
 				return;
 			};
+			scroll.keep_end(from_end);
 			scroll.set_extent(viewport, content);
 			scroll.begin(self.canvas);
 			let around = self.shift.get();
@@ -1295,11 +1318,14 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		self.host.add(self.bounds, None, Kind::Block, true);
 		let shape = paint::rounded(panel, theme::RADIUS_BUTTON);
 		paint::shadow(self.canvas, shape, 14.0, 6.0, 0.5);
-		self.canvas.draw_rrect(shape, &paint::fill(theme::panel()));
-		self.canvas
-			.draw_rrect(shape, &paint::stroke(theme::line_button(), 1.0));
+		crate::draw::shape(self.canvas, shape, &paint::fill(theme::panel()));
+		crate::draw::shape(
+			self.canvas,
+			shape,
+			&paint::stroke(theme::line_button(), 1.0),
+		);
 		self.canvas.save();
-		self.canvas.clip_rrect(shape, None, true);
+		crate::draw::clip(self.canvas, shape);
 		let mut column = Cut::column(panel.pad_xy(4.0, 4.0), 0.0);
 		// A list longer than the screen shows the rows that fit: the wheel and the keys bring
 		// the others, and a bar says where it is.
@@ -1310,7 +1336,8 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			let track = panel.pad_xy(0.0, 6.0);
 			let thumb = track.height() * shown as f32 / rows as f32;
 			let top = track.top + (track.height() - thumb) * first as f32 / (rows - shown) as f32;
-			self.canvas.draw_rrect(
+			crate::draw::shape(
+				self.canvas,
 				paint::rounded(Rect::from_xywh(panel.right - 5.0, top, 3.0, thumb), 1.5),
 				&paint::fill(theme::line_button()),
 			);
@@ -1320,7 +1347,8 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			let rect = column.take(row);
 			let state = self.host.state(&hit);
 			if state.hover || self.host.chosen(index) {
-				self.canvas.draw_rrect(
+				crate::draw::shape(
+					self.canvas,
 					paint::rounded(rect, theme::RADIUS_BUTTON_SMALL),
 					&paint::fill(theme::control_fill()),
 				);

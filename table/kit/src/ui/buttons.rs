@@ -34,7 +34,8 @@ fn button_colors(style: Style) -> (Option<Color>, Option<Color>, Color) {
 /// pressed (small ones are thinner).
 fn button_lip(rect: Rect, style: Style, state: State) -> f32 {
 	if button_colors(style).0.is_some() && !state.disabled {
-		(rect.height() * 0.07).clamp(1.0, theme::BUTTON_LIP)
+		let most = theme::material().lip;
+		(rect.height() * 0.07).max(1.0).min(most)
 	} else {
 		0.0
 	}
@@ -77,7 +78,8 @@ pub fn button(
 	};
 	let shape = paint::rounded(rect, radius);
 	if state.disabled {
-		canvas.draw_rrect(
+		crate::draw::shape(
+			canvas,
 			shape,
 			&paint::stroke(theme::line_hair(), theme::LINE_HAIR_W),
 		);
@@ -85,7 +87,8 @@ pub fn button(
 		match base {
 			Some(base) => {
 				if !state.pressed {
-					canvas.draw_rrect(
+					crate::draw::shape(
+						canvas,
 						shape.with_offset((0.0, lip)),
 						&paint::fill(darker(base, 0.5)),
 					);
@@ -100,15 +103,15 @@ pub fn button(
 				raised(canvas, rect, radius, face);
 			}
 			None if state.pressed => {
-				canvas.draw_rrect(shape, &paint::fill(theme::press_fill()));
+				crate::draw::shape(canvas, shape, &paint::fill(theme::press_fill()));
 			}
 			None if state.hover => {
-				canvas.draw_rrect(shape, &paint::fill(theme::hover_fill()));
+				crate::draw::shape(canvas, shape, &paint::fill(theme::hover_fill()));
 			}
 			None => {}
 		}
 		if let Some(line) = line {
-			canvas.draw_rrect(shape, &paint::stroke(line, theme::LINE_HAIR_W));
+			crate::draw::shape(canvas, shape, &paint::stroke(line, theme::LINE_HAIR_W));
 		}
 	}
 	let size = if matches!(style, Style::Primary | Style::Stop) {
@@ -146,7 +149,8 @@ pub fn chip(
 	if selected {
 		selected_face(canvas, rect, radius);
 	} else {
-		canvas.draw_rrect(
+		crate::draw::shape(
+			canvas,
 			shape,
 			&paint::fill(if hover {
 				theme::hover_fill()
@@ -154,7 +158,8 @@ pub fn chip(
 				theme::chip_fill()
 			}),
 		);
-		canvas.draw_rrect(
+		crate::draw::shape(
+			canvas,
 			shape,
 			&paint::stroke(
 				color.map_or(theme::line_soft(), |color| paint::with_alpha(color, 0.8)),
@@ -176,11 +181,13 @@ pub fn chip(
 /// thin dark lip.
 pub(crate) fn selected_face(canvas: &Canvas, rect: Rect, radius: f32) {
 	let shape = paint::rounded(rect, radius);
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		shape.with_offset((0.0, 1.5)),
 		&paint::fill(theme::shade_knob()),
 	);
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		shape,
 		&paint::vertical(rect, theme::ink(), darker(theme::ink(), 0.14)),
 	);
@@ -190,17 +197,18 @@ pub(crate) fn selected_face(canvas: &Canvas, rect: Rect, radius: f32) {
 pub fn segment_track(canvas: &Canvas, rect: Rect) {
 	let radius = (rect.height() / 2.0).min(theme::RADIUS_BUTTON + 2.0);
 	let shape = paint::rounded(rect, radius);
-	canvas.draw_rrect(shape, &paint::fill(theme::rail()));
+	crate::draw::shape(canvas, shape, &paint::fill(theme::rail()));
 	let reach = (rect.height() * 0.4).min(9.0);
 	let shade = Rect::from_ltrb(rect.left, rect.top, rect.right, rect.top + reach);
 	canvas.save();
-	canvas.clip_rrect(shape, None, true);
+	crate::draw::clip(canvas, shape);
 	canvas.draw_rect(
 		shade,
 		&paint::vertical(shade, theme::edge_shade(), theme::edge_shade().with_a(0)),
 	);
 	canvas.restore();
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		shape,
 		&paint::stroke(theme::line_soft(), theme::LINE_HAIR_W),
 	);
@@ -221,7 +229,8 @@ pub fn segment(
 	if selected {
 		selected_face(canvas, face, radius);
 	} else if hover {
-		canvas.draw_rrect(
+		crate::draw::shape(
+			canvas,
 			paint::rounded(face, radius),
 			&paint::fill(theme::hover_fill()),
 		);
@@ -248,7 +257,8 @@ pub fn segment(
 /// A page's tab: its label, and under the one selected a bar of the frame's metal.
 pub fn tab(painter: &Text, canvas: &Canvas, rect: Rect, label: &str, selected: bool, hover: bool) {
 	if hover && !selected {
-		canvas.draw_rrect(
+		crate::draw::shape(
+			canvas,
 			paint::rounded(rect.with_inset((2.0, 4.0)), theme::RADIUS_BUTTON_SMALL),
 			&paint::fill(theme::hover_fill()),
 		);
@@ -275,7 +285,8 @@ pub fn tab(painter: &Text, canvas: &Canvas, rect: Rect, label: &str, selected: b
 			rect.width() - 20.0,
 			3.0,
 		);
-		canvas.draw_rrect(
+		crate::draw::shape(
+			canvas,
 			paint::rounded(bar, 1.5),
 			&paint::fill(theme::frame().with_a(255)),
 		);
@@ -307,7 +318,8 @@ pub fn glass_chip(
 	let width = glass_chip_width(painter, text, scale);
 	let left = if right { at.x - width } else { at.x };
 	let pill = Rect::from_xywh(left, at.y, width, 20.0 * scale);
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		paint::rounded(pill, 10.0 * scale),
 		&paint::fill(theme::glass()),
 	);
@@ -329,7 +341,11 @@ pub fn glass_chip_width(painter: &Text, text: &str, scale: f32) -> f32 {
 
 /// A count on dark glass ("3" copies in a deck list), centered in `rect`.
 pub fn count_pill(painter: &Text, canvas: &Canvas, rect: Rect, text: &str) {
-	canvas.draw_rrect(paint::rounded(rect, 5.0), &paint::fill(theme::glass()));
+	crate::draw::shape(
+		canvas,
+		paint::rounded(rect, 5.0),
+		&paint::fill(theme::glass()),
+	);
 	painter.draw(
 		canvas,
 		text,

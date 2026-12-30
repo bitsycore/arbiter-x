@@ -92,7 +92,8 @@ pub(super) fn index_at(painter: &Text, text: &str, size: f32, left: f32, x: f32)
 /// the pointer).
 pub(crate) fn field_frame(canvas: &Canvas, rect: Rect, focused: bool) {
 	well(canvas, rect);
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		paint::rounded(rect, theme::RADIUS_BUTTON_SMALL),
 		&paint::stroke(
 			if focused {

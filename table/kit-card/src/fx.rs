@@ -333,7 +333,11 @@ fn damage_pill(text: &Text, canvas: &Canvas, rect: Rect, words: &str, t: f32) {
 		size * 1.5,
 	);
 	fade(canvas, pill.with_outset((4.0, 4.0)), alpha);
-	canvas.draw_rrect(rounded(pill, pill.height() / 2.0), &fill(theme::damage()));
+	arbiter_x_kit::draw::shape(
+		canvas,
+		rounded(pill, pill.height() / 2.0),
+		&fill(theme::damage()),
+	);
 	text.draw(canvas, words, pill, looks::damage().size(size));
 	canvas.restore();
 }
@@ -351,7 +355,11 @@ fn kill(canvas: &Canvas, rect: Rect, t: f32, face: impl FnOnce(&Canvas, Rect)) {
 	);
 	fade(canvas, rect.with_outset((12.0, 12.0)), alpha);
 	face(canvas, rect);
-	canvas.draw_rrect(rounded(rect, 6.0), &fill(with_alpha(theme::damage(), 0.45)));
+	arbiter_x_kit::draw::shape(
+		canvas,
+		rounded(rect, 6.0),
+		&fill(with_alpha(theme::damage(), 0.45)),
+	);
 	let arm = rect.width().min(rect.height()) * 0.32 * (0.6 + 0.4 * (t * 4.0).min(1.0));
 	let c = rect.center();
 	for stroke in [
@@ -452,7 +460,8 @@ fn aim(canvas: &Canvas, from: Point, rect: Rect, t: f32) {
 	if t > 0.3 {
 		let ring = ((t - 0.3) / 0.7).min(1.0);
 		let grow = 4.0 + 8.0 * ease_out(ring);
-		canvas.draw_rrect(
+		arbiter_x_kit::draw::shape(
+			canvas,
 			rounded(rect.with_outset((grow, grow)), 8.0 + grow),
 			&stroke(with_alpha(theme::ink(), 1.0 - ring), 3.0),
 		);
@@ -579,7 +588,8 @@ fn stamp_band(text: &Text, canvas: &Canvas, rect: Rect, word: &str, t: f32) {
 	let mut bounds = rect.with_outset((grow + 4.0, grow + 4.0));
 	bounds.join(band);
 	fade(canvas, bounds.with_outset((4.0, 4.0)), alpha);
-	canvas.draw_rrect(
+	arbiter_x_kit::draw::shape(
+		canvas,
 		rounded(rect.with_outset((grow, grow)), theme::RADIUS_PANEL + grow),
 		&stroke(with_alpha(theme::accent(), 1.0 - t), 3.0),
 	);
@@ -642,11 +652,16 @@ fn gain_pill(text: &Text, canvas: &Canvas, rect: Rect, words: &str, from: Option
 	let mut bounds = rect.with_outset((grow + 4.0, grow + 4.0));
 	bounds.join(pill);
 	fade(canvas, bounds.with_outset((4.0, 4.0)), alpha);
-	canvas.draw_rrect(
+	arbiter_x_kit::draw::shape(
+		canvas,
 		rounded(rect.with_outset((grow, grow)), 10.0 + grow),
 		&stroke(with_alpha(theme::accent(), 1.0 - u), 3.0),
 	);
-	canvas.draw_rrect(rounded(pill, pill.height() / 2.0), &fill(theme::accent()));
+	arbiter_x_kit::draw::shape(
+		canvas,
+		rounded(pill, pill.height() / 2.0),
+		&fill(theme::accent()),
+	);
 	let mark = Point::new(pill.left + size * 0.9, pill.center_y());
 	canvas.draw_path(&diamond(mark, size * 0.42), &fill(theme::on_accent()));
 	text.draw(

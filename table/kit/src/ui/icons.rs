@@ -28,7 +28,7 @@ pub fn chevron_right(canvas: &Canvas, center: Point, size: f32, color: Color) {
 pub fn answer_mark(canvas: &Canvas, rect: Rect, hover: bool) {
 	let color = paint::with_alpha(theme::accent(), if hover { 1.0 } else { 0.55 });
 	let bar = Rect::from_xywh(rect.left + 6.0, rect.top + 7.0, 3.0, rect.height() - 14.0);
-	canvas.draw_rrect(paint::rounded(bar, 1.5), &paint::fill(color));
+	crate::draw::shape(canvas, paint::rounded(bar, 1.5), &paint::fill(color));
 	chevron_right(
 		canvas,
 		Point::new(rect.right - 16.0, rect.center_y()),
@@ -36,7 +36,8 @@ pub fn answer_mark(canvas: &Canvas, rect: Rect, hover: bool) {
 		color,
 	);
 	if hover {
-		canvas.draw_rrect(
+		crate::draw::shape(
+			canvas,
 			paint::rounded(rect, theme::RADIUS_BUTTON_SMALL),
 			&paint::stroke(color, 1.5),
 		);

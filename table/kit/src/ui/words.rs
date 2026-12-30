@@ -53,8 +53,8 @@ pub fn section(painter: &Text, canvas: &Canvas, x: f32, y: f32, width: f32, titl
 pub fn label_box(painter: &Text, canvas: &Canvas, rect: Rect, text: &str, look: Look) {
 	let shape = paint::rounded(rect, theme::RADIUS_BUTTON_SMALL);
 	shadow(canvas, shape, 8.0, 4.0, 0.4);
-	canvas.draw_rrect(shape, &paint::fill(theme::panel()));
-	canvas.draw_rrect(shape, &paint::stroke(theme::line_soft(), 1.0));
+	crate::draw::shape(canvas, shape, &paint::fill(theme::panel()));
+	crate::draw::shape(canvas, shape, &paint::stroke(theme::line_soft(), 1.0));
 	painter.draw(canvas, text, rect, look);
 }
 
@@ -106,8 +106,8 @@ pub fn title(painter: &Text, canvas: &Canvas, text: &str, x: f32, y: f32, size: 
 pub fn banner(painter: &Text, canvas: &Canvas, rect: Rect, text: &str, size: f32) {
 	let shape = paint::rounded(rect, theme::RADIUS_BUTTON_SMALL);
 	shadow(canvas, shape, 10.0, 5.0, 0.45);
-	canvas.draw_rrect(shape, &paint::fill(theme::panel()));
-	canvas.draw_rrect(shape, &paint::stroke(theme::line_soft(), 1.0));
+	crate::draw::shape(canvas, shape, &paint::fill(theme::panel()));
+	crate::draw::shape(canvas, shape, &paint::stroke(theme::line_soft(), 1.0));
 	painter.draw(
 		canvas,
 		text,

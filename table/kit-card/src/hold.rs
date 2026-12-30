@@ -208,19 +208,19 @@ impl<T> Hold<T> {
 				crate::sizes::RADIUS_MAT,
 			);
 			if hovered {
-				canvas.draw_rrect(shape, &fill(with_alpha(theme::accent(), 0.08)));
-				canvas.draw_rrect(shape, &stroke(theme::accent(), 2.5));
+				arbiter_x_kit::draw::shape(canvas, shape, &fill(with_alpha(theme::accent(), 0.08)));
+				arbiter_x_kit::draw::shape(canvas, shape, &stroke(theme::accent(), 2.5));
 			} else {
-				canvas.draw_rrect(shape, &ui::dashed(theme::accent(), 1.5));
+				arbiter_x_kit::draw::shape(canvas, shape, &ui::dashed(theme::accent(), 1.5));
 			}
 		}
 		for (rect, _) in &self.refused {
 			let shape = rounded(rect.with_outset((3.0, 3.0)), crate::sizes::RADIUS_MAT);
 			if refusing && rect.contains(self.at) {
-				canvas.draw_rrect(shape, &fill(with_alpha(theme::damage(), 0.10)));
-				canvas.draw_rrect(shape, &stroke(theme::damage(), 2.5));
+				arbiter_x_kit::draw::shape(canvas, shape, &fill(with_alpha(theme::damage(), 0.10)));
+				arbiter_x_kit::draw::shape(canvas, shape, &stroke(theme::damage(), 2.5));
 			} else {
-				canvas.draw_rrect(shape, &ui::dashed(theme::damage(), 1.5));
+				arbiter_x_kit::draw::shape(canvas, shape, &ui::dashed(theme::damage(), 1.5));
 			}
 		}
 	}
@@ -234,7 +234,8 @@ impl<T> Hold<T> {
 		canvas.save_layer_alpha_f(ghost.with_outset((20.0, 20.0)), 0.55);
 		face(canvas, ghost);
 		canvas.restore();
-		canvas.draw_rrect(
+		arbiter_x_kit::draw::shape(
+			canvas,
 			rounded(
 				ghost.with_outset((3.0, 3.0)),
 				crate::sizes::RADIUS_CARD_SMALL + 3.0,
@@ -264,7 +265,8 @@ impl<T> Hold<T> {
 		if faint {
 			canvas.save_layer_alpha_f(card.with_outset((16.0, 16.0)), SEEN_THROUGH);
 		}
-		canvas.draw_rrect(
+		arbiter_x_kit::draw::shape(
+			canvas,
 			rounded(card.with_offset((6.0, 8.0)), 8.0),
 			&fill(crate::theme::SHADE_HELD),
 		);
@@ -325,7 +327,8 @@ impl<T> Hold<T> {
 		} else {
 			theme::damage()
 		};
-		canvas.draw_rrect(
+		arbiter_x_kit::draw::shape(
+			canvas,
 			rounded(at, theme::RADIUS_BUTTON_SMALL),
 			&stroke(with_alpha(edge, 0.8), 1.5),
 		);

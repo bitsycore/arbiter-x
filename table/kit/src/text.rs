@@ -177,6 +177,22 @@ const TIGHT: bool = cfg!(any(
 	target_arch = "wasm32"
 ));
 
+/// How wide a title in capitals is, for its size (`theme::Display::Capitals`).
+const CAPITALS_WIDTH: f32 = 0.9;
+
+fn in_capitals(face: Face) -> bool {
+	face == Face::Display && theme::material().display == theme::Display::Capitals
+}
+
+/// A line as its face says it: in capitals for a theme whose titles are.
+fn said(text: &str, face: Face) -> std::borrow::Cow<'_, str> {
+	if in_capitals(face) {
+		text.to_uppercase().into()
+	} else {
+		text.into()
+	}
+}
+
 /// How many bytes of drawn layers are kept; less on a phone, a tablet or a page.
 const LAYER_CACHE_BYTES: usize = if TIGHT { 24 << 20 } else { 64 << 20 };
 
@@ -322,6 +338,11 @@ impl Text {
 		let typeface = match face {
 			Face::Regular => &self.regular,
 			Face::Bold => &self.bold,
+			Face::Display if in_capitals(face) => {
+				let mut font = unhinted(self.bold.clone(), size);
+				font.set_scale_x(CAPITALS_WIDTH);
+				return font;
+			}
 			Face::Display => &self.display,
 		};
 		unhinted(typeface.clone(), size)
@@ -441,7 +462,7 @@ impl Text {
 
 	/// How wide `text` is in a look, unscaled.
 	pub fn look_width(&self, text: &str, look: Look) -> f32 {
-		self.width(text, look.size, look.face)
+		self.width(&said(text, look.face), look.size, look.face)
 	}
 
 	/// One line in `rect` in a look (`theme::look`): shrinks to fit down to 60%, then cuts
@@ -454,6 +475,7 @@ impl Text {
 			face,
 			align,
 		} = look;
+		let text = &*said(text, face);
 		let smallest = size * 0.6;
 		let hash = key_of(text);
 		// The player's text size, where the place is tall enough for it.

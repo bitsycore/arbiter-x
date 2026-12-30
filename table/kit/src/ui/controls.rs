@@ -9,7 +9,11 @@ use crate::layout::Area;
 
 /// The wash over what is disabled, on its `shape`.
 pub fn wash(canvas: &Canvas, shape: RRect) {
-	canvas.draw_rrect(shape, &paint::fill(with_alpha(theme::table(), 0.55)));
+	crate::draw::shape(
+		canvas,
+		shape,
+		&paint::fill(with_alpha(theme::table(), 0.55)),
+	);
 }
 
 thread_local! {
@@ -48,13 +52,13 @@ pub fn checkbox(canvas: &Canvas, rect: Rect, on: bool, state: State) {
 			*kept = Some((size, path));
 		});
 	} else {
-		canvas.draw_rrect(shape, &paint::fill(theme::rail()));
+		crate::draw::shape(canvas, shape, &paint::fill(theme::rail()));
 		let line = if state.hover {
 			theme::frame().with_a(255)
 		} else {
 			theme::line_button()
 		};
-		canvas.draw_rrect(shape, &paint::stroke(line, 1.2));
+		crate::draw::shape(canvas, shape, &paint::stroke(line, 1.2));
 	}
 	if state.disabled {
 		wash(canvas, shape);
@@ -65,8 +69,9 @@ pub fn checkbox(canvas: &Canvas, rect: Rect, on: bool, state: State) {
 pub fn switch(canvas: &Canvas, rect: Rect, t: f32, state: State) {
 	let t = t.clamp(0.0, 1.0);
 	let shape = paint::rounded(rect, rect.height() / 2.0);
-	canvas.draw_rrect(shape, &paint::fill(theme::rail()));
-	canvas.draw_rrect(
+	crate::draw::shape(canvas, shape, &paint::fill(theme::rail()));
+	crate::draw::shape(
+		canvas,
 		shape,
 		&paint::fill(paint::with_alpha(theme::frame().with_a(255), 0.75 * t)),
 	);
@@ -75,7 +80,7 @@ pub fn switch(canvas: &Canvas, rect: Rect, t: f32, state: State) {
 	} else {
 		theme::line_button()
 	};
-	canvas.draw_rrect(shape, &paint::stroke(line, 1.0));
+	crate::draw::shape(canvas, shape, &paint::stroke(line, 1.0));
 	let radius = rect.height() / 2.0 - 3.0;
 	let x = anim::lerp(rect.left + 3.0 + radius, rect.right - 3.0 - radius, t);
 	let center = Point::new(x, rect.center_y());
@@ -106,8 +111,13 @@ pub fn slider(canvas: &Canvas, rect: Rect, t: f32, active: bool, disabled: bool)
 	let track = Rect::from_ltrb(rect.left + 9.0, cy - 1.5, rect.right - 9.0, cy + 1.5);
 	let x = track.left + t.clamp(0.0, 1.0) * track.width();
 	let groove = track.with_outset((1.0, 1.5));
-	canvas.draw_rrect(paint::rounded(groove, 3.0), &paint::fill(theme::rail()));
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
+		paint::rounded(groove, 3.0),
+		&paint::fill(theme::rail()),
+	);
+	crate::draw::shape(
+		canvas,
 		paint::rounded(groove, 3.0),
 		&paint::stroke(theme::line_soft(), theme::LINE_HAIR_W),
 	);
@@ -116,7 +126,8 @@ pub fn slider(canvas: &Canvas, rect: Rect, t: f32, active: bool, disabled: bool)
 	} else {
 		theme::ink()
 	};
-	canvas.draw_rrect(
+	crate::draw::shape(
+		canvas,
 		paint::rounded(Rect::from_ltrb(track.left, track.top, x, track.bottom), 1.5),
 		&paint::fill(if disabled {
 			theme::line_button()
@@ -146,8 +157,9 @@ pub fn slider(canvas: &Canvas, rect: Rect, t: f32, active: bool, disabled: bool)
 pub fn progress(canvas: &Canvas, rect: Rect, t: Option<f32>, seconds: f32) {
 	let radius = rect.height() / 2.0;
 	let shape = paint::rounded(rect, radius);
-	canvas.draw_rrect(shape, &paint::fill(theme::rail()));
-	canvas.draw_rrect(
+	crate::draw::shape(canvas, shape, &paint::fill(theme::rail()));
+	crate::draw::shape(
+		canvas,
 		shape,
 		&paint::stroke(theme::line_soft(), theme::LINE_HAIR_W),
 	);
@@ -173,8 +185,9 @@ pub fn progress(canvas: &Canvas, rect: Rect, t: Option<f32>, seconds: f32) {
 	};
 	if filled.width() > 0.5 {
 		canvas.save();
-		canvas.clip_rrect(shape, None, true);
-		canvas.draw_rrect(
+		crate::draw::clip(canvas, shape);
+		crate::draw::shape(
+			canvas,
 			paint::rounded(filled, radius),
 			&paint::vertical(filled, theme::frame_light(), theme::frame().with_a(255)),
 		);

@@ -70,7 +70,7 @@ pub fn ripple(canvas: &Canvas, shape: RRect, center: Point, seconds: f32, color:
 	.fold(0.0f32, f32::max);
 	let t = ease_out(seconds / RIPPLE_TIME);
 	canvas.save();
-	canvas.clip_rrect(shape, None, true);
+	crate::draw::clip(canvas, shape);
 	let alpha = color.a() as f32 / 255.0 * (1.0 - 0.35 * t);
 	canvas.draw_circle(
 		center,

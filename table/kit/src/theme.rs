@@ -102,7 +102,94 @@ pub struct Theme {
 	pub line_soft: Color,
 	/// A filled button's outline: strong enough to hold its shape over card art.
 	pub line_button: Color,
+	/// What it is made of: the shapes, the frames, the light, the ground's effects.
+	pub material: Material,
 }
+
+/// What a theme is made of, beside its colors. Everything the toolkit draws reads it, so a game
+/// changes the look of every screen, button and mark from its theme alone.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Material {
+	/// The corners of every panel, button, field and mark.
+	pub corners: Corners,
+	/// A panel's border.
+	pub border: Border,
+	/// How much lighter a raised surface is at its top, and darker at its bottom, than its
+	/// color; the light and shade along its edges, 0 to 1. All 0: flat surfaces.
+	pub raise_light: f32,
+	pub raise_shade: f32,
+	pub bevel: f32,
+	/// A button's thickness, in units: the lip under its face, gone while it is pressed.
+	pub lip: f32,
+	/// How far the halo of "you can act here" reaches, in units.
+	pub glow: f32,
+	/// The table's grain (noise over the lit table), 0 for none.
+	pub grain: f32,
+	/// A grid of lines over the table.
+	pub grid: Option<Grid>,
+	/// Dark lines across the table, one every other unit: their strength, 0 for none.
+	pub scanlines: f32,
+	/// A shader of its own over the table, in Skia's language (SkSL). It is given
+	/// `uniform float2 size`, and `uniform half4 ground, light, accent` (the theme's colors),
+	/// and returns a premultiplied color. Drawn once for a window's size and kept: it does
+	/// not move. One that does not compile is left out (`ui::ground_shader`: a theme's test).
+	pub shader: Option<&'static str>,
+	/// The face of titles and names.
+	pub display: Display,
+}
+
+/// The corners of a theme's shapes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Corners {
+	Round,
+	/// Cut at an angle: which ones (clockwise from the top left), and how much of each edge a
+	/// cut takes for a radius of 1.
+	Cut {
+		which: [bool; 4],
+		scale: f32,
+	},
+}
+
+/// A panel's border.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Border {
+	/// The frame's metal, and a second, fainter line inside it.
+	Plaque,
+	/// A thin line, with a thick mark of the frame's light color in the corners.
+	Brackets,
+}
+
+/// A grid of lines over a theme's table.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Grid {
+	pub step: f32,
+	pub color: Color,
+}
+
+/// The face of a theme's titles and names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Display {
+	/// The display face (`FACE_DISPLAY`).
+	Serif,
+	/// The text face, bold and a little narrow, in capitals.
+	Capitals,
+}
+
+/// Midnight gold's material: rounded plaques of old metal, soft light, a grain.
+pub const PLAQUE: Material = Material {
+	corners: Corners::Round,
+	border: Border::Plaque,
+	raise_light: 0.05,
+	raise_shade: 0.16,
+	bevel: 1.0,
+	lip: 2.5,
+	glow: ACT_GLOW,
+	grain: 0.10,
+	grid: None,
+	scanlines: 0.0,
+	shader: None,
+	display: Display::Serif,
+};
 
 /// Midnight gold: a dark blue table, ivory ink, one gold accent, old bronze frames.
 pub const MIDNIGHT_GOLD: Theme = Theme {
@@ -154,6 +241,7 @@ pub const MIDNIGHT_GOLD: Theme = Theme {
 	line_hair: Color::from_argb(18, 237, 231, 220),
 	line_soft: Color::from_argb(38, 237, 231, 220),
 	line_button: Color::from_argb(70, 237, 231, 220),
+	material: PLAQUE,
 };
 
 thread_local! {
@@ -366,6 +454,10 @@ pub fn line_soft() -> Color {
 pub fn line_button() -> Color {
 	current().line_button
 }
+#[inline]
+pub fn material() -> &'static Material {
+	&current().material
+}
 
 // ==================
 // MARK: Surfaces
@@ -375,9 +467,6 @@ pub fn line_button() -> Color {
 // MARK: Materials
 // ==================
 
-/// How much lighter a raised surface is at its top, and darker at its bottom, than its color.
-pub const RAISE_LIGHT: f32 = 0.05;
-pub const RAISE_SHADE: f32 = 0.16;
 /// A tile of art's frame: how much of each corner is cut, how far its band reaches over
 /// the picture, and the band's dark.
 pub const ART_FRAME_CUT: f32 = 14.0;
@@ -388,10 +477,6 @@ pub const PLAQUE_INSET: f32 = 5.0;
 pub const PLAQUE_LINE: f32 = 0.38;
 /// The frame of a panel that stands on the page (one that floats wears the whole metal).
 pub const FRAME_QUIET: f32 = 0.6;
-/// A button's thickness, in units: the lip under its face, gone while it is pressed.
-pub const BUTTON_LIP: f32 = 2.5;
-/// The table's grain (noise over the lit table) and the dark of its corners.
-pub const TABLE_GRAIN: f32 = 0.10;
 
 // ==================
 // MARK: Text
