@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "arbiter-x-kernel"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "rand_chacha",
  "rand_core 0.6.4",
@@ -51,7 +51,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-relay-server"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "futures-util",
  "getrandom 0.4.4",
