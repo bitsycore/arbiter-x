@@ -6,8 +6,10 @@ use crate::text::Look;
 use std::cell::Cell;
 use std::rc::Rc;
 
+use arbiter_x_kit::cols;
 use arbiter_x_kit::draw::rounded;
 use arbiter_x_kit::input::Input;
+use arbiter_x_kit::layout::FILL;
 use arbiter_x_kit::memo::{Memo, Scene};
 use arbiter_x_kit::para::Set;
 use arbiter_x_kit::ui::Style;
@@ -40,6 +42,8 @@ enum Hit {
 	Close,
 	/// The panels, scrolled where the window is too low for them all.
 	List,
+	/// The About page's facts, scrolled the same.
+	Facts,
 }
 
 /// What the layout and the words over it depend on: the canvas's size and the theme.
@@ -124,7 +128,7 @@ impl Chooser {
 				});
 			}
 			Hit::Close => self.about = false,
-			Hit::List => {}
+			Hit::List | Hit::Facts => {}
 		}
 	}
 
@@ -137,34 +141,21 @@ impl Chooser {
 		}
 	}
 
-	/// The About panel: what the program is built from, Copy and Close.
-	fn draw_about(&self, kit: &Ui<Hit>, canvas: &Canvas) {
+	/// The About page: what the program is built from in a panel, Copy and Close under it.
+	fn draw_about(&self, kit: &Ui<Hit>) {
 		let sections = crate::about::sections();
 		let width = (self.width - 2.0 * MARGIN).min(ABOUT_W);
-		let height = crate::about::height(&sections) + 2.0 * GAP + 44.0 + GAP;
-		let panel = Rect::from_xywh(
-			(self.width - width) / 2.0,
-			((self.height - height) / 2.0).max(MARGIN),
-			width,
-			height,
-		);
-		ui::panel(canvas, panel, false);
-		let inner = panel.with_inset((GAP, GAP));
-		crate::about::draw(kit, inner, &sections);
-		let half = (inner.width() - GAP) / 2.0;
-		let top = inner.bottom - 44.0;
-		kit.button(
-			Rect::from_xywh(inner.left, top, half, 44.0),
-			self.copied.unwrap_or("Copy"),
-			Style::Normal,
-			Hit::Copy,
-		);
-		kit.button(
-			Rect::from_xywh(inner.left + half + GAP, top, half, 44.0),
-			"Close",
-			Style::Normal,
-			Hit::Close,
-		);
+		let foot = GAP + theme::BUTTON_H;
+		let deep = crate::about::page_height(&sections, 0, "");
+		let deep = deep.min(self.height - 2.0 * MARGIN - foot);
+		let top = (self.height - deep - foot) / 2.0;
+		let panel = Rect::from_xywh((self.width - width) / 2.0, top, width, deep);
+		crate::about::page(kit, panel, &sections, Hit::Facts, &[], "");
+		let row = Rect::from_xywh(panel.left, panel.bottom + GAP, width, theme::BUTTON_H);
+		let [copy, close] = cols!(row, GAP; FILL, FILL);
+		let label = self.copied.unwrap_or("Copy");
+		kit.button(copy, label, Style::Normal, Hit::Copy);
+		kit.button(close, "Close", Style::Normal, Hit::Close);
 	}
 
 	fn shape(&self) -> Shape {
@@ -337,7 +328,7 @@ impl Client for Chooser {
 		let kit = Ui::new(canvas, &self.text, &self.input, self.frame);
 		ui::background(&self.text, canvas, self.frame);
 		if self.about {
-			self.draw_about(&kit, canvas);
+			self.draw_about(&kit);
 			return;
 		}
 		let panels = self.panels();
@@ -531,6 +522,14 @@ mod tests {
 		assert!(chooser.at_home());
 		chooser.act(Hit::About);
 		assert!(!chooser.at_home());
+		// Its buttons are in reach whatever its height.
+		for (width, height) in [(1280, 900), (1280, 560), (400, 700)] {
+			crate::shot_png(&mut chooser, width, height, (0.0, 0.0));
+			for hit in [Hit::Copy, Hit::Close] {
+				let rect = chooser.input.rect_of(&hit).expect("in the window");
+				assert!(rect.bottom <= chooser.height, "{hit:?} at {rect:?}");
+			}
+		}
 		chooser.escape();
 		assert!(chooser.at_home());
 	}

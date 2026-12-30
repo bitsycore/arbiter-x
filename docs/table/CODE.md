@@ -100,7 +100,8 @@ table/src/
 	chooser.rs     the first screen of a build with several games: one panel a game, scrolled
 	               where they do not all fit
 	about.rs       what a program is built from (build, system, drawing, every library's
-	               version_info): the sections an About page draws and copies
+	               version_info), as text and as an About page's body (`page`: the facts in
+	               a panel that scrolls, buttons under them, a note)
 	shot.rs        a screenshot from the command line: its options, for every game
 	report.rs      a bug report as files (the words, the facts, the game), from what a
 	               game's client knows of it
