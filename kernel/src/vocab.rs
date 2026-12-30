@@ -142,7 +142,7 @@ impl<A> std::ops::Not for Logic<A> {
 }
 
 /// Normalizes a card name so deck lists and card data agree: lower case, straight
-/// apostrophes, single spaces, `Scout - Lantern Bearer` = `Scout, Lantern Bearer`, printing
+/// apostrophes, single spaces, plain letters (`é` = `e`), `Scout - Lantern Bearer` = `Scout, Lantern Bearer`, printing
 /// suffixes dropped.
 pub fn normalize_name(name: &str) -> String {
 	let mut name = name
@@ -157,7 +157,22 @@ pub fn normalize_name(name: &str) -> String {
 			None => break,
 		}
 	}
-	name.to_lowercase()
+	name.to_lowercase().chars().map(plain_letter).collect()
+}
+
+/// A lower case letter of a western European language without its accent, any other as it is.
+fn plain_letter(letter: char) -> char {
+	match letter {
+		'à'..='å' => 'a',
+		'ç' => 'c',
+		'è'..='ë' => 'e',
+		'ì'..='ï' => 'i',
+		'ñ' => 'n',
+		'ò'..='ö' | 'ø' => 'o',
+		'ù'..='ü' => 'u',
+		'ý' | 'ÿ' => 'y',
+		_ => letter,
+	}
 }
 
 #[cfg(test)]
@@ -169,6 +184,7 @@ mod tests {
 		for name in ["Scout’s Lamp, Old", " scout's  LAMP - Old (12/90) (Foil)"] {
 			assert_eq!(normalize_name(name), "scout's lamp, old");
 		}
+		assert_eq!(normalize_name("El Capitán, ÉLÉMENS"), "el capitan, elemens");
 	}
 
 	#[test]
