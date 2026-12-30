@@ -125,6 +125,16 @@ pub fn utc_offset(at: u64) -> i64 {
 /// the browser (one entry per file, keyed by its path, kept by the browser for this site).
 pub mod files {
 	use std::path::{Path, PathBuf};
+	use std::sync::atomic::{AtomicBool, Ordering};
+
+	/// The files are read only (`read_only`).
+	static HELD: AtomicBool = AtomicBool::new(false);
+
+	/// From now on this program reads the player's files and changes none: what is written or
+	/// removed is let go. For a screenshot from the command line, which plays games of its own.
+	pub fn read_only() {
+		HELD.store(true, Ordering::Relaxed);
+	}
 
 	/// Every file of `dir` with the extension `ext` and its text, by path.
 	pub fn list(dir: &Path, ext: &str) -> Vec<(PathBuf, String)> {
@@ -172,6 +182,9 @@ pub mod files {
 	}
 
 	pub fn write(path: &Path, text: &str) -> Result<(), String> {
+		if HELD.load(Ordering::Relaxed) {
+			return Ok(());
+		}
 		let at = |error: &dyn std::fmt::Display| format!("{}: {error}", path.display());
 		#[cfg(not(target_arch = "wasm32"))]
 		{
@@ -201,6 +214,9 @@ pub mod files {
 	}
 
 	pub fn remove(path: &Path) -> Result<(), String> {
+		if HELD.load(Ordering::Relaxed) {
+			return Ok(());
+		}
 		#[cfg(not(target_arch = "wasm32"))]
 		{
 			std::fs::remove_file(path).map_err(|error| format!("{}: {error}", path.display()))

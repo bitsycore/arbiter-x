@@ -191,7 +191,7 @@ failing game prints its own seed. Both run in any terminal and from any director
 command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 - **The client**: `cd table && cargo test` (the shell, the toolkit, the card layer, the
-  gallery and Lantern Duel's table: 123 tests and two doc tests) and `cargo test` in a
+  gallery and Lantern Duel's table: 126 tests and two doc tests) and `cargo test` in a
   game's `client` (its table's);
   in both, `cargo fmt --all` and clippy (`--workspace --all-targets`); the program with
   every game and the wasm code, which no test links, are compiled by `ax.py table check`
