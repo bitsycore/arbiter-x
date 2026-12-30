@@ -679,21 +679,12 @@ impl Ruleset for LanternDuel {
 		let mut imagined = state.clone();
 		for player in [PlayerId(0), PlayerId(1)] {
 			let seat = &mut imagined.seats[player.index()];
-			let hidden_hand = player != viewer;
-			let mut kinds: Vec<Kind> = seat.deck.iter().map(|card| card.kind).collect();
-			if hidden_hand {
-				kinds.extend(seat.hand.iter().map(|card| card.kind));
+			let mut hidden: Vec<&mut Kind> =
+				seat.deck.iter_mut().map(|card| &mut card.kind).collect();
+			if player != viewer {
+				hidden.extend(seat.hand.iter_mut().map(|card| &mut card.kind));
 			}
-			// What the viewer may know decides the deal, not where the cards really are.
-			let mut kinds = rng.deal_again(kinds).into_iter();
-			for card in &mut seat.deck {
-				card.kind = kinds.next()?;
-			}
-			if hidden_hand {
-				for card in &mut seat.hand {
-					card.kind = kinds.next()?;
-				}
-			}
+			rng.deal_among(hidden);
 		}
 		Some(imagined)
 	}

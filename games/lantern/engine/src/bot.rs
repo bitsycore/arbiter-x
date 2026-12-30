@@ -58,20 +58,9 @@ impl Evaluator<LanternDuel> for Worth {
 
 const fn level(name: &'static str, nodes: u32, noise: u32) -> Level {
 	Level {
-		name,
-		budget: Budget {
-			nodes,
-			time: None,
-			widest: 8,
-			deepest: 24,
-		},
-		worlds: 1,
 		noise,
 		slip: i32::MAX,
-		reply: 0,
-		guesses: 0,
-		answer: 0,
-		rethink: false,
+		..Level::new(name, Budget::within(nodes, 8, 24))
 	}
 }
 

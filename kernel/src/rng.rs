@@ -40,4 +40,33 @@ impl GameRng {
 		self.shuffle(&mut hidden);
 		hidden
 	}
+	/// Deals the values of `places` again among them: what is around each (an id) stays.
+	pub fn deal_among<T: Ord + Clone>(&mut self, places: Vec<&mut T>) {
+		let hidden = places.iter().map(|value| (**value).clone()).collect();
+		for (place, value) in places.into_iter().zip(self.deal_again(hidden)) {
+			*place = value;
+		}
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	/// Where each value really was says nothing of where it is dealt.
+	#[test]
+	fn a_deal_does_not_tell_where_things_were() {
+		let dealt = |mut values: [u8; 5], seed| {
+			let places = values.iter_mut().collect();
+			GameRng::from_seed(seed).deal_among(places);
+			values
+		};
+		for seed in 0..20 {
+			let one = dealt([5, 1, 4, 1, 3], seed);
+			assert_eq!(one, dealt([1, 1, 3, 4, 5], seed));
+			let mut sorted = one;
+			sorted.sort_unstable();
+			assert_eq!(sorted, [1, 1, 3, 4, 5], "the same values");
+		}
+	}
 }

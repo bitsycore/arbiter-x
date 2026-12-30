@@ -13,7 +13,6 @@ shown only when it fails.
 
 import argparse
 import ast
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -21,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import axgames  # noqa: E402
-from axgames import test_count, workspace_checks  # noqa: E402
+from axgames import script_tests, test_count, workspace_checks  # noqa: E402
 
 
 def step(title, *args, cwd=ROOT):
@@ -102,13 +101,6 @@ def python_floor():
 		print(f"FAILED: newer than Python {PYTHON_MIN[0]}.{PYTHON_MIN[1]}")
 		sys.exit(1)
 	print(f"{len(vFiles)} scripts")
-
-
-def script_tests(step, folder, title="script tests"):
-	"""The tests of the scripts in `folder` (unittest files named test_*.py)."""
-	vOutput = step(title, sys.executable, "-m", "unittest", "discover", "-s", folder)
-	vRan = re.search(r"Ran (\d+) tests?", vOutput)
-	print(f"{vRan.group(1) if vRan else 0} passed")
 
 
 # The slow tests of this repository that check something (a measurement or a test that

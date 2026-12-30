@@ -113,6 +113,17 @@ impl Budget {
 			deepest: 64,
 		}
 	}
+
+	/// That many answers, no more than `widest` of them at one decision and `deepest`
+	/// decisions in one line.
+	pub const fn within(nodes: u32, widest: u32, deepest: u32) -> Self {
+		Budget {
+			nodes,
+			time: None,
+			widest,
+			deepest,
+		}
+	}
 }
 
 /// One answer in a line of play.
@@ -648,6 +659,25 @@ pub struct Level {
 	/// in a turn little is left to see, and a search sees all of it. Off: the line chosen at
 	/// the first answer is followed while the game matches it.
 	pub rethink: bool,
+}
+
+impl Level {
+	/// A plain search with this budget: one possible world, no mistake on purpose, the turn's
+	/// end decides alone, and the line chosen is followed. A level says what it changes:
+	/// `Level { noise: 30, ..Level::new("easy", budget) }`.
+	pub const fn new(name: &'static str, budget: Budget) -> Self {
+		Level {
+			name,
+			budget,
+			worlds: 1,
+			noise: 0,
+			slip: 0,
+			reply: 0,
+			guesses: 0,
+			answer: 0,
+			rethink: false,
+		}
+	}
 }
 
 /// The most answers played after a line to see the other players' turns.

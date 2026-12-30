@@ -11,7 +11,8 @@ NAME may be left out:
 	SETUP_NOTE      a line `ax.py setup` ends with
 	verify(step)    its checks, after the workspace's own (`step(title, *command, cwd=)`
 	                runs one, stops on a failure and returns the output). A workspace's fmt,
-	                clippy, tests and release build: `axgames.workspace_checks`
+	                clippy, tests and release build: `axgames.workspace_checks`; its
+	                scripts' tests: `axgames.script_tests`
 	verify_client(step, count)
 	                the checks of its client, after the shell's (skipped with --no-table;
 	                `count(output)` prints how many tests passed)
@@ -49,6 +50,7 @@ NAME may be left out:
 
 import importlib.util
 import re
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -78,6 +80,13 @@ def test_count(output):
 	"""Prints how many tests passed and failed in cargo test's output."""
 	vCounts = re.findall(r"test result: \w+\. (\d+) passed; (\d+) failed", output)
 	print(f"{sum(int(p) for p, _ in vCounts)} passed, {sum(int(f) for _, f in vCounts)} failed")
+
+
+def script_tests(step, folder, title="script tests"):
+	"""The tests of the scripts in `folder` (unittest files named test_*.py)."""
+	vOutput = step(title, sys.executable, "-m", "unittest", "discover", "-s", folder)
+	vRan = re.search(r"Ran (\d+) tests?", vOutput)
+	print(f"{vRan.group(1) if vRan else 0} passed")
 
 
 def workspace_checks(step, name, folder, release_tests=False):
