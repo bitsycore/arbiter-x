@@ -201,7 +201,7 @@ command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 ## Status (numbers of 2026-12-28)
 
-- Latest tags: `table-v0.19.1`, `kernel-v0.9.0`, `relay-v0.9.0` (a game's: its notes). Up to
+- Latest tags: `table-v0.20.0`, `kernel-v0.9.0`, `relay-v0.9.0` (a game's: its notes). Up to
   0.18.1 and 0.8.0 they were named `gui-v`, `core-v` and `server-relay-v`.
 - **Games**: Lantern Duel, the example, and the games cloned into `games/`. AxTable holds
   every game found and asks which at its start when there are several; `--game ID` opens
