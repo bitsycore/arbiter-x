@@ -10,7 +10,8 @@ NAME may be left out:
 	                scripts' page (a path from the repository's root)
 	SETUP_NOTE      a line `ax.py setup` ends with
 	verify(step)    its checks, after the workspace's own (`step(title, *command, cwd=)`
-	                runs one, stops on a failure and returns the output)
+	                runs one, stops on a failure and returns the output). A workspace's fmt,
+	                clippy, tests and release build: `axgames.workspace_checks`
 	verify_client(step, count)
 	                the checks of its client, after the shell's (skipped with --no-table;
 	                `count(output)` prints how many tests passed)
@@ -47,6 +48,7 @@ NAME may be left out:
 """
 
 import importlib.util
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -66,3 +68,26 @@ def found():
 def having(name):
 	"""The games that give `name`."""
 	return [vGame for vGame in found() if hasattr(vGame, name)]
+
+
+# ==================
+# MARK: Checks
+# ==================
+
+def test_count(output):
+	"""Prints how many tests passed and failed in cargo test's output."""
+	vCounts = re.findall(r"test result: \w+\. (\d+) passed; (\d+) failed", output)
+	print(f"{sum(int(p) for p, _ in vCounts)} passed, {sum(int(f) for _, f in vCounts)} failed")
+
+
+def workspace_checks(step, name, folder, release_tests=False):
+	"""The checks every workspace owes: fmt, clippy without a warning, the tests, then the
+	release build. With `release_tests` (a client) the tests run in release and stand for the
+	build. `name` starts each step's title."""
+	step(f"{name} fmt".strip(), "cargo", "fmt", "--all", "--check", cwd=folder)
+	step(f"{name} clippy".strip(), "cargo", "clippy", "-q", "--locked", "--workspace", "--all-targets",
+		"--", "-D", "warnings", cwd=folder)
+	vRelease = ["--release"] if release_tests else []
+	test_count(step(f"{name} tests".strip(), "cargo", "test", "-q", "--locked", *vRelease, "--workspace", cwd=folder))
+	if not release_tests:
+		step(f"{name} release build".strip(), "cargo", "build", "-q", "--locked", "--release", cwd=folder)

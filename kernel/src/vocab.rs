@@ -142,9 +142,15 @@ impl<A> std::ops::Not for Logic<A> {
 }
 
 /// Normalizes a card name so deck lists and card data agree: lower case, straight
-/// apostrophes, `Scout - Lantern Bearer` = `Scout, Lantern Bearer`, printing suffixes dropped.
+/// apostrophes, single spaces, `Scout - Lantern Bearer` = `Scout, Lantern Bearer`, printing
+/// suffixes dropped.
 pub fn normalize_name(name: &str) -> String {
-	let mut name = name.trim().replace(['’', '‘'], "'").replace(" - ", ", ");
+	let mut name = name
+		.split_whitespace()
+		.collect::<Vec<_>>()
+		.join(" ")
+		.replace(['’', '‘'], "'")
+		.replace(" - ", ", ");
 	while name.ends_with(')') {
 		match name.rfind(" (") {
 			Some(index) => name.truncate(index),
@@ -157,6 +163,13 @@ pub fn normalize_name(name: &str) -> String {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn names_agree_however_they_are_written() {
+		for name in ["Scout’s Lamp, Old", " scout's  LAMP - Old (12/90) (Foil)"] {
+			assert_eq!(normalize_name(name), "scout's lamp, old");
+		}
+	}
 
 	#[test]
 	fn bounds_and_logic() {

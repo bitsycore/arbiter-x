@@ -25,6 +25,7 @@ arbiter-x/
 ├─ kernel/              arbiter-x-kernel          the kernel: Ruleset, Engine, Sim, search, generic bots
 ├─ pack/                arbiter-x-pack            the pack container: manifest, folders, zipped *.axpak
 ├─ play/                arbiter-x-play            what any client needs below its screen: files, saves, a bot's thread
+├─ scenario/            arbiter-x-scenario        rules tests written as data: expectations, snapshots, coverage
 ├─ games/
 │  ├─ lantern/engine/   arbiter-x-kernel-lantern  Lantern Duel: a small game, its cards in code
 │  └─ <id>/             a game with a repository of its own, cloned here (ignored by this
@@ -36,7 +37,7 @@ arbiter-x/
 └─ ax.py                the one entry for every script
 ```
 
-The root workspace is the kernel's: `kernel`, `pack`, `play`, `relay` and Lantern Duel's rules.
+The root workspace is the kernel's: `kernel`, `pack`, `play`, `scenario`, `relay` and Lantern Duel's rules.
 A game with a repository of its own is cloned into `games/<id>` and has a workspace of its
 own there (`games/<id>/Cargo.toml`), which names the kernel by path with the version it was
 written for. The root does not name it and builds without it. Both build into `target`.
@@ -44,7 +45,7 @@ written for. The root does not name it and builds without it. Both build into `t
 Dependencies go one way. `kernel` and `pack` depend on no other crate here. A game's
 engine depends on `kernel` (and on `pack` if it has packs). Bots, tools and the client depend
 on `kernel` and on a game's engine. `play` depends on `kernel` alone, and draws
-nothing. The server depends on none of them: it knows no game.
+nothing. `scenario` does too, and only tests and tools use it. The server depends on none of them: it knows no game.
 A tool that builds a game's data (reading card text, say) is run at build time only; the
 engine never links it.
 
@@ -141,7 +142,10 @@ game runner of self-play and tournaments.
 
 `vocab.rs` holds the card vocabulary every game shares: `Side` (any, friendly, enemy),
 `Bounds` ("N or more", "N or fewer") and `Logic<A>` (one check, or not / all / any of
-conditions). A game brings its own checks, targets, effects and keywords. `ids.rs`:
+conditions). A game brings its own checks, targets, effects and keywords. `decks.rs`: helpers for
+deck building, which the kernel itself never calls (`lines` reads a deck list, `over_limit` counts
+copies, `BanList`, `swap` and `same_cards` for a sideboard): a game writes its own check with those
+that fit. `ids.rs`:
 `PlayerId`, `ObjectId`, `CardId`. `hash.rs`: `StableHasher`, and `Hashed<T>`, a part of a state
 with its hash kept until it is changed (`change`): a search that keys every position it meets
 hashes only what its last answer changed. `prof.rs`: scoped timers behind
@@ -183,7 +187,10 @@ Today both clients of a network game hold the whole state and check each other
 
 ## 7. Scenarios
 
-The kernel has no scenario format: a game brings its own rules tests. The shape that works
+The kernel has no scenario format: a game brings its own steps and files. What they share is in
+`scenario` (`arbiter-x-scenario`), over any `Engine<R>`: `Expect` and `unmet` (values at dotted
+paths of a view, the winner, the question asked), `snapshot`, `Coverage` (the rule keys with a
+scenario, and those no index knows) and `find`. The shape that works
 for a large game is files, one per behavior: a setup, a seed, scripted choices and
 expectations (the final state, events, the list of legal choices at a point, a viewer's
 view, or an expected error), naming the rule keys it covers. Its runner writes a normalized

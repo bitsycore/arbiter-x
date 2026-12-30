@@ -18,6 +18,7 @@
 #![forbid(unsafe_code)]
 
 pub mod bot;
+pub mod decks;
 mod engine;
 mod error;
 mod hash;

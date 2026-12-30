@@ -26,6 +26,7 @@ Duel, a small example game, is here; a larger game is a repository of its own, c
 arbiter-x/
 ├─ kernel/                  arbiter-x-kernel          generic kernel: Ruleset, Engine, undo, replay, generic bots
 ├─ pack/                    arbiter-x-pack            the pack container: manifest, folders, zipped *.axpak
+├─ scenario/                arbiter-x-scenario        rules tests written as data: expectations, snapshots, rule coverage
 ├─ games/
 │  ├─ lantern/              arbiter-x-kernel-lantern  Lantern Duel: a small game with its cards in code (README inside)
 │  └─ <id>/                 a game with a repository of its own, cloned here (below)

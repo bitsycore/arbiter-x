@@ -128,7 +128,7 @@ No script names a game. `ax.py`, `verify`, `selfplay` and the client's build rea
 | --- | --- |
 | `ID`, `NAME` | the folder's name, and the name people read |
 | `COMMAND`, `SCRIPT`, `HELP`, `EXAMPLE`, `README` | a command of its own, `ax.py COMMAND ...`, and its place in `ax.py -h` |
-| `verify(step)` | its checks in `ax.py verify`, after the root's: fmt, clippy, tests and the release build of its workspace, then what only it has (rules tests, a pack check) |
+| `verify(step)` | its checks in `ax.py verify`, after the root's: `axgames.workspace_checks(step, NAME, HERE)` (fmt, clippy, tests and the release build of its workspace), then what only it has (rules tests, a pack check) |
 | `verify_client(step, count)` | its table's checks, after the shell's |
 | `verify_slow(step, count)` | its slow tests, for `ax.py verify --slow` |
 | `BACKUP_SKIP` | the parts of the player's folder an Android backup leaves out (what the game downloads again by itself) |
@@ -209,6 +209,13 @@ Today the shared layer is the kernel plus a small card vocabulary, `arbiter_x_ke
 (conditions joined by `not`, `all` and `any` over your own checks `A`; `eval` takes your
 check function). Use them in your card model so data reads the same across games.
 
+Two more parts are there to take or leave, each alone:
+
+- `arbiter_x_kernel::decks`: `lines` (a deck list, read), `over_limit` (copies), `BanList`, `swap` and
+  `same_cards` (a sideboard). Sizes are `Bounds`. Your own check calls them and adds your rules.
+- `arbiter-x-scenario`, a crate for your tests and tools: `Expect` and `unmet`, `snapshot`,
+  `Coverage`, `find`. Your steps and your file format stay yours.
+
 A game keeps its own checks, targets, effects and keywords. What two large games turn out to
 share moves to the kernel once it carries no type of either:
 
@@ -216,8 +223,7 @@ share moves to the kernel once it carries no type of either:
 - a chain or stack with priority passing;
 - cost payment with resource pools;
 - the skeleton of a card behavior language (`may`, `choose_one`, `if_done`, selectors,
-  durations) with a per-game vocabulary;
-- the generic parts of a scenario runner (expectations on views, snapshots).
+  durations) with a per-game vocabulary.
 
 What goes there depends on the next game: its turn structure, resources, zones, combat, and
 how its timing works.

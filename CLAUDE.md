@@ -26,7 +26,7 @@ a game's): there is no bug report file. A game's documents are in its folder (`g
 ## Layout
 
 Two Cargo workspaces here, each with its lock file: the kernel's at the root (`kernel`,
-`pack`, `play`, `relay/server`, `relay/client`, Lantern Duel's rules) and the client's shell (`table`). A game with a
+`pack`, `play`, `scenario`, `relay/server`, `relay/client`, Lantern Duel's rules) and the client's shell (`table`). A game with a
 repository of its own adds two: its rules, bots and tools (`games/<id>`) and its table
 (`games/<id>/client`). The root names no game and builds without any. The kernel's and a
 game's rules build into `target`, the clients into `target/gui` (`.cargo/config.toml` at
@@ -37,13 +37,17 @@ the kernel by path with the version it was written for (`arbiter-x-kernel = { pa
 
 - `kernel/`: the generic kernel (`arbiter-x-kernel`: `Engine`, `Ruleset`, `Pending`, journal,
   undo, policies, table edits, `Sim`, `search`, the state revisions, a kept hash: `Hashed`) and the card vocabulary
-  every game shares (`kernel/src/vocab.rs`: `Side`, `Bounds`, `Logic<A>`). `kernel/src/bot.rs`
+  every game shares (`kernel/src/vocab.rs`: `Side`, `Bounds`, `Logic<A>`), with `decks` (`kernel/src/decks.rs`: a deck list read, copies over their
+  limit, a ban list, a sideboard's swaps; optional, the kernel uses none of it). `kernel/src/bot.rs`
   holds the generic `Decider`, `RandomBot`, `play`, `play_checked`, `play_watched`,
   `play_until` (with `Waiting`: stops before a decision is asked) and the parallel runner
   `run_jobs`. What is generic goes there; a game keeps its own checks, targets, effects and
   keywords.
 - `pack/`: the pack container every game shares (`arbiter-x-pack`: `Manifest<B>`, pack
   folders and zipped `*.axpak`). What a pack's files mean is each game's.
+- `scenario/` (`arbiter-x-scenario`): what rules tests written as data share: expectations on a
+  game's views, the snapshot of an outcome, which rule keys have a test. For tests and tools
+  only; the steps and the file format are each game's.
 - `play/` (`arbiter-x-play`): what any game's client needs below its screen, for any client
   (no window, no toolkit): the player's files, a clock and randomness on every system,
   background saves, games kept on disk (`store`), a match of several games (`series`), scores

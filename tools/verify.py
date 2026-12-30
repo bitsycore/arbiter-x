@@ -21,6 +21,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import axgames  # noqa: E402
+from axgames import test_count, workspace_checks  # noqa: E402
 
 
 def step(title, *args, cwd=ROOT):
@@ -103,12 +104,6 @@ def python_floor():
 	print(f"{len(vFiles)} scripts")
 
 
-def test_count(output):
-	"""Prints how many tests passed and failed in cargo test's output."""
-	vCounts = re.findall(r"test result: \w+\. (\d+) passed; (\d+) failed", output)
-	print(f"{sum(int(p) for p, _ in vCounts)} passed, {sum(int(f) for _, f in vCounts)} failed")
-
-
 def script_tests(step, folder, title="script tests"):
 	"""The tests of the scripts in `folder` (unittest files named test_*.py)."""
 	vOutput = step(title, sys.executable, "-m", "unittest", "discover", "-s", folder)
@@ -140,9 +135,7 @@ def client():
 	shell with every game found, which no test builds, and the browser's when its tools are
 	here (`ax.py table check`). The first run builds SDL and Skia (several minutes)."""
 	vGui = ROOT / "table"
-	step("client fmt", "cargo", "fmt", "--all", "--check", cwd=vGui)
-	step("client clippy", "cargo", "clippy", "-q", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings", cwd=vGui)
-	test_count(step("client tests", "cargo", "test", "-q", "--locked", "--release", "--workspace", cwd=vGui))
+	workspace_checks(step, "client", vGui, release_tests=True)
 	for vGame in axgames.having("verify_client"):
 		vGame.verify_client(step, test_count)
 	vShips = step("what ships", sys.executable, ROOT / "ax.py", "table", "check")
@@ -159,10 +152,7 @@ def main():
 		return
 	python_floor()
 	script_tests(step, ROOT / "tools" / "tests")
-	step("fmt", "cargo", "fmt", "--all", "--check")
-	step("clippy", "cargo", "clippy", "-q", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings")
-	test_count(step("tests", "cargo", "test", "-q", "--locked", "--workspace"))
-	step("release build", "cargo", "build", "-q", "--locked", "--release")
+	workspace_checks(step, "", ROOT)
 	for vGame in axgames.having("verify"):
 		vGame.verify(step)
 	if not vArgs.no_table:

@@ -11,6 +11,7 @@ members = [
 	"kernel",
 	"pack",
 	"play",
+	"scenario",
 	"games/lantern/engine",
 	"relay/server",
 	"relay/client",

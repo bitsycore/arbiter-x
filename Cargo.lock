@@ -79,6 +79,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "arbiter-x-scenario"
+version = "0.1.0"
+dependencies = [
+ "arbiter-x-kernel",
+ "arbiter-x-kernel-lantern",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
