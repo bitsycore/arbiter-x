@@ -97,7 +97,7 @@ pub fn glow(canvas: &Canvas, shape: RRect, color: Color, reach: f32) {
 	}
 	let corner = shape.simple_radii();
 	let key = crate::cache::key_of((
-		"glow",
+		("glow", crate::draw::rounds()),
 		rect.width().to_bits(),
 		rect.height().to_bits(),
 		(corner.x.to_bits(), corner.y.to_bits()),

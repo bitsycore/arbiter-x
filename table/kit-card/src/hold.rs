@@ -4,7 +4,7 @@
 //! the drops' borders, the places that refuse the card, the aiming arrow, the words beside
 //! the pointer. The card's face is the game's to draw, at [`Hold::rect`].
 
-use arbiter_x_kit::draw::{fill, rounded, stroke, with_alpha};
+use arbiter_x_kit::draw::{fill, round, rounded, stroke, with_alpha};
 use arbiter_x_kit::text::Text;
 use arbiter_x_kit::{theme, ui};
 use skia_safe::{Canvas, Contains, Point, Rect};
@@ -31,6 +31,8 @@ pub struct Drop<T> {
 	pub rect: Rect,
 	/// Where the card will stand once there.
 	pub ghost: Option<Rect>,
+	/// The place is a card: its mark has a card's round corners.
+	pub card: bool,
 	/// What dropping it there means to the game.
 	pub what: T,
 }
@@ -41,6 +43,17 @@ impl<T> Drop<T> {
 		Drop {
 			rect,
 			ghost: None,
+			card: false,
+			what,
+		}
+	}
+
+	/// The place is a card itself.
+	pub const fn on_card(rect: Rect, what: T) -> Drop<T> {
+		Drop {
+			rect,
+			ghost: None,
+			card: true,
 			what,
 		}
 	}
@@ -207,12 +220,16 @@ impl<T> Hold<T> {
 				target.rect.with_outset((3.0, 3.0)),
 				crate::sizes::RADIUS_MAT,
 			);
-			if hovered {
-				arbiter_x_kit::draw::shape(canvas, shape, &fill(with_alpha(theme::accent(), 0.08)));
-				arbiter_x_kit::draw::shape(canvas, shape, &stroke(theme::accent(), 2.5));
-			} else {
-				arbiter_x_kit::draw::shape(canvas, shape, &ui::dashed(theme::accent(), 1.5));
-			}
+			let mark = || {
+				if hovered {
+					let light = fill(with_alpha(theme::accent(), 0.08));
+					arbiter_x_kit::draw::shape(canvas, shape, &light);
+					arbiter_x_kit::draw::shape(canvas, shape, &stroke(theme::accent(), 2.5));
+				} else {
+					arbiter_x_kit::draw::shape(canvas, shape, &ui::dashed(theme::accent(), 1.5));
+				}
+			};
+			if target.card { round(mark) } else { mark() }
 		}
 		for (rect, _) in &self.refused {
 			let shape = rounded(rect.with_outset((3.0, 3.0)), crate::sizes::RADIUS_MAT);
@@ -234,14 +251,12 @@ impl<T> Hold<T> {
 		canvas.save_layer_alpha_f(ghost.with_outset((20.0, 20.0)), 0.55);
 		face(canvas, ghost);
 		canvas.restore();
-		arbiter_x_kit::draw::shape(
-			canvas,
-			rounded(
-				ghost.with_outset((3.0, 3.0)),
-				crate::sizes::RADIUS_CARD_SMALL + 3.0,
-			),
-			&ui::dashed(theme::accent(), 2.0),
+		let frame = rounded(
+			ghost.with_outset((3.0, 3.0)),
+			crate::sizes::RADIUS_CARD_SMALL + 3.0,
 		);
+		let line = ui::dashed(theme::accent(), 2.0);
+		round(|| arbiter_x_kit::draw::shape(canvas, frame, &line));
 	}
 
 	/// A card that waits while it aims lets the table show through it where it stands on
@@ -265,11 +280,8 @@ impl<T> Hold<T> {
 		if faint {
 			canvas.save_layer_alpha_f(card.with_outset((16.0, 16.0)), SEEN_THROUGH);
 		}
-		arbiter_x_kit::draw::shape(
-			canvas,
-			rounded(card.with_offset((6.0, 8.0)), 8.0),
-			&fill(crate::theme::SHADE_HELD),
-		);
+		let shade = rounded(card.with_offset((6.0, 8.0)), 8.0);
+		round(|| arbiter_x_kit::draw::shape(canvas, shade, &fill(crate::theme::SHADE_HELD)));
 		face(canvas, card);
 		if faint {
 			canvas.restore();
@@ -343,11 +355,13 @@ mod tests {
 		let place = Drop {
 			rect: Rect::from_xywh(0.0, 0.0, 400.0, 200.0),
 			ghost: None,
+			card: false,
 			what: "place",
 		};
 		let unit = Drop {
 			rect: Rect::from_xywh(100.0, 50.0, 80.0, 110.0),
 			ghost: None,
+			card: false,
 			what: "unit",
 		};
 		let home = Rect::from_xywh(200.0, 700.0, 100.0, 140.0);

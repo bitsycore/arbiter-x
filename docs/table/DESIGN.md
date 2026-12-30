@@ -38,7 +38,8 @@ track (`ui::segment`), a page's views are tabs on a rail (`ui::tab`), filters ar
   the theme's own in SkSL (`shader`, drawn once and kept; a theme's test compiles it with
   `ui::ground_shader`). `display` is the face of titles: the serif, or the text face in
   capitals. Shapes follow the corners because they are drawn with `draw::shape`, `draw::clip`
-  and `draw::clip_out`, never `Canvas::draw_rrect`.
+  and `draw::clip_out`, never `Canvas::draw_rrect`. A printed card is round in every theme, as
+  its picture is: what draws one, its light and its marks is inside `draw::round`.
 - The frame's metal is a duller gold than the accent (`theme::frame()`): it never says "you
   can act here".
 - One gold accent (`theme::accent()`), only for "you can act here": a playable card's mark

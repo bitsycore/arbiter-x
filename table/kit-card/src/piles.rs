@@ -2,7 +2,7 @@
 //! empty place of a pile, a hand as overlapping backs. A game draws its own back: every
 //! function here takes it as a closure.
 
-use arbiter_x_kit::draw::rounded;
+use arbiter_x_kit::draw::{round, rounded, shape};
 use arbiter_x_kit::theme;
 use arbiter_x_kit::ui::dashed;
 use skia_safe::{Canvas, Rect};
@@ -27,11 +27,8 @@ pub fn stack(
 
 /// The place of a pile that holds nothing: a dashed outline.
 pub fn empty(canvas: &Canvas, rect: Rect, radius: f32) {
-	arbiter_x_kit::draw::shape(
-		canvas,
-		rounded(rect, radius),
-		&dashed(theme::line_soft(), 1.0),
-	);
+	let line = dashed(theme::line_soft(), 1.0);
+	round(|| shape(canvas, rounded(rect, radius), &line));
 }
 
 /// How much of a back's width always shows in `overlapped`, and the widest step between two.

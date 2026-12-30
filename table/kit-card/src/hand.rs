@@ -3,7 +3,7 @@
 //! draws each hand card in its plain rect; presses keep using the plain rects. [`Hand`] says
 //! how each card stands, which is drawn last and which is faint; [`row`] lines cards up.
 
-use arbiter_x_kit::draw::{rounded, shadow};
+use arbiter_x_kit::draw::{round, rounded, shadow};
 use skia_safe::{Canvas, Rect};
 
 /// How a hand card stands.
@@ -164,13 +164,9 @@ pub fn turn(canvas: &Canvas, rect: Rect, pose: Pose) {
 
 /// The shadow under a lifted card (after [`turn`], before the card).
 pub fn lifted_shadow(canvas: &Canvas, rect: Rect) {
-	shadow(
-		canvas,
-		rounded(rect, crate::sizes::RADIUS_CARD_HAND),
-		22.0,
-		16.0,
-		crate::theme::SHADOW_HOVER.a() as f32 / 255.0,
-	);
+	let shape = rounded(rect, crate::sizes::RADIUS_CARD_HAND);
+	let alpha = crate::theme::SHADOW_HOVER.a() as f32 / 255.0;
+	round(|| shadow(canvas, shape, 22.0, 16.0, alpha));
 }
 
 #[cfg(test)]

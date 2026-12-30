@@ -1,6 +1,6 @@
 //! Small drawing helpers on Skia: paints, rounded rects, gradients and shadows.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::hash::Hasher;
 
@@ -104,12 +104,39 @@ pub fn rounded(rect: Rect, radius: f32) -> RRect {
 	RRect::new_rect_xy(rect, radius, radius)
 }
 
+thread_local! {
+	/// Corners are round whatever the theme (`round`).
+	static ROUND: Cell<bool> = const { Cell::new(false) };
+}
+
+/// What `draw` draws has round corners whatever the theme: a printed card keeps the outline of
+/// its picture, its light and its shadow with it.
+pub fn round<T>(draw: impl FnOnce() -> T) -> T {
+	/// Puts the corners back, also when a drawing panics.
+	struct Back(bool);
+	impl Drop for Back {
+		fn drop(&mut self) {
+			ROUND.set(self.0);
+		}
+	}
+	let _back = Back(ROUND.replace(true));
+	draw()
+}
+
+/// Whether corners are round now, by the theme or by `round`.
+pub(crate) fn rounds() -> bool {
+	ROUND.get() || matches!(theme::material().corners, theme::Corners::Round)
+}
+
 /// The most of a shape's height or width a cut corner takes.
 const CUT_MOST: f32 = 0.35;
 
 /// The outline of `shape` where the theme in use cuts its corners (`theme::Corners`): none
-/// where it rounds them, or for a shape with square corners.
+/// where it rounds them, inside `round`, or for a shape with square corners.
 pub fn cut_outline(shape: &RRect) -> Option<Path> {
+	if rounds() {
+		return None;
+	}
 	let theme::Corners::Cut { which, scale } = theme::material().corners else {
 		return None;
 	};
@@ -251,6 +278,11 @@ mod tests {
 		let cut = cut_outline(&square).expect("cut");
 		assert_eq!(*cut.bounds(), Rect::from_wh(40.0, 40.0));
 		assert_eq!(corners(), [false, true, false, true]);
+		round(|| {
+			assert!(cut_outline(&square).is_none(), "a card stays round");
+			assert_eq!(corners(), [false; 4]);
+		});
+		assert_eq!(corners(), [false, true, false, true], "and only it");
 		let flat = rounded(Rect::from_wh(40.0, 40.0), 0.0);
 		assert!(cut_outline(&flat).is_none(), "a square stays one");
 		crate::theme::set(&MIDNIGHT_GOLD);

@@ -140,12 +140,15 @@ impl Pictures {
 			part.right * width,
 			part.bottom * height,
 		);
+		// Smooth edges on a card that leans.
+		let mut paint = Paint::default();
+		paint.set_anti_alias(true);
 		canvas.draw_image_rect_with_sampling_options(
 			&image,
 			Some((&from, skia_safe::canvas::SrcRectConstraint::Fast)),
 			rect,
 			SamplingOptions::new(FilterMode::Linear, MipmapMode::Linear),
-			&Paint::default(),
+			&paint,
 		);
 		true
 	}
