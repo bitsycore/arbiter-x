@@ -1,7 +1,7 @@
 //! Files written in the background: the running game is saved after every change without
 //! holding up a frame. Jobs queue on a writer thread, which keeps only the latest job for each
 //! file when several wait (a text made by a job that was replaced is never made), and writes
-//! each one whole (`platform::files::write`: a temporary
+//! each one whole (`files::write`: a temporary
 //! file swapped in). A browser's local storage is written at once (each item is whole).
 
 use std::path::PathBuf;
@@ -60,11 +60,11 @@ impl Autosave {
 							match text {
 								Some(text) => {
 									if let Some(text) = text() {
-										let _ = crate::platform::files::write(&path, &text);
+										let _ = crate::files::write(&path, &text);
 									}
 								}
 								None => {
-									let _ = crate::platform::files::remove(&path);
+									let _ = crate::files::remove(&path);
 								}
 							}
 						}
@@ -93,11 +93,11 @@ impl Autosave {
 		match job {
 			Job::Write(path, text) => {
 				if let Some(text) = text() {
-					let _ = crate::platform::files::write(&path, &text);
+					let _ = crate::files::write(&path, &text);
 				}
 			}
 			Job::Remove(path) => {
-				let _ = crate::platform::files::remove(&path);
+				let _ = crate::files::remove(&path);
 			}
 			#[cfg(not(target_arch = "wasm32"))]
 			Job::Flush(done) => {

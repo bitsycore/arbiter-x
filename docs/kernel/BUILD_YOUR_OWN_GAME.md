@@ -35,6 +35,7 @@ It builds only inside an Arbiter X checkout, and is laid out like this:
 games/mygame/
 	Cargo.toml        its workspace: rules, bots, tools (built into the root's target/)
 	engine/           arbiter-x-kernel-mygame: the Ruleset
+	play/             arbiter-x-play-mygame: what its clients need below the screen (section 6)
 	client/           arbiter-x-table-mygame: its table, a workspace of its own (built into target/gui)
 	ax_game.py        what the project's scripts take from it (section 5)
 	data/             its publisher's material, when it has some: the only place for it
@@ -165,6 +166,13 @@ card table wants from the card layer (`table/kit-card`: a held card and its drop
 cards, the hand's fan, the usual effects), and only what is the game's in its crate. The
 rules every table follows: [../table/DESIGN.md](../table/DESIGN.md); the shell's code:
 [../table/CODE.md](../table/CODE.md).
+
+**Keep the client to what it draws.** What draws nothing goes in a crate with no toolkit:
+the game's own (`games/<id>/play`, `arbiter-x-play-mygame`: a game in progress, its words, its
+decks, its records) on top of `arbiter-x-play`, which has what every game shares: the player's
+files, games kept on disk (`store::Kept` on your record), a match (`series::Series`), scores
+(`tally`), a bot's thread (`thinker`), a journal played again (`journal`). Another interface
+(a terminal, another toolkit) then takes that crate and leaves the table.
 
 ## 7. Packs, art and a public page
 

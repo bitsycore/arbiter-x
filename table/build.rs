@@ -14,6 +14,7 @@ fn main() {
 		"src",
 		"kit/src",
 		"../kernel/src",
+		"../play/src",
 		"../games",
 	] {
 		println!("cargo:rerun-if-changed={watched}");
@@ -58,10 +59,11 @@ fn sources() -> Option<String> {
 /// What a program is built from in this repository (`:/` is its root): a commit that touches
 /// nothing of it (the server, a document, a script) leaves the version as it was.
 /// `table/scripts/build.py` has the same list.
-const BUILT_FROM: [&str; 8] = [
+const BUILT_FROM: [&str; 9] = [
 	":/table",
 	":/kernel",
 	":/pack",
+	":/play",
 	":/relay/client",
 	":/games/lantern",
 	":/rust-toolchain.toml",

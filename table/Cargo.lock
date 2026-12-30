@@ -54,9 +54,8 @@ dependencies = [
 name = "arbiter-x-kit"
 version = "0.1.0"
 dependencies = [
- "js-sys",
+ "arbiter-x-play",
  "skia-safe",
- "web-sys",
 ]
 
 [[package]]
@@ -79,13 +78,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "arbiter-x-play"
+version = "0.1.0"
+dependencies = [
+ "arbiter-x-kernel",
+ "getrandom",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "web-sys",
+]
+
+[[package]]
 name = "arbiter-x-table"
 version = "0.20.0"
 dependencies = [
  "arbiter-x-kernel",
- "arbiter-x-kernel-lantern",
  "arbiter-x-kit",
- "getrandom",
+ "arbiter-x-play",
  "js-sys",
  "objc2",
  "objc2-core-foundation",

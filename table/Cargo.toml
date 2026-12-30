@@ -34,6 +34,7 @@ license = "MIT"
 arbiter-x-table = { path = "." }
 arbiter-x-table-lantern = { path = "../games/lantern/client" }
 arbiter-x-kernel = { path = "../kernel" }
+arbiter-x-play = { path = "../play", default-features = false }
 arbiter-x-kit = { path = "kit" }
 arbiter-x-kit-card = { path = "kit-card" }
 skia-safe = { version = "0.159", features = ["textlayout"] }
@@ -57,8 +58,8 @@ path = "src/lib.rs"
 # The reusable UI layer on Skia (`kit/`): placement, image cache, hits, scrolling, motion.
 arbiter-x-kit.workspace = true
 skia-safe.workspace = true
-# A game's bot thinking off the drawing thread (`src/thinker.rs`): the kernel's `Decider`,
-# and its questions as text for a browser's worker.
+# What needs no window: the player's files, the clock, background saves, a bot's thread.
+arbiter-x-play = { workspace = true, features = ["kernel"] }
 arbiter-x-kernel.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -79,8 +80,6 @@ sdl3-sys = { workspace = true, features = ["no-sdl-joystick", "no-sdl-haptic", "
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # Drawing on the GPU through OpenGL (`src/gl.rs`; prebuilt Skia binaries exist with it).
 skia-safe = { workspace = true, features = ["gl"] }
-# The player's id for online games (`platform::secret`): the system's random source.
-getrandom = "0.4"
 
 # Apple systems draw with Metal (`src/metal.rs`): Skia's backend, and the few Metal and
 # Core Animation calls that make a device, a queue and each frame's drawable.
@@ -102,10 +101,6 @@ skia-safe = { workspace = true, features = ["wgpu"] }
 wgpu = { version = "31", default-features = false, features = ["webgpu", "webgl", "wgsl"] }
 # For the Graphite context's options that skia-safe has no setter for (`gpu.rs`).
 skia-bindings = { version = "0.159", default-features = false }
-
-[dev-dependencies]
-# The thinker's tests ask Lantern Duel's rules.
-arbiter-x-kernel-lantern = { path = "../games/lantern/engine" }
 
 [lints]
 workspace = true

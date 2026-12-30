@@ -127,7 +127,7 @@ pub struct Thinker<R: Ruleset, S> {
 	#[cfg(not(target_arch = "wasm32"))]
 	remake: Option<Remake<R>>,
 	/// When the question a bot apart has was asked.
-	since: Option<arbiter_x_kit::time::Instant>,
+	since: Option<crate::time::Instant>,
 	/// In a browser, for a bot that thinks apart: its name for the page's worker, and the
 	/// bot the worker makes for it (its kind in words, its seed).
 	#[cfg(target_arch = "wasm32")]
@@ -275,7 +275,7 @@ where
 		if let Some((asks, _)) = &self.worker {
 			let told = Told::default();
 			self.told = Some(told.clone());
-			self.since = Some(arbiter_x_kit::time::Instant::now());
+			self.since = Some(crate::time::Instant::now());
 			if asks.send((told, ask)).is_err() {
 				self.replace();
 			}
@@ -304,7 +304,7 @@ where
 			game,
 		});
 		self.waiting = Some(ask);
-		self.since = Some(arbiter_x_kit::time::Instant::now());
+		self.since = Some(crate::time::Instant::now());
 		None
 	}
 

@@ -67,6 +67,7 @@ pub fn libraries() -> Vec<Library> {
 	vec![
 		crate::version_info(),
 		arbiter_x_kit::version_info(),
+		arbiter_x_play::version_info(),
 		arbiter_x_kernel::version_info(),
 	]
 }

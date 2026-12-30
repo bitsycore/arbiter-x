@@ -57,7 +57,7 @@ in that game's documents.
 
 `python3 ax.py table version` gives the build version: `X.Y.Z+COMMITS-BRANCH-HASH[-dirty]`
 from the last `table-v*` tag, shown on the hub too. Only the commits that touch what a program
-is built from are counted (`table`, `kernel`, `pack`, `relay/client`, `games/lantern`, without the
+is built from are counted (`table`, `kernel`, `pack`, `play`, `relay/client`, `games/lantern`, without the
 scripts and the documents): a commit to the server, a document or a script leaves the version
 as it was. A game that is a repository of its own follows, by its own tags and its own list
 (`TAG` and `BUILT_FROM` in its `ax_game.py`): `0.16.2+mygame-0.4.1` on both tags.

@@ -29,6 +29,7 @@ arbiter-x/
 ├─ games/
 │  ├─ lantern/              arbiter-x-kernel-lantern  Lantern Duel: a small game with its cards in code (README inside)
 │  └─ <id>/                 a game with a repository of its own, cloned here (below)
+├─ play/                    arbiter-x-play            what any client needs below its screen: files, saves, a match, a bot's thread
 ├─ table/                   arbiter-x-table           the graphical client's shell, no game in it (its own workspace)
 │  ├─ kit/                  arbiter-x-kit             AxKit: the reusable Skia toolkit, no game code
 │  ├─ kit-card/             arbiter-x-kit-card        AxKitCard: what card games share on a table: held cards, drops, glides, effects, the hand, piles, menus

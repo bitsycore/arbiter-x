@@ -1,0 +1,45 @@
+[package]
+name = "arbiter-x-play"
+description = "What any game's client needs below its screen: the player's files, a clock and randomness on every system, background saves, games kept on disk, a match of several games, a bot that thinks beside the program. No window, no toolkit, no game in it."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+doctest = false
+
+[features]
+default = ["kernel"]
+# What speaks of a game of the kernel: a bot's thread (`src/thinker.rs`), a match
+# (`src/series.rs`), a journal played again (`src/journal.rs`).
+# Without it nothing here knows of a game (a toolkit takes the clock alone).
+kernel = ["dep:arbiter-x-kernel"]
+# Images fetched from a game's one host (`src/fetch.rs`).
+fetch = ["dep:rustls", "dep:ureq"]
+
+[dependencies]
+arbiter-x-kernel = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# A secret (`host::secret`): the system's random source.
+getrandom = "0.4"
+# TLS by rustls with ring and the certificate authorities built in, as the link to the relay.
+rustls = { version = "0.23", default-features = false, features = ["std", "ring", "tls12"], optional = true }
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots"], optional = true }
+
+# A browser: the page's clock, storage and random source.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3.107"
+web-sys = { version = "0.3.107", features = ["Window", "Performance", "Storage", "Crypto"] }
+
+[dev-dependencies]
+arbiter-x-play = { path = ".", features = ["fetch"] }
+# The thinker's tests ask Lantern Duel's rules.
+arbiter-x-kernel-lantern = { path = "../games/lantern/engine" }
+
+[lints]
+workspace = true

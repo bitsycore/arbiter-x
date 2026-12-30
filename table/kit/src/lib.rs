@@ -53,9 +53,10 @@ pub mod scroll;
 pub mod sound;
 pub mod text;
 pub mod theme;
-pub mod time;
 pub mod ui;
 pub mod widgets;
+
+pub use arbiter_x_play::time;
 
 /// This library's name and version, for a page or a report that lists what a program is
 /// built from.

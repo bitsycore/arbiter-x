@@ -101,7 +101,8 @@ table/src/
 	desktop.rs     the desktop and phone host: SDL3 window, GPU or CPU frames, events
 	web.rs         the browser host (page in web/page/main.js); gpu.rs: Graphite on wgpu
 	gl.rs, metal.rs   Skia on OpenGL (desktop, Android) and on Metal (Apple systems)
-	platform.rs    clock, randomness, files: what differs between desktop and browser
+	platform.rs    links, the clipboard, the player's time zone: what differs between desktop
+	               and browser; the clock, randomness and files of `play`, named here too
 	design.rs      the canvases: a table's (900 units high, scaled to fit, or bent where a
 	               bar would stand) and a page's (it follows the window at the player's
 	               UI size, down to 560 units of height)
@@ -117,7 +118,12 @@ table/src/
 	               banner: a word across the table as a turn begins; shown: a strip of
 	               revealed cards, a pile opened to be read
 	               (table/kit-card/src, named here crate::cardkit)
-	thinker.rs     a game's bot off the drawing thread: its own thread, or a browser's
+	(play)         below the screen, for any client (arbiter-x-play, in the root's workspace):
+	               files.rs, host.rs, time.rs; autosave.rs: background saves; store.rs:
+	               games kept on disk; series.rs: a match; tally.rs: scores; words.rs: card
+	               names in a text; journal.rs: a game played again; fetch.rs: images from
+	               a game's one host; thinker.rs:
+	               a game's bot off the drawing thread: its own thread, or a browser's
 	               worker (`post`, `Brain`); a game gives its bots and how its games are
 	               played again (`Replay`); a question taken back (`cancel`, a new `ask`,
 	               the thinker dropped) ends its search, and a bot silent for 20 seconds
@@ -129,7 +135,6 @@ table/src/
 	               its messages (`Talk`) and gets `Host`, `Join`, `Link`; a bug report
 	               sent to that server (report.rs)
 	loading.rs     the first frame while a game loads; logfile.rs: AxTable.log
-	autosave.rs    background saves
 	alert.rs       the window's call when a game waits for the player; sound.rs: its one sound
 games/lantern/client/src/lib.rs   Lantern Duel's table: a whole game's client in one file
 table/assets/        our own icons, the sounds (sounds/, CC0); nothing of a publisher's (the

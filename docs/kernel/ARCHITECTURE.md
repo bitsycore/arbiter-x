@@ -24,6 +24,7 @@ What exists, and where it is. A4, American English. Every name here is a name in
 arbiter-x/
 ├─ kernel/              arbiter-x-kernel          the kernel: Ruleset, Engine, Sim, search, generic bots
 ├─ pack/                arbiter-x-pack            the pack container: manifest, folders, zipped *.axpak
+├─ play/                arbiter-x-play            what any client needs below its screen: files, saves, a bot's thread
 ├─ games/
 │  ├─ lantern/engine/   arbiter-x-kernel-lantern  Lantern Duel: a small game, its cards in code
 │  └─ <id>/             a game with a repository of its own, cloned here (ignored by this
@@ -35,14 +36,15 @@ arbiter-x/
 └─ ax.py                the one entry for every script
 ```
 
-The root workspace is the kernel's: `kernel`, `pack`, `server` and Lantern Duel's rules.
+The root workspace is the kernel's: `kernel`, `pack`, `play`, `relay` and Lantern Duel's rules.
 A game with a repository of its own is cloned into `games/<id>` and has a workspace of its
 own there (`games/<id>/Cargo.toml`), which names the kernel by path with the version it was
 written for. The root does not name it and builds without it. Both build into `target`.
 
 Dependencies go one way. `kernel` and `pack` depend on no other crate here. A game's
 engine depends on `kernel` (and on `pack` if it has packs). Bots, tools and the client depend
-on `kernel` and on a game's engine. The server depends on none of them: it knows no game.
+on `kernel` and on a game's engine. `play` depends on `kernel` alone, and draws
+nothing. The server depends on none of them: it knows no game.
 A tool that builds a game's data (reading card text, say) is run at build time only; the
 engine never links it.
 

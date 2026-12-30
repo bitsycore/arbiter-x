@@ -1,0 +1,40 @@
+//! What any game's client needs and no window does: the part of a client below its screen.
+//! Another one (another toolkit, a terminal, a server's side) builds on it as AxTable does.
+//!
+//! - [`host`], [`time`]: randomness, the date and a clock, on a computer, a phone or in a
+//!   browser.
+//! - [`files`], [`autosave`]: the player's files, and files written in the background.
+//! - [`store`]: games kept on disk, the finished ones and those to take up again.
+//! - [`series`]: a match of several games.
+//! - `fetch` (feature `fetch`): images from the one host a game allows, kept once fetched.
+//! - [`tally`]: games won of games played, over some games.
+//! - [`words`]: card names in a text.
+//! - [`thinker`]: a bot that thinks beside the program.
+//! - [`journal`]: a game's inputs played again.
+//!
+//! The last two and [`series`] speak of a game of the kernel (feature `kernel`, on unless
+//! turned off).
+//!
+//! No game is named here, and nothing is drawn.
+
+pub mod autosave;
+#[cfg(all(feature = "fetch", not(target_arch = "wasm32")))]
+pub mod fetch;
+pub mod files;
+pub mod host;
+#[cfg(feature = "kernel")]
+pub mod journal;
+#[cfg(feature = "kernel")]
+pub mod series;
+pub mod store;
+pub mod tally;
+#[cfg(feature = "kernel")]
+pub mod thinker;
+pub mod time;
+pub mod words;
+
+/// This library's name and version, for a page or a report that lists what a program is
+/// built from.
+pub const fn version_info() -> (&'static str, &'static str) {
+	(env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"))
+}

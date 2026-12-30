@@ -24,7 +24,6 @@ pub mod about;
 mod alert;
 #[cfg(target_os = "android")]
 pub mod android;
-pub mod autosave;
 mod chooser;
 pub mod client;
 pub mod design;
@@ -45,9 +44,10 @@ mod metal;
 pub mod platform;
 pub mod report;
 pub mod sound;
-pub mod thinker;
 #[cfg(target_arch = "wasm32")]
 pub mod web;
+
+pub use arbiter_x_play::{autosave, thinker};
 
 use std::path::{Path, PathBuf};
 

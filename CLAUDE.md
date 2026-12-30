@@ -26,7 +26,7 @@ a game's): there is no bug report file. A game's documents are in its folder (`g
 ## Layout
 
 Two Cargo workspaces here, each with its lock file: the kernel's at the root (`kernel`,
-`pack`, `relay/server`, `relay/client`, Lantern Duel's rules) and the client's shell (`table`). A game with a
+`pack`, `play`, `relay/server`, `relay/client`, Lantern Duel's rules) and the client's shell (`table`). A game with a
 repository of its own adds two: its rules, bots and tools (`games/<id>`) and its table
 (`games/<id>/client`). The root names no game and builds without any. The kernel's and a
 game's rules build into `target`, the clients into `target/gui` (`.cargo/config.toml` at
@@ -44,6 +44,12 @@ the kernel by path with the version it was written for (`arbiter-x-kernel = { pa
   keywords.
 - `pack/`: the pack container every game shares (`arbiter-x-pack`: `Manifest<B>`, pack
   folders and zipped `*.axpak`). What a pack's files mean is each game's.
+- `play/` (`arbiter-x-play`): what any game's client needs below its screen, for any client
+  (no window, no toolkit): the player's files, a clock and randomness on every system,
+  background saves, games kept on disk (`store`), a match of several games (`series`), scores
+  (`tally`), card names in a text (`words`), a bot's thread (`thinker`), a journal played
+  again (`journal`), images fetched from one host (feature `fetch`). What draws nothing goes
+  there, or in the game's own crate of the kind; a client holds only what it draws.
 - `relay/client/` (`arbiter-x-relay-client`): the client's side of games with another
   player, for any client (no window, no toolkit): a code on the local network, or the relay
   from anywhere, with a link that outlives a cut connection. It carries a game's messages
@@ -67,7 +73,7 @@ the kernel by path with the version it was written for (`arbiter-x-kernel = { pa
   is committed there.
 - `table/` (`arbiter-x-table`, SDL3 + Skia on the GPU, its own workspace): the shell, a library that
   knows no game (the window hosts, the screen that chooses a game, the player's files, the
-  one sound, a bot's thread: `thinker.rs`, what a program is built from for an About page:
+  one sound, what a program is built from for an About page:
   `about.rs`, a bug report as text: `report.rs`), with `kit/` (`arbiter-x-kit`: the Skia toolkit,
   no game code), `kit-card/` (`arbiter-x-kit-card`: what card games share on a table, no game
   code), `kit-demo/`
@@ -106,7 +112,7 @@ the user's app data (`SDL_GetPrefPath`), not in the repo.
   `arbiter-x-kit`), with **AxKitCard** (`arbiter-x-kit-card`) and the gallery **AxKitDemo**
   (`arbiter-x-kit-demo`). Every crate is `arbiter-x-PART`, a game's
   `arbiter-x-PART-GAME`: `arbiter-x-kernel-lantern` for its rules, `arbiter-x-table-lantern`
-  for its table. What a player's device or a site keeps has its own names: files `AxTable.*`,
+  for its table, `arbiter-x-play-GAME` for what its clients need below the screen. What a player's device or a site keeps has its own names: files `AxTable.*`,
   packs `.axpak`, environment variables `AX_*`, the app ids (`org.arbiterx.axtable`), the page's
   `pkg/axtable.js`. The org (`bitsycore`) and the commit identity (Bitsy) are not the
   project's name and stay.
@@ -191,7 +197,7 @@ failing game prints its own seed. Both run in any terminal and from any director
 command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 - **The client**: `cd table && cargo test` (the shell, the toolkit, the card layer, the
-  gallery and Lantern Duel's table: 126 tests and two doc tests) and `cargo test` in a
+  gallery and Lantern Duel's table: 123 tests and two doc tests) and `cargo test` in a
   game's `client` (its table's);
   in both, `cargo fmt --all` and clippy (`--workspace --all-targets`); the program with
   every game and the wasm code, which no test links, are compiled by `ax.py table check`
