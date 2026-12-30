@@ -831,7 +831,8 @@ pub fn run_window(
 			}
 			crate::alert::blink(window);
 		}
-		// The game chosen on the first screen takes the window (it is sized at the loop's top).
+		// The game chosen on the first screen takes the window, or that screen again (it is
+		// sized at the loop's top).
 		if let Some(next) = app.next() {
 			*app = next;
 			dirty = true;

@@ -77,7 +77,7 @@ pub trait Client {
 	fn set_frame(&mut self, frame: Rect, safe: (f32, f32));
 
 	/// Another client to hand the window to, asked after every `tick`: the game chosen on the
-	/// first screen (`chooser`).
+	/// first screen (`chooser`), or that screen again (`games::choice`).
 	fn next(&mut self) -> Option<Box<dyn Client>> {
 		None
 	}

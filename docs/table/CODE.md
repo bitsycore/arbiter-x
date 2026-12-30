@@ -90,10 +90,12 @@ it does:
 table/src/
 	lib.rs         where the player's files are, the entries each platform calls, a client as a PNG
 	client.rs      what a window host asks of a game (trait Client): draw, pointer, keys, time
-	games.rs       what a game gives the shell (Entry), the program's list (games!) and how each
-	               host opens one: asked for, alone, or chosen
+	games.rs       what a game gives the shell (Entry), the program's list (games!), how each
+	               host opens one (asked for, alone, or chosen) and how a game goes back to
+	               the choice
 	android.rs, ios.rs   a phone's start: the packs copied out of the APK, SDL_RunApp
-	chooser.rs     the first screen of a build with several games: one panel a game
+	chooser.rs     the first screen of a build with several games: one panel a game, scrolled
+	               where they do not all fit
 	about.rs       what a program is built from (build, system, drawing, every library's
 	               version_info): the sections an About page draws and copies
 	report.rs      a bug report as files (the words, the facts, the game), from what a
@@ -186,7 +188,11 @@ events show what and where (between which piles a card flies, which event stamps
 one for each host. On the desktop, `--game ID` names it (`--game lantern`); with one game in the
 build it opens; with several and none named, the window opens on `chooser.rs`, and the game
 chosen takes the window: the hosts ask `Client::next` after every tick and swap the client
-when it gives one. The rest of the command line is the game's. A screenshot without `--game`
+when it gives one. A game goes back the same way: `games::several()` says whether to show a
+button for it, and `games::choice(fullscreen)`, given by its `Client::next`, is the choice again.
+The shell's theme and sound level are put back then, as when a game does not open, and the
+window stays full screen or not. A game puts its own running game away first. The rest of the command
+line is the game's (named by `--game`, it is that game's alone). A screenshot without `--game`
 is the first game's (`--game choose --shot` draws the choice; `--game lantern [SEED] --shot
 FILE.png --after N --size WxH` the example's table). A phone and the browser open the same
 way (`?game=lantern` in the address). Opening a game may fail (no pack): the choice says so

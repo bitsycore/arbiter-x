@@ -106,6 +106,9 @@ impl WebApp {
 	/// `kind: arts` pack) to those already loaded; returns how many cards have art now.
 	pub fn add_art(&mut self, bytes: Vec<u8>) -> Result<usize, String> {
 		self.dirty = true;
+		if crate::games::several() {
+			crate::games::told(|told| told.art.push(bytes.clone()));
+		}
 		self.app.add_art(bytes)
 	}
 
@@ -116,6 +119,7 @@ impl WebApp {
 
 	/// The page decodes images itself (`createImageBitmap`): see `art_jobs`.
 	pub fn page_decodes(&mut self) {
+		crate::games::told(|told| told.decodes = true);
 		self.app.page_decodes();
 	}
 
@@ -146,6 +150,7 @@ impl WebApp {
 
 	/// The page's worker is ready to think for the bots (`BotWorker`), or it is gone.
 	pub fn bot_worker(&mut self, on: bool) {
+		crate::games::told(|told| told.worker = on);
 		self.app.worker_ready(on);
 	}
 
@@ -163,6 +168,7 @@ impl WebApp {
 
 	/// The page can be installed as an app (the browser offers it), or no longer can.
 	pub fn set_installable(&mut self, on: bool) {
+		crate::games::told(|told| told.installable = on);
 		if self.app.set_installable(on) {
 			self.dirty = true;
 		}
@@ -176,6 +182,7 @@ impl WebApp {
 
 	/// The page is on a public site with no relay beside it: no games on the local network.
 	pub fn set_hosted(&mut self) {
+		crate::games::told(|told| told.hosted = true);
 		self.app.set_hosted();
 		self.dirty = true;
 	}
@@ -446,7 +453,7 @@ impl WebApp {
 			self.app.set_resizing(false);
 			self.dirty = true;
 		}
-		// The game chosen on the first screen takes the page.
+		// The game chosen on the first screen takes the page, or that screen again.
 		if let Some(next) = self.app.next() {
 			self.app = next;
 			self.dirty = true;

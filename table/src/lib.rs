@@ -234,9 +234,9 @@ pub fn run_desktop(args: Vec<String>) -> Result<(), String> {
 	result
 }
 
-// The shell's own tests link no program: they hold no game.
+// The shell's own tests link no program: they hold two games that draw nothing.
 #[cfg(test)]
-games!();
+games!(games::tests::Fine, games::tests::Broken);
 
 /// This library's name and version, for a page or a report that lists what a program is
 /// built from.

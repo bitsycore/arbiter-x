@@ -227,8 +227,15 @@ mod player {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
 	use super::*;
+
+	/// Held by a test that sets what is the whole program's (the level, `AWAY_ONLY`).
+	pub fn alone() -> std::sync::MutexGuard<'static, ()> {
+		static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+		ONE.lock()
+			.unwrap_or_else(std::sync::PoisonError::into_inner)
+	}
 
 	/// Every recording reads whole, is short, is heard, and ends in silence (no click).
 	#[test]
@@ -272,6 +279,7 @@ mod tests {
 
 	#[test]
 	fn away_only_keeps_the_sound_for_a_window_not_in_front() {
+		let _alone = alone();
 		assert!(heard(ASKED, true) && heard(ASKED, false));
 		set_away_only(true);
 		assert!(!heard(ASKED, true), "in front: silent");
@@ -282,6 +290,7 @@ mod tests {
 
 	#[test]
 	fn the_players_level_scales_every_cue() {
+		let _alone = alone();
 		assert!(gain(ASKED).is_some_and(|gain| gain > 0.0));
 		assert!(gain(Cue(200)).is_none());
 	}
