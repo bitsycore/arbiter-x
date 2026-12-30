@@ -116,7 +116,10 @@ table/src/
 	               card, a centered row; menu: the answers of one place; piles: a deck
 	               as backs, a pile's empty place, a hand seen from the other side;
 	               banner: a word across the table as a turn begins; shown: a strip of
-	               revealed cards, a pile opened to be read
+	               revealed cards, a pile opened to be read; pictures: card pictures
+	               decoded off the drawing thread, within a budget; log: what happened,
+	               line by line, with card names to point at; ask: a question's panel over
+	               the table
 	               (table/kit-card/src, named here crate::cardkit)
 	(play)         below the screen, for any client (arbiter-x-play, in the root's workspace):
 	               files.rs, host.rs, time.rs; autosave.rs: background saves; store.rs:
@@ -162,7 +165,10 @@ wait until it lands and not glide or fade in meanwhile, `tick` forgets what is o
 plays an effect where its card is drawn now), `hand` (the fan, the card lifted under the
 pointer; `Hand<K>` says how each card stands (`pose`), draws the lifted one last (`order`) and a
 held one faint (`alpha`); `row` and `even_row` line cards up centered, overlapping where they do
-not fit), `menu::Menu<I>` (the answers of one place). It is written as the kit is: a hold and
+not fit), `menu::Menu<I>` (the answers of one place), `pictures::Pictures` (a game gives a
+function from a key to a file's bytes; `draw` asks for what is not there yet and `poll` says
+when it came), `log` (a `Line` with its weight and links, drawn in a `Ui::scroll_log`) and
+`ask::lay` (where a question's icon, title, card, answers and fold button go). It is written as the kit is: a hold and
 its drops are built in a chain (`Drop::on(rect, what).ghost(..)`,
 `Hold::new(..).aimed(..).refusing(..).above(..)`), its words have looks (`arbiter_x_kit_card::looks`), and
 a table draws its effects with `Stage::draw`. A game's module holds the rest: what a drop sends

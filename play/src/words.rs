@@ -1,5 +1,47 @@
 //! Card names inside a text.
 
+use std::ops::Range;
+
+/// `name` marked as naming what `key` is: `[[key|name]]`, read back by [`Linked::read`].
+pub fn link(key: &str, name: &str) -> String {
+	format!("[[{key}|{name}]]")
+}
+
+/// A text with the parts of it that name something.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Linked {
+	pub text: String,
+	/// Each named part (bytes of the text) and its key.
+	pub links: Vec<(Range<usize>, String)>,
+}
+
+impl Linked {
+	/// Reads the marks [`link`] made; what is not one stays as it is.
+	pub fn read(marked: &str) -> Linked {
+		let mut linked = Linked::default();
+		let mut rest = marked;
+		while let Some(start) = rest.find("[[") {
+			let (before, from) = rest.split_at(start);
+			let inside = from[2..].split_once("]]");
+			let Some(((key, name), after)) =
+				inside.and_then(|(mark, after)| Some((mark.split_once('|')?, after)))
+			else {
+				linked.text.push_str(before);
+				linked.text.push_str("[[");
+				rest = &from[2..];
+				continue;
+			};
+			linked.text.push_str(before);
+			let at = linked.text.len();
+			linked.text.push_str(name);
+			linked.links.push((at..linked.text.len(), key.to_string()));
+			rest = after;
+		}
+		linked.text.push_str(rest);
+		linked
+	}
+}
+
 /// `text` with each of `names` it holds as a whole word marked "[[Name]]" (the first of
 /// `names` that fits wins: give the longest first). What stands in brackets or braces (a
 /// keyword, a cost) is left alone.
@@ -46,4 +88,24 @@ pub fn link_names(text: &str, names: &[&str]) -> String {
 		before = Some(first);
 	}
 	out
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn links_are_read_where_they_were_written() {
+		let marked = format!("You played {} on {}.", link("a-1", "Fox"), link("b", "É 2"));
+		let read = Linked::read(&marked);
+		assert_eq!(read.text, "You played Fox on É 2.");
+		let named: Vec<(&str, &str)> = (read.links.iter())
+			.map(|(range, key)| (&read.text[range.clone()], key.as_str()))
+			.collect();
+		assert_eq!(named, [("Fox", "a-1"), ("É 2", "b")]);
+		for plain in ["", "no link", "[[Name]] alone", "[[open", "a [b] ]]"] {
+			let read = Linked::read(plain);
+			assert_eq!((read.text.as_str(), read.links.len()), (plain, 0));
+		}
+	}
 }

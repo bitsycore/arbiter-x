@@ -44,7 +44,8 @@ the kernel by path with the version it was written for (`arbiter-x-kernel = { pa
   `run_jobs`. What is generic goes there; a game keeps its own checks, targets, effects and
   keywords.
 - `pack/`: the pack container every game shares (`arbiter-x-pack`: `Manifest<B>`, pack
-  folders and zipped `*.axpak`). What a pack's files mean is each game's.
+  folders and zipped `*.axpak`; `art`: the pictures of an art pack). What a pack's files mean
+  is each game's.
 - `scenario/` (`arbiter-x-scenario`): what rules tests written as data share: expectations on a
   game's views, the snapshot of an outcome, which rule keys have a test. For tests and tools
   only; the steps and the file format are each game's.

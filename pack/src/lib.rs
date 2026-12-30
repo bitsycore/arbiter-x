@@ -12,9 +12,13 @@
 //! with what it already has. A program built without the `yaml` feature (the client that is
 //! given away) reads built packs only, and holds no YAML reader.
 //!
+//! The pictures of a game's cards are a pack of their own ([`art`]), read one at a time.
+//!
 //! This crate reads and writes the container: where the packs of a place are, their text
 //! files, their manifests, zipping. What the files of a kind mean (a card, a deck list) is
 //! each game's to read.
+
+pub mod art;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

@@ -22,18 +22,24 @@
 //! - [`banner`]: a word across the table when a turn begins.
 //! - [`shown`]: cards shown over the table: a strip of revealed cards that fades, a pile
 //!   opened to be read.
+//! - [`pictures`]: card pictures decoded off the drawing thread and kept within a budget.
+//! - [`log`]: what happened, as lines with turns, marks and card names to point at.
+//! - [`ask`]: a question over the table: its icon, its title, its card, room for answers.
 //!
 //! A table uses it as: on a press, make a [`hold::Hold`] with the drops the rules allow; on a
 //! move, `Hold::move_to`; on a release, `Hold::target_at` and send what that drop holds.
 //! After every change, `stage::Stage::change` with the cards' places before and after.
 
+pub mod ask;
 pub mod banner;
 pub mod fx;
 pub mod hand;
 pub mod hold;
+pub mod log;
 pub mod marks;
 pub mod menu;
 pub mod moves;
+pub mod pictures;
 pub mod piles;
 pub mod shown;
 pub mod sizes;
