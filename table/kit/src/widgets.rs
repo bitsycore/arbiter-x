@@ -6,6 +6,7 @@
 //! Also here: the widgets `ui` (the drawing functions) has no state for (a switch, a
 //! checkbox, a slider that is held, a dropdown, a menu, a list's rows, text that is selected,
 //! a scroll area) and a dialog from its parts. Their drawings are `ui`'s (`ui/controls.rs`).
+//! A page's list of settings is in `settings`.
 
 use std::cell::{Cell, RefCell};
 
@@ -22,6 +23,9 @@ use crate::scroll::Scroll;
 use crate::text::{Look, Text};
 use crate::theme::{self, look};
 use crate::ui::{self, State, Style};
+
+mod settings;
+pub use settings::{Foot, Pick, Setting};
 
 /// A scroll area being drawn: how far its content is moved up (with the areas around it),
 /// where it shows on screen, and its viewport's top in its own content.
@@ -713,83 +717,6 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 			30.0,
 		);
 		rest
-	}
-
-	/// A setting in a wide list, in `row`: its title, a line of help under it, and its
-	/// choices as segments of one width at the right; a hairline closes the row.
-	pub fn setting<L: AsRef<str>>(
-		&self,
-		row: Rect,
-		title: &str,
-		help: &str,
-		choices: Vec<(L, bool, H)>,
-	) {
-		self.text.draw_at(
-			self.canvas,
-			title,
-			row.left,
-			row.top + 20.0,
-			Look::new(theme::TEXT_HEADING, theme::ink()).bold(),
-		);
-		// At least one size, so short choices ("On", "Off") line up down the page.
-		let cell = choices
-			.iter()
-			.map(|(label, _, _)| self.text.look_width(label.as_ref(), look::strong()) + 30.0)
-			.fold(92.0, f32::max);
-		let segments = Rect::from_xywh(row.left, row.top + 5.0, row.width(), 38.0)
-			.right_strip(cell * choices.len() as f32);
-		self.segments(segments, choices);
-		// The help stops before the choices (an address can be long).
-		self.text(
-			Rect::from_ltrb(
-				row.left,
-				row.top + 26.0,
-				segments.left - 8.0,
-				row.top + 48.0,
-			),
-			help,
-			look::body().color(theme::ink_muted()),
-		);
-		ui::rule(
-			self.canvas,
-			row.left - 8.0,
-			row.bottom - 7.0,
-			row.width() + 16.0,
-		);
-	}
-
-	/// A setting in a narrow list, from the top of `row`: its title, its help on one line or
-	/// two, its choices under them, a hairline. Returns the top of the next one.
-	pub fn setting_stacked<L: AsRef<str>>(
-		&self,
-		row: Rect,
-		title: &str,
-		help: &str,
-		choices: Vec<(L, bool, H)>,
-	) -> f32 {
-		let lines = if self.text.look_width(help, look::help()) > row.width() {
-			2.0
-		} else {
-			1.0
-		};
-		self.text.draw_at(
-			self.canvas,
-			title,
-			row.left,
-			row.top + 18.0,
-			Look::new(theme::TEXT_SUBHEAD, theme::ink()).bold(),
-		);
-		self.wrap(
-			Rect::from_xywh(row.left, row.top + 23.0, row.width(), 15.0 * lines + 2.0),
-			help,
-			&Set::new(theme::TEXT_HELP, theme::ink_muted()),
-		);
-		let chips = Rect::from_xywh(row.left, row.top + 30.0 + 15.0 * lines, row.width(), 32.0);
-		let chip = (row.width() / choices.len().max(1) as f32).min(112.0);
-		self.segments(chips.left_strip(chip * choices.len() as f32), choices);
-		let next = chips.bottom + 10.0;
-		ui::rule(self.canvas, row.left - 6.0, next - 5.0, row.width() + 12.0);
-		next
 	}
 
 	/// A row of a list of things kept (`Entry`): its ground and bar, its words. The row's

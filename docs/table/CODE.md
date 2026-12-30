@@ -262,6 +262,9 @@ Three crates, from the most general: `arbiter-x-kit` (any Skia client), `arbiter
 - How a page is written: its box, `ui.top_bar`, then
   `trim`, `cols!`, `rows!` and `Cut` down to each widget's rect. No left, top or gap is
   summed by hand; a number in a page is a size from the design, named where it repeats.
+  A page of settings is a list of `Setting` (its title, its help, how it is chosen: `Pick`) that
+  `Ui::settings` draws, the choices beside the help or under it, scrolled where they pass the
+  page; a game keeps what they say and what they do.
   Parts that return (a setting's row, a list's entry, an empty list, a code's boxes, keys)
   are `Ui`'s.
 - A builder says in its type what must be given: `Dialog::new(title)` is a dialog nothing
