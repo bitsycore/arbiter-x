@@ -43,10 +43,10 @@ games/mygame/
 ```
 
 - Its workspace names the kernel by path, with the version it was written for:
-  `arbiter-x-kernel = { path = "../../kernel", version = "0.10" }` (and `arbiter-x-pack` when it
+  `arbiter-x-kernel = { path = "../../kernel", version = "0.11" }` (and `arbiter-x-pack` when it
   has packs). Cargo refuses another version, so a kernel that moved on says so at once.
 - Its client is another workspace (`client/Cargo.toml`), which names the shell, the kit and
-  the card layer the same way (`arbiter-x-table = { path = "../../../table", version = "0.22" }`).
+  the card layer the same way (`arbiter-x-table = { path = "../../../table", version = "0.23" }`).
   The rules' workspace lists it in `exclude = ["client"]`: reading a crate asked for by
   path, Cargo takes the first workspace root it already read above it, before the nearest.
 - It takes its edition, lints and profiles from this repository's (`Cargo.toml`,

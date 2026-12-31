@@ -1,7 +1,7 @@
 [package]
 name = "arbiter-x-relay-client"
 description = "How the two players of a game reach each other, for any game's client: a code on the local network, or the common server (AxRelay) from anywhere, with a link that outlives a cut connection. It carries a game's messages and reads none. No game in it."
-version = "0.3.1"
+version = "0.3.2"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
