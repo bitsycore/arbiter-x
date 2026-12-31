@@ -97,6 +97,11 @@ impl<H: Clone + PartialEq> Input<H> {
 		self.toasts.push((text, Instant::now()));
 	}
 
+	/// What was said last, while it shows.
+	pub fn said(&self) -> Option<&str> {
+		self.toasts.last().map(|(said, _)| said.as_str())
+	}
+
 	/// Nothing is being said any more.
 	pub fn hush(&mut self) {
 		self.toasts.clear();
