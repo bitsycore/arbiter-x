@@ -506,8 +506,9 @@ fn unplaced(source: &Path, error: &str) -> String {
 	error.replace(&source.display().to_string(), &shown)
 }
 
-/// Whether a zip's entry names a place inside its folder: no root, no drive, no way up.
-fn stays_inside(name: &str) -> bool {
+/// Whether a pack's file (a zip's entry, one a pack lists) is a place inside its folder: no
+/// root, no drive, no way up.
+pub(crate) fn stays_inside(name: &str) -> bool {
 	let name = name.replace('\\', "/");
 	let path = name.strip_suffix('/').unwrap_or(&name);
 	!path.contains(':')

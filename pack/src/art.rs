@@ -22,6 +22,7 @@ use std::sync::{Arc, Mutex};
 use serde_json::{Map, Value};
 use zip::ZipArchive;
 
+use crate::installed::stays_inside;
 use crate::{MANIFEST_BUILT, PACK_EXTENSION, PackKind, manifest_kind};
 
 const INDEX: &str = "index.json";
@@ -224,7 +225,10 @@ impl Arts {
 		let text = |entry: &Value, name: &str| entry[name].as_str().map(str::to_string);
 		let cards = cards.into_iter().filter_map(|(card, entry)| {
 			let listed = Listed {
-				file: text(&entry, "file").unwrap_or_default(),
+				// A folder is no walled place, as a zip is: a file outside it is none of its.
+				file: text(&entry, "file")
+					.filter(|file| stays_inside(file))
+					.unwrap_or_default(),
 				url: text(&entry, "url").filter(|url| (self.allowed)(url)),
 				artist: text(&entry, "artist"),
 			};
@@ -477,5 +481,34 @@ mod tests {
 		assert_eq!(arts.add_bytes("zip", zipped(&[("a.txt", b"a")])), Ok(0));
 		assert!(arts.parts().is_empty());
 		std::fs::remove_dir_all(place).unwrap();
+	}
+
+	/// A pack is a file anyone can make: what it lists outside itself is no picture of it.
+	#[test]
+	fn a_folder_reads_nothing_outside_itself() {
+		let outer = folder("outside");
+		let pack = outer.join("one.arts");
+		std::fs::create_dir_all(pack.join("art")).unwrap();
+		std::fs::write(outer.join("secret.jpg"), "secret").unwrap();
+		std::fs::write(pack.join("art/a.jpg"), "a").unwrap();
+		std::fs::write(pack.join("manifest.json"), manifest("one", "arts", "test")).unwrap();
+		let whole = outer.join("secret.jpg").display().to_string();
+		let index = serde_json::json!({"cards": {
+			"a": {"file": "art/a.jpg"},
+			"up": {"file": "../secret.jpg"},
+			"back": {"file": "art\\..\\..\\secret.jpg"},
+			"whole": {"file": whole},
+			"far": {"file": "\\\\host.invalid\\share\\x.jpg"},
+			"linked": {"file": "../secret.jpg", "url": format!("{HOST}a.jpg")},
+		}});
+		std::fs::write(pack.join("index.json"), index.to_string()).unwrap();
+		let mut arts = arts();
+		assert_eq!(arts.add_path(&pack), Ok(1));
+		assert_eq!(read(&arts, "a").as_deref(), Some(&b"a"[..]));
+		for card in ["up", "back", "whole", "far", "linked"] {
+			assert!(arts.picture(card).is_none(), "{card}");
+		}
+		assert!(arts.get("linked").unwrap().url.is_some());
+		let _ = std::fs::remove_dir_all(&outer);
 	}
 }
