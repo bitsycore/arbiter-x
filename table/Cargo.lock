@@ -64,6 +64,7 @@ name = "arbiter-x-kit-card"
 version = "0.1.0"
 dependencies = [
  "arbiter-x-kit",
+ "arbiter-x-play",
  "skia-safe",
 ]
 

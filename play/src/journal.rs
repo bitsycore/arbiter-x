@@ -2,21 +2,19 @@
 
 use arbiter_x_kernel::{Engine, JournalEntry, Ruleset};
 
-/// Plays one input of a kept game again: a choice or a concession. An edit of the table is
+/// Plays one input of a kept game again, a choice or a concession: what happened. An edit of the table is
 /// refused: the record may be a stranger's, and only the rules move a game here.
 pub fn apply<R: Ruleset>(
 	game: &mut Engine<R>,
 	entry: &JournalEntry<R::Choice>,
-) -> Result<(), String> {
+) -> Result<Vec<R::Event>, String> {
 	match entry {
 		JournalEntry::Choice { player, choice } => game
 			.apply(*player, choice.clone())
-			.map(|_| ())
 			.map_err(|error| error.to_string()),
-		JournalEntry::Concede { player } => game
-			.concede(*player)
-			.map(|_| ())
-			.map_err(|error| error.to_string()),
+		JournalEntry::Concede { player } => {
+			game.concede(*player).map_err(|error| error.to_string())
+		}
 		other => Err(format!("not replayable here: {other:?}")),
 	}
 }

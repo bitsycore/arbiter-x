@@ -37,7 +37,6 @@ use arbiter_x_kit_card::{sheet, spent};
 #[cfg(target_arch = "wasm32")]
 use arbiter_x_pack::Origin;
 use arbiter_x_pack::PackKind;
-use arbiter_x_pack::installed::Shelf;
 use skia_safe::{Canvas, Color, Point, Rect};
 
 use arbiter_x_kit::text::{Look, Text};
@@ -155,8 +154,9 @@ fn rules(packs: &[PackSource]) -> Result<LanternDuel, String> {
 }
 
 /// The game with the packs beside the program and those the player installed.
+#[cfg(not(target_arch = "wasm32"))]
 fn found(user_dir: Option<&Path>) -> Result<LanternDuel, String> {
-	let shelf = Shelf::read(&shipped(), user_dir, RULESET)?;
+	let shelf = arbiter_x_pack::installed::Shelf::read(&shipped(), user_dir, RULESET)?;
 	rules(&shelf.packs())
 }
 
@@ -1093,7 +1093,7 @@ impl Table {
 		let (word, ink) = if look.damage > 0 {
 			(format!("{} damage", look.damage), theme::danger_ink())
 		} else {
-			(Self::word(card), arbiter_x_kit_card::theme::INK_TAG)
+			(Self::word(card), arbiter_x_kit_card::theme::ink_tag())
 		};
 		Self::sacrifice(canvas, rect, card.sacrifice, scale);
 		self.text.draw(
@@ -1357,7 +1357,7 @@ impl Table {
 		for (rect, name) in [(deck, "Deck"), (discard, "Discard")] {
 			canvas.draw_rrect(
 				rounded(rect, radius),
-				&stroke(arbiter_x_kit_card::theme::LINE_MAT, theme::LINE_HAIR_W),
+				&stroke(arbiter_x_kit_card::theme::line_mat(), theme::LINE_HAIR_W),
 			);
 			self.text.draw(
 				canvas,
@@ -1392,11 +1392,11 @@ impl Table {
 	fn field(&self, canvas: &Canvas, hand: &Hand<ObjectId>, mat: Rect, top: f32, units: &[Unit]) {
 		canvas.draw_rrect(
 			rounded(mat, arbiter_x_kit_card::sizes::RADIUS_MAT),
-			&fill(arbiter_x_kit_card::theme::MAT),
+			&fill(arbiter_x_kit_card::theme::mat()),
 		);
 		canvas.draw_rrect(
 			rounded(mat, arbiter_x_kit_card::sizes::RADIUS_MAT),
-			&stroke(arbiter_x_kit_card::theme::LINE_MAT, theme::LINE_HAIR_W),
+			&stroke(arbiter_x_kit_card::theme::line_mat(), theme::LINE_HAIR_W),
 		);
 		let legal = self.legal();
 		for (unit, rect) in units.iter().zip(self.row(units.len(), top)) {

@@ -32,6 +32,9 @@
 //! - [`ask`]: a question over the table: its icon, its title, its card, room for answers.
 //! - [`history`]: the choices a game can go back to, listed over the dimmed table.
 //! - [`sheet`]: the panels over the dimmed table: a game's end, the pause menu.
+//! - [`timeline`]: a watched game's bar over the table: play, a track with its marks, the speed.
+//! - [`records`]: the rows of the games kept, to take up or to watch.
+//! - [`stats`]: what a page of statistics is made of.
 //!
 //! A table uses it as: on a press, make a [`hold::Hold`] with the drops the rules allow; on a
 //! move, `Hold::move_to`; on a release, `Hold::target_at` and send what that drop holds.
@@ -49,13 +52,16 @@ pub mod menu;
 pub mod moves;
 pub mod pictures;
 pub mod piles;
+pub mod records;
 pub mod rules;
 pub mod sheet;
 pub mod shown;
 pub mod sizes;
 pub mod spent;
 pub mod stage;
+pub mod stats;
 pub mod theme;
+pub mod timeline;
 
 /// The looks of the table's words, in the theme in use (`kit::text::Look`): an effect
 /// changes only the size as it pops.

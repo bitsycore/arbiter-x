@@ -85,6 +85,18 @@ pub fn with_alpha(color: Color, alpha: f32) -> Color {
 	color.with_a((alpha.clamp(0.0, 1.0) * color.a() as f32) as u8)
 }
 
+/// `from` on its way to `to`: at `t` of it, 0 to 1.
+pub fn mix(from: Color, to: Color, t: f32) -> Color {
+	let t = t.clamp(0.0, 1.0);
+	let part = |from: u8, to: u8| (f32::from(from) + (f32::from(to) - f32::from(from)) * t) as u8;
+	Color::from_argb(
+		part(from.a(), to.a()),
+		part(from.r(), to.r()),
+		part(from.g(), to.g()),
+		part(from.b(), to.b()),
+	)
+}
+
 /// An anti-aliased fill of one color.
 pub fn fill(color: Color) -> Paint {
 	let mut paint = Paint::default();

@@ -141,7 +141,7 @@ def listing(*paths):
 		vPath = Path(vPath)
 		vItems = sorted(vPath.iterdir()) if vPath.is_dir() else [vPath]
 		for vItem in vItems:
-			vSize = vItem.stat().st_size if vItem.is_file() else 0
+			vSize = vItem.stat().st_size if vItem.is_file() else folder_size(vItem)
 			print(f"{vSize:>12,}  {vItem}")
 
 

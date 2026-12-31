@@ -13,7 +13,7 @@ use skia_safe::{Canvas, Color, Point, RRect, Rect};
 /// the ground under it, in a hairline as the mats have.
 pub fn tray(canvas: &Canvas, rect: Rect) {
 	let shape = paint::rounded(rect, crate::sizes::RADIUS_MAT);
-	arbiter_x_kit::draw::shape(canvas, shape, &paint::fill(crate::theme::TRAY_FILL));
+	arbiter_x_kit::draw::shape(canvas, shape, &paint::fill(crate::theme::tray_fill()));
 	let shade = Rect::from_ltrb(rect.left, rect.top, rect.right, rect.top + 12.0);
 	canvas.save();
 	arbiter_x_kit::draw::clip(canvas, shape);
@@ -25,7 +25,7 @@ pub fn tray(canvas: &Canvas, rect: Rect) {
 	arbiter_x_kit::draw::shape(
 		canvas,
 		shape,
-		&paint::stroke(crate::theme::LINE_MAT, theme::LINE_HAIR_W),
+		&paint::stroke(crate::theme::line_mat(), theme::LINE_HAIR_W),
 	);
 }
 

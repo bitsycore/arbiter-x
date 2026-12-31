@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 arbiter-x-kit.workspace = true
+arbiter-x-play.workspace = true
 skia-safe.workspace = true
 
 # Decoded pictures are kept as textures of the GPU the shell draws on (`pictures.rs`).

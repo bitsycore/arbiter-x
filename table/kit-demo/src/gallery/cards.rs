@@ -277,8 +277,8 @@ impl Gallery {
 		ui::plaque(canvas, spots.pile.pad(5.0), 3.0, 1.0);
 		ui.text(under(spots.pile), "a pile", name);
 		let mat = rounded(spots.mat, sizes::RADIUS_MAT);
-		canvas.draw_rrect(mat, &fill(table::MAT));
-		canvas.draw_rrect(mat, &stroke(table::LINE_MAT, theme::LINE_HAIR_W));
+		canvas.draw_rrect(mat, &fill(table::mat()));
+		canvas.draw_rrect(mat, &stroke(table::line_mat(), theme::LINE_HAIR_W));
 		ui.text(under(spots.mat), "a place", name);
 
 		// ============
