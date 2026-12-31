@@ -194,6 +194,9 @@ All in `Limits` (`src/lib.rs`), with these defaults:
 | The folder of bug reports | 5,000 files, 512 MiB: then refused |
 | The status listener: connections at once, a request, rooms told | 8, 2 seconds and 2,048 bytes, 200 |
 
+An address, for these limits, is an IPv4 address or an IPv6 network (its /64: one host has all
+of it).
+
 A code is six letters of 23 (148 million codes), drawn from the system's random source,
 never reused while it waits. With 10 tries a minute an address, guessing one of 100 waiting
 games takes about 100 days on average. Taking another player's seat needs their id as

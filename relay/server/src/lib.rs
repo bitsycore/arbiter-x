@@ -71,7 +71,7 @@
 mod reports;
 
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -715,11 +715,28 @@ async fn answer_and_close(socket: &mut Socket, text: String) {
 	.await;
 }
 
+/// What the limits of an address are counted on: the network of an IPv6 address (its /64, which
+/// one host has whole), an IPv4 address itself, also one written as IPv6.
+fn counted_on(address: IpAddr) -> IpAddr {
+	match address.to_canonical() {
+		IpAddr::V6(address) => {
+			let [a, b, c, d, ..] = address.segments();
+			IpAddr::V6(Ipv6Addr::new(a, b, c, d, 0, 0, 0, 0))
+		}
+		address @ IpAddr::V4(_) => address,
+	}
+}
+
 /// The last address of `X-Forwarded-For`: the one the proxy saw.
 fn forwarded(request: &Request) -> Option<IpAddr> {
 	request
 		.headers()
-		.get("x-forwarded-for")?
+		// Several lines are one list, in their order. A proxy writes at its end, on the last line
+		// or on one more: the last address of the last line is the proxy's either way, and what
+		// is before it is the client's to write.
+		.get_all("x-forwarded-for")
+		.iter()
+		.next_back()?
 		.to_str()
 		.ok()?
 		.rsplit(',')
@@ -775,7 +792,7 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 		return;
 	};
 	let (seen, at) = seen.lock().map(|seen| seen.clone()).unwrap_or_default();
-	address = seen.unwrap_or(address);
+	address = counted_on(seen.unwrap_or(address));
 	if !slot.of(address) {
 		return refuse(&mut socket, "too many connections from your address").await;
 	}

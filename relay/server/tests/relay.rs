@@ -44,9 +44,16 @@ async fn connect(address: SocketAddr) -> Client {
 
 /// Connects as a proxy does for the client at `from`.
 async fn connect_as(address: SocketAddr, from: &str) -> Client {
+	connect_through(address, &[from]).await
+}
+
+/// The same, with a line of the header for each of `lines`.
+async fn connect_through(address: SocketAddr, lines: &[&str]) -> Client {
 	let mut request = format!("ws://{address}").into_client_request().unwrap();
-	let headers = request.headers_mut();
-	headers.insert("x-forwarded-for", from.parse().unwrap());
+	for line in lines {
+		let headers = request.headers_mut();
+		headers.append("x-forwarded-for", line.parse().unwrap());
+	}
 	connect_async(request).await.unwrap().0
 }
 
@@ -1815,4 +1822,74 @@ async fn the_folder_of_reports_does_not_grow_forever() {
 	}
 	assert_eq!(report(address, &"a".repeat(990)).await["reported"], true);
 	std::fs::remove_dir_all(&folder).unwrap();
+}
+
+/// Behind a proxy, with two tries an address.
+fn proxied() -> Limits {
+	Limits {
+		tries: 2,
+		trust_proxy: true,
+		..roomy()
+	}
+}
+
+/// Tries a code that is no game's with these lines of the proxy's header: what is answered.
+async fn guess(address: SocketAddr, lines: &[&str]) -> String {
+	let mut guest = connect_through(address, lines).await;
+	say(&mut guest, &joining("ZZZZZZ")).await;
+	refused(&mut guest).await
+}
+
+const NO_GAME: &str = "no game with this code";
+const TOO_MANY: &str = "too many codes tried: wait a minute";
+
+/// One host has every address of its /64: they are counted as one. The next network, and an
+/// IPv4 address however it is written, are each their own.
+#[tokio::test]
+async fn the_addresses_of_one_network_share_their_limits() {
+	let address = server(proxied()).await;
+	assert_eq!(guess(address, &["2001:db8:1:2::1"]).await, NO_GAME);
+	assert_eq!(guess(address, &["2001:db8:1:2:a:b:c:d"]).await, NO_GAME);
+	assert_eq!(guess(address, &["2001:db8:1:2:ffff::9"]).await, TOO_MANY);
+	assert_eq!(guess(address, &["2001:db8:1:3::1"]).await, NO_GAME);
+	assert_eq!(guess(address, &["192.0.2.1"]).await, NO_GAME);
+	assert_eq!(guess(address, &["::ffff:192.0.2.1"]).await, NO_GAME);
+	assert_eq!(guess(address, &["192.0.2.1"]).await, TOO_MANY);
+	assert_eq!(guess(address, &["::ffff:192.0.2.2"]).await, NO_GAME);
+}
+
+/// The same for the places held at once.
+#[tokio::test]
+async fn the_addresses_of_one_network_share_their_places() {
+	let limits = Limits {
+		per_address: 1,
+		..proxied()
+	};
+	let address = server(limits).await;
+	let _first = connect_as(address, "2001:db8:1:2::1").await;
+	let mut second = connect_as(address, "2001:db8:1:2::2").await;
+	assert_eq!(
+		refused(&mut second).await,
+		"too many connections from your address"
+	);
+}
+
+/// What a client writes in the proxy's header is not believed, in a line of its own or in the
+/// one the proxy goes on with.
+#[tokio::test]
+async fn a_client_does_not_choose_its_address() {
+	let address = server(proxied()).await;
+	assert_eq!(
+		guess(address, &["198.51.100.1", "192.0.2.1"]).await,
+		NO_GAME
+	);
+	assert_eq!(guess(address, &["198.51.100.2, 192.0.2.1"]).await, NO_GAME);
+	assert_eq!(
+		guess(address, &["198.51.100.3", "192.0.2.1"]).await,
+		TOO_MANY
+	);
+	assert_eq!(
+		guess(address, &["198.51.100.4", "198.51.100.5, 192.0.2.1"]).await,
+		TOO_MANY
+	);
 }

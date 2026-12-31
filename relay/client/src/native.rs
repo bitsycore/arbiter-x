@@ -25,6 +25,10 @@ const LINE_MAX: usize = 1 << 20;
 /// takes no more from the other player until some are read, so a flood fills no memory.
 const UNREAD_MAX: usize = 1024;
 
+/// How long a message may wait for a player who takes none: the link ends then. A send is made
+/// where the game is drawn, and what is sent is small: it waits only once much was left unread.
+const SEND_TIME: Duration = Duration::from_secs(3);
+
 fn ask<M: Talk>(code: &str) -> String {
 	format!("AXTABLE FIND {} {code}", M::VERSION)
 }
@@ -66,6 +70,7 @@ impl<M: Talk> Link<M> {
 		stream
 			.set_nonblocking(false)
 			.and_then(|()| stream.set_nodelay(true))
+			.and_then(|()| stream.set_write_timeout(Some(SEND_TIME)))
 			.map_err(|error| error.to_string())?;
 		let reader = stream.try_clone().map_err(|error| error.to_string())?;
 		let (send, incoming) = sync_channel(UNREAD_MAX);
@@ -1064,5 +1069,30 @@ mod tests {
 			"the host left: the relay closes the page"
 		);
 		let _ = server.kill();
+	}
+
+	/// Another player's program that stays connected and reads nothing ends the link: it does
+	/// not hold this one.
+	#[test]
+	fn a_player_who_reads_nothing_does_not_hold_this_program() {
+		let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+		let port = listener.local_addr().unwrap().port();
+		let other = TcpStream::connect(("127.0.0.1", port)).unwrap();
+		let (stream, _) = listener.accept().unwrap();
+		let mut link = Link::new(stream).unwrap();
+		let (done, wait) = std::sync::mpsc::channel();
+		std::thread::spawn(move || {
+			let text = "x".repeat(LINE_MAX / 2);
+			for _ in 0..200 {
+				link.send(&Message::Chat { text: text.clone() });
+				if link.lost.is_some() {
+					break;
+				}
+			}
+			let _ = done.send(link.lost.clone());
+		});
+		let lost = wait.recv_timeout(Duration::from_secs(20)).expect("held");
+		assert!(lost.is_some());
+		drop(other);
 	}
 }
