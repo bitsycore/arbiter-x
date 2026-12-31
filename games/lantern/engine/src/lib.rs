@@ -2,8 +2,8 @@
 //!
 //! A small two-player card game on the Arbiter X kernel: the example of how a game plugs in.
 //! It implements [`Ruleset`] and nothing else is needed: the kernel gives it strict play,
-//! undo, replay, hidden information and bots that search (`bot`). Its cards are written in
-//! Rust (`cards`): no pack, no data file.
+//! undo, replay, hidden information and bots that search (`bot`). Its cards and its deck are
+//! data, read from its packs (`cards`).
 //!
 //! The rules. Each player has 12 life, three Shields and the same 30-card deck, shuffled, and
 //! draws 4 cards (the second player 5). A turn: gain 1 Energy maximum (6 at most) and refill Energy, draw a card
@@ -34,13 +34,16 @@
 pub mod bot;
 pub mod cards;
 
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
 use arbiter_x_kernel::{
 	GameRng, Issue, ObjectId, Pending, PlayerId, Privacy, RuleError, RuleKey, Ruleset,
 	TABLETOP_RULE, TableOp, Viewer,
 };
 use serde::{Deserialize, Serialize};
 
-use cards::{Aim, DECK, Effect, Kind};
+use cards::{Aim, Card, CardList, DECK, Effect, Kind};
 
 /// Life each player starts with.
 pub const LIFE: i32 = 12;
@@ -258,11 +261,40 @@ pub struct View {
 // MARK: Rules
 // ==================
 
-/// The rules of Lantern Duel.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct LanternDuel;
+/// The rules of Lantern Duel, with the cards it is played with.
+#[derive(Debug, Clone)]
+pub struct LanternDuel {
+	list: Arc<CardList>,
+}
 
 impl LanternDuel {
+	pub fn new(list: CardList) -> LanternDuel {
+		LanternDuel {
+			list: Arc::new(list),
+		}
+	}
+
+	/// Where this crate's own packs are, in the folder it was built in.
+	pub fn packs_here() -> PathBuf {
+		Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/packs")
+	}
+
+	/// The game with the packs of the folder it was built in: for tests.
+	pub fn here() -> LanternDuel {
+		let packs = arbiter_x_pack::read_packs(&Self::packs_here());
+		let list = packs.and_then(|packs| CardList::read(&packs));
+		LanternDuel::new(list.expect("the packs of games/lantern").0)
+	}
+
+	/// The cards of the game.
+	pub fn list(&self) -> &CardList {
+		&self.list
+	}
+
+	pub fn card(&self, kind: Kind) -> &Card {
+		self.list.card(kind)
+	}
+
 	fn finish(state: &mut State, winner: PlayerId, how: End, events: &mut Vec<Event>) {
 		if state.over.is_none() {
 			state.over = Some(winner);
@@ -315,13 +347,13 @@ impl LanternDuel {
 	}
 
 	/// Units with damage up to their strength die; a player at 0 life loses.
-	fn settle(state: &mut State, events: &mut Vec<Event>) {
+	fn settle(&self, state: &mut State, events: &mut Vec<Event>) {
 		for owner in [PlayerId(0), PlayerId(1)] {
 			let seat = state.seat_mut(owner);
 			let (dead, alive): (Vec<Unit>, Vec<Unit>) = seat
 				.field
 				.iter()
-				.partition(|unit| unit.damage >= unit.card.kind.card().strength);
+				.partition(|unit| unit.damage >= self.card(unit.card.kind).strength);
 			seat.field = alive;
 			for unit in dead {
 				seat.discard.push(unit.card);
@@ -356,8 +388,8 @@ impl LanternDuel {
 
 	/// What `player`'s units may attack: the other side's units, and the other player
 	/// unless a Guard stands there.
-	fn attack_targets(state: &State, player: PlayerId) -> Vec<Target> {
-		let guarded = |unit: &Unit| unit.card.kind.card().guard;
+	fn attack_targets(&self, state: &State, player: PlayerId) -> Vec<Target> {
+		let guarded = |unit: &Unit| self.card(unit.card.kind).guard;
 		let aim = if state.seat(other(player)).field.iter().any(guarded) {
 			Aim::Unit
 		} else {
@@ -366,13 +398,13 @@ impl LanternDuel {
 		Self::targets(state, player, aim)
 	}
 
-	fn strength_of(state: &State, id: ObjectId) -> u8 {
+	fn strength_of(&self, state: &State, id: ObjectId) -> u8 {
 		state
 			.seats
 			.iter()
 			.flat_map(|seat| &seat.field)
 			.find(|unit| unit.card.id == id)
-			.map_or(0, |unit| unit.card.kind.card().strength)
+			.map_or(0, |unit| self.card(unit.card.kind).strength)
 	}
 }
 
@@ -401,10 +433,7 @@ impl Ruleset for LanternDuel {
 	) -> Result<State, Self::SetupError> {
 		let mut next = 0;
 		let mut seat = |hand: usize| {
-			let mut kinds: Vec<Kind> = DECK
-				.iter()
-				.flat_map(|(kind, copies)| std::iter::repeat_n(*kind, *copies))
-				.collect();
+			let mut kinds = self.list.deck().to_vec();
 			rng.shuffle(&mut kinds);
 			// Ids are given after the shuffle: an id says where a card was in its deck, never
 			// what it is.
@@ -483,7 +512,7 @@ impl Ruleset for LanternDuel {
 		let seat = state.seat(player);
 		let mut choices = Vec::new();
 		for card in &seat.hand {
-			let printed = card.kind.card();
+			let printed = self.card(card.kind);
 			if printed.cost > seat.energy
 				|| printed.sacrifice > seat.energy_max
 				|| (!printed.spell && seat.field.len() >= FIELD)
@@ -511,7 +540,7 @@ impl Ruleset for LanternDuel {
 				});
 			}
 		}
-		let targets = Self::attack_targets(state, player);
+		let targets = self.attack_targets(state, player);
 		for unit in seat.field.iter().filter(|unit| unit.ready) {
 			for target in &targets {
 				choices.push(Choice::Attack {
@@ -543,7 +572,7 @@ impl Ruleset for LanternDuel {
 					return;
 				};
 				let held = seat.hand.remove(position);
-				let printed = held.kind.card();
+				let printed = self.card(held.kind);
 				seat.energy -= printed.cost;
 				seat.energy_max = seat.energy_max.saturating_sub(printed.sacrifice);
 				events.push(Event::Played {
@@ -582,7 +611,7 @@ impl Ruleset for LanternDuel {
 				}
 			}
 			Choice::Attack { unit, target } => {
-				let strength = Self::strength_of(state, unit);
+				let strength = self.strength_of(state, unit);
 				if let Some(attacker) = state
 					.seat_mut(player)
 					.field
@@ -598,7 +627,7 @@ impl Ruleset for LanternDuel {
 				});
 				// Two units fight at once: the defender's strength is read before it is hurt.
 				let back = match target {
-					Target::Unit(defender) => Self::strength_of(state, defender),
+					Target::Unit(defender) => self.strength_of(state, defender),
 					Target::Player(_) => 0,
 				};
 				Self::damage(state, target, strength, events);
@@ -611,7 +640,7 @@ impl Ruleset for LanternDuel {
 				state.started = false;
 			}
 		}
-		Self::settle(state, events);
+		self.settle(state, events);
 	}
 
 	fn concede(
@@ -705,7 +734,6 @@ impl Ruleset for LanternDuel {
 
 	/// Each player still has its 30 cards, each id once.
 	fn validate(&self, state: &State) -> Vec<Issue> {
-		let size: usize = DECK.iter().map(|(_, copies)| copies).sum();
 		let mut issues = Vec::new();
 		let mut ids = Vec::new();
 		for (index, seat) in state.seats.iter().enumerate() {
@@ -717,10 +745,10 @@ impl Ruleset for LanternDuel {
 				.copied()
 				.chain(seat.field.iter().map(|unit| unit.card))
 				.collect();
-			if cards.len() != size {
+			if cards.len() != DECK {
 				issues.push(Issue {
 					rule: CARDS_RULE,
-					message: format!("P{} has {} cards, not {size}", index + 1, cards.len()),
+					message: format!("P{} has {} cards, not {DECK}", index + 1, cards.len()),
 				});
 			}
 			ids.extend(cards.iter().map(|card| card.id));

@@ -36,7 +36,7 @@ pub trait Entry: Sync {
 		&arbiter_x_kit::theme::MIDNIGHT_GOLD
 	}
 
-	/// The file its packs are shipped in beside the program (an Android app copies it out
+	/// The file its base pack is shipped in beside the program (an Android app copies it out
 	/// of its APK), and its art pack's.
 	fn pack_file(&self) -> Option<&'static str> {
 		None
@@ -45,16 +45,22 @@ pub trait Entry: Sync {
 		None
 	}
 
+	/// The files of its other packs an Android app copies out of its APK: it opens without them.
+	fn extra_files(&self) -> &'static [&'static str] {
+		&[]
+	}
+
 	/// The pack it cannot be played without: it is offered only where that one is, beside the
 	/// program or installed. Left out: it is always offered.
 	fn needs(&self) -> Option<Needs> {
 		None
 	}
 
-	/// Where the packs that come with the program are on a computer: the files or folders it
-	/// reads before the player's.
+	/// Where the packs that come with the program are, the files or folders it reads before the
+	/// player's: every pack beside the program. A game adds its own data, for a program run where
+	/// it was built.
 	fn shipped(&self) -> Vec<PathBuf> {
-		self.pack_file().map(crate::locate).into_iter().collect()
+		packs::beside_program()
 	}
 
 	/// Whether it can read these packs of its ruleset, which the player wants to install: why
@@ -62,6 +68,10 @@ pub trait Entry: Sync {
 	fn reads(&self, _packs: &[PackSource]) -> Result<(), String> {
 		Ok(())
 	}
+
+	/// Its rules' library, whose version the screen that chooses shows: what this program plays
+	/// the game with, whatever packs are here.
+	fn kernel(&self) -> crate::about::Library;
 
 	/// The libraries this game is built from (its rules, its bots, its table: each one's
 	/// `version_info()`), for an About page.
@@ -582,6 +592,9 @@ pub(crate) mod tests {
 			};
 			&GAME
 		}
+		fn kernel(&self) -> crate::about::Library {
+			("fine-rules", "1.2.3")
+		}
 		fn theme(&self) -> &'static Theme {
 			&FINE_LOOK
 		}
@@ -614,6 +627,9 @@ pub(crate) mod tests {
 			};
 			&GAME
 		}
+		fn kernel(&self) -> crate::about::Library {
+			("broken-rules", "0.1.0")
+		}
 		fn theme(&self) -> &'static Theme {
 			&BROKEN_LOOK
 		}
@@ -643,6 +659,9 @@ pub(crate) mod tests {
 				line: "A game with packs.",
 			};
 			&GAME
+		}
+		fn kernel(&self) -> crate::about::Library {
+			("packed-rules", "2.0.0")
 		}
 		fn needs(&self) -> Option<Needs> {
 			Some(Needs {

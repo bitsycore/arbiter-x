@@ -648,7 +648,8 @@ mod tests {
 	}
 
 	fn game() -> (Engine<LanternDuel>, PlayerId) {
-		let game = Engine::new(LanternDuel, Setup, 7, Policy::competitive()).expect("a game");
+		let game =
+			Engine::new(LanternDuel::here(), Setup, 7, Policy::competitive()).expect("a game");
 		let Pending::Awaiting { player, .. } = game.pending() else {
 			panic!("a new game asks its first player");
 		};
@@ -679,7 +680,9 @@ mod tests {
 		let view = seen(game.view(Viewer::Player(player)));
 		assert_eq!(seen(asked.view), view);
 		let world = (asked.worlds)(5).expect("a world");
-		let there = LanternDuel.view(world.state(), world.pending(), Viewer::Player(player));
+		let there = world
+			.rules()
+			.view(world.state(), world.pending(), Viewer::Player(player));
 		assert_eq!(seen(there), view);
 	}
 

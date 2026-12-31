@@ -45,13 +45,14 @@ No game's data is compiled into the module. The build writes on the page which g
 packs and their files' names (`PACK` and `ART` in its `ax_game.py`), and the page fetches
 them from the server:
 
-- `GAME.axpak`: the game's packs, zipped by its own tool (`zip_packs`). Without it, the page
+- `GAME.axpak`: the game's packs, zipped by its own tool (`zip_packs`); a page of several games
+  has them all in `packs.axpak`. Without it, the page
   asks for the file.
-- `GAME.art.axpak`: the game's art pack, linked by the build script when the game built one
+- `GAME-arts.axpak`: the game's art pack, linked by the build script when the game built one
   (`ART_BUILT`). Art packs inside `GAME.axpak` are used too. Without any, cards are drawn,
   and the corner button adds an art pack from your own files (any `*.axpak` holding one).
 
-A page whose games have no pack (Lantern Duel alone) fetches none.
+A page whose games have no pack fetches none.
 
 An art pack may hold, for a card, the address of its image in place of the image. The game
 then asks the page for the images it draws, a few at a time (`WebApp::art_wanted`),
@@ -88,7 +89,7 @@ copies the last build. Keep the folder on this computer: never put it online.
 builds the page for a public site, in a folder to put on a server as it is:
 
 - **One game**: the one whose `ax_game.py` says `HOSTED`. No other is in the module.
-- **No card image.** `GAME.art.axpak` is there the game's pack of addresses (`ART_LINKS`):
+- **No card image.** `GAME-arts.axpak` is there the game's pack of addresses (`ART_LINKS`):
   where each card's image is, plus what has no address. The page streams each image as it
   is drawn. The command refuses to finish with an art pack larger than 2 MB.
 - **No games on the local network** (the page has no relay beside it: `serve.py` is not in

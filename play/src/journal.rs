@@ -30,7 +30,7 @@ mod tests {
 
 	#[test]
 	fn a_journal_is_played_again_and_no_edit_is() {
-		let new = || Engine::new(LanternDuel, Setup, 3, Policy::solo()).unwrap();
+		let new = || Engine::new(LanternDuel::here(), Setup, 3, Policy::solo()).unwrap();
 		let mut first = new();
 		let bot = |seed| Box::new(RandomBot::new(seed)) as Box<dyn Decider<LanternDuel>>;
 		play(&mut first, &mut [bot(1), bot(2)], 100_000).unwrap();

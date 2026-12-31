@@ -15,11 +15,12 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use arbiter_x_kernel::{Decider, Engine, ObjectId, Pending, PlayerId, Policy, Viewer};
 use arbiter_x_kernel_lantern::bot::{Bot, EASY, HARD, bot};
-use arbiter_x_kernel_lantern::cards::{self, Aim, Kind};
+use arbiter_x_kernel_lantern::cards::{self, Aim, Card, CardList, Kind, RULESET};
 use arbiter_x_kernel_lantern::{
 	Choice, End, Event, FIELD, LanternDuel, SHIELDS, SeatView, Setup, Target, Unit,
 };
@@ -33,6 +34,10 @@ use arbiter_x_kit_card::hand::{self, Hand, Pose};
 use arbiter_x_kit_card::hold::{Drop, Hold};
 use arbiter_x_kit_card::stage::Stage;
 use arbiter_x_kit_card::{sheet, spent};
+#[cfg(target_arch = "wasm32")]
+use arbiter_x_pack::Origin;
+use arbiter_x_pack::PackKind;
+use arbiter_x_pack::installed::Shelf;
 use skia_safe::{Canvas, Color, Point, Rect};
 
 use arbiter_x_kit::text::{Look, Text};
@@ -41,6 +46,7 @@ use arbiter_x_kit::{theme, ui};
 use arbiter_x_table::client::{Client, Key};
 use arbiter_x_table::design::{HEIGHT, is_compact};
 use arbiter_x_table::games::{Entry, Game};
+use arbiter_x_table::packs::{self, Needs, PackSource};
 
 const ME: PlayerId = PlayerId(0);
 const BOT: PlayerId = PlayerId(1);
@@ -124,13 +130,40 @@ struct Rows {
 /// Lantern Duel for a program's list of games (`arbiter_x_table::games!`).
 pub const ENTRY: Duel = Duel;
 
-/// How each host opens Lantern Duel: it needs no pack and no file.
+/// How each host opens Lantern Duel.
 pub struct Duel;
 
+/// The pack it needs, beside the program: its cards and the deck both players play.
+const PACK: &str = "lantern.axpak";
+
+/// The packs that come with the program, and this crate's own in a program run where it was built.
+fn shipped() -> Vec<PathBuf> {
+	let mut places = packs::beside_program();
+	if !packs::has(&places, None, RULESET, PackKind::Cards) {
+		places.extend(packs::in_checkout(&LanternDuel::packs_here()));
+	}
+	places
+}
+
+/// The game with these packs.
+fn rules(packs: &[PackSource]) -> Result<LanternDuel, String> {
+	let (list, troubles) = CardList::read(packs)?;
+	for trouble in &troubles {
+		arbiter_x_table::note(trouble);
+	}
+	Ok(LanternDuel::new(list))
+}
+
+/// The game with the packs beside the program and those the player installed.
+fn found(user_dir: Option<&Path>) -> Result<LanternDuel, String> {
+	let shelf = Shelf::read(&shipped(), user_dir, RULESET)?;
+	rules(&shelf.packs())
+}
+
 static GAME: Game = Game {
-	id: "lantern",
+	id: RULESET,
 	name: "Lantern Duel",
-	line: "A small duel of units, spells and Shields: the example game. It needs no pack.",
+	line: "A small duel of units, spells and Shields: the example game.",
 };
 
 /// Lantern Duel's look: a pine-dark table lit by paper lanterns, copper frames, one amber
@@ -165,6 +198,10 @@ impl Entry for Duel {
 		&GAME
 	}
 
+	fn kernel(&self) -> arbiter_x_table::about::Library {
+		arbiter_x_kernel_lantern::version_info()
+	}
+
 	fn libraries(&self) -> Vec<arbiter_x_table::about::Library> {
 		vec![
 			version_info(),
@@ -177,6 +214,35 @@ impl Entry for Duel {
 		&LANTERN_DUSK
 	}
 
+	fn pack_file(&self) -> Option<&'static str> {
+		Some(PACK)
+	}
+
+	fn needs(&self) -> Option<Needs> {
+		Some(Needs {
+			ruleset: RULESET,
+			kind: PackKind::Cards,
+		})
+	}
+
+	fn shipped(&self) -> Vec<PathBuf> {
+		shipped()
+	}
+
+	fn reads(&self, packs: &[PackSource]) -> Result<(), String> {
+		// Decks alone wait for their cards.
+		let cards = |pack: &PackSource| {
+			(pack.manifest::<arbiter_x_pack::Unread>()).map(|head| head.kind == PackKind::Cards)
+		};
+		for pack in packs {
+			if cards(pack)? {
+				let (_, troubles) = CardList::read(packs)?;
+				return troubles.into_iter().next().map_or(Ok(()), Err);
+			}
+		}
+		Ok(())
+	}
+
 	#[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
 	fn desktop_main(&self, args: Vec<String>) -> Result<(), String> {
 		desktop_main(args)
@@ -184,25 +250,35 @@ impl Entry for Duel {
 
 	#[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
 	fn desktop_open(&self, _args: Vec<String>) -> Result<Box<dyn Client>, String> {
+		let seed = arbiter_x_table::platform::entropy() % 10_000;
 		Ok(Box::new(Table::new(
-			arbiter_x_table::platform::entropy() % 10_000,
+			found(arbiter_x_table::user_dir().as_deref())?,
+			seed,
 		)))
 	}
 
 	#[cfg(not(target_arch = "wasm32"))]
 	fn phone_open(
 		&self,
-		_files: &std::path::Path,
-		_shipped: &mut dyn FnMut() -> Result<std::path::PathBuf, String>,
+		_files: &Path,
+		_shipped: &mut dyn FnMut() -> Result<PathBuf, String>,
 	) -> Result<Box<dyn Client>, String> {
+		let seed = arbiter_x_table::platform::entropy() % 10_000;
 		Ok(Box::new(Table::new(
-			arbiter_x_table::platform::entropy() % 10_000,
+			found(arbiter_x_table::user_dir().as_deref())?,
+			seed,
 		)))
 	}
 
 	#[cfg(target_arch = "wasm32")]
-	fn web_open(&self, _pack: Vec<u8>, seed: u32) -> Result<Box<dyn Client>, String> {
-		Ok(Box::new(Table::new(u64::from(seed))))
+	fn web_open(&self, pack: Vec<u8>, seed: u32) -> Result<Box<dyn Client>, String> {
+		// The page's one file may hold the packs of several games.
+		let files = arbiter_x_pack::read_zip_from("the page's packs", std::io::Cursor::new(pack))?;
+		let mut packs = arbiter_x_pack::split_packs("the page's packs", files, |_| Origin::Memory);
+		packs.retain(|pack| {
+			(pack.manifest::<arbiter_x_pack::Unread>()).is_ok_and(|head| head.ruleset == RULESET)
+		});
+		Ok(Box::new(Table::new(rules(&packs)?, u64::from(seed))))
 	}
 }
 
@@ -238,11 +314,11 @@ pub struct Table {
 }
 
 impl Table {
-	pub fn new(seed: u64) -> Table {
+	pub fn new(rules: LanternDuel, seed: u64) -> Table {
 		Table {
 			text: Text::new(),
-			engine: Self::deal(seed),
-			bot: bot(HARD, seed),
+			bot: bot(&rules, HARD, seed),
+			engine: Self::deal(rules, seed),
 			hard: true,
 			seed,
 			width: 1600.0,
@@ -264,8 +340,8 @@ impl Table {
 		}
 	}
 
-	fn deal(seed: u64) -> Engine<LanternDuel> {
-		match Engine::new(LanternDuel, Setup, seed, Policy::solo()) {
+	fn deal(rules: LanternDuel, seed: u64) -> Engine<LanternDuel> {
+		match Engine::new(rules, Setup, seed, Policy::solo()) {
 			Ok(engine) => engine,
 			Err(never) => match never {},
 		}
@@ -273,7 +349,7 @@ impl Table {
 
 	fn again(&mut self) {
 		self.seed += 1;
-		self.engine = Self::deal(self.seed);
+		self.engine = Self::deal(self.engine.rules().clone(), self.seed);
 		self.new_bot();
 		self.held = None;
 		self.stage.clear();
@@ -282,7 +358,15 @@ impl Table {
 	}
 
 	fn new_bot(&mut self) {
-		self.bot = bot(if self.hard { HARD } else { EASY }, self.seed);
+		self.bot = bot(
+			self.engine.rules(),
+			if self.hard { HARD } else { EASY },
+			self.seed,
+		);
+	}
+
+	fn card_of(&self, kind: Kind) -> &Card {
+		self.engine.rules().card(kind)
 	}
 
 	fn over(&self) -> Option<PlayerId> {
@@ -418,7 +502,9 @@ impl Table {
 					};
 					// A unit aims from where it now stands, a spell from its player.
 					let (from, start) = match place(Target::Unit(card.id)) {
-						Some(stands) if card.kind.is_unit() => (Spot::Card(card.id), stands),
+						Some(stands) if !self.card_of(card.kind).spell => {
+							(Spot::Card(card.id), stands)
+						}
 						_ => (Spot::Plate(player), plate(player)),
 					};
 					(
@@ -500,7 +586,7 @@ impl Table {
 					let units = state.seat(ME).field.len();
 					let ghost = self
 						.kind_of(id)
-						.filter(|kind| kind.is_unit())
+						.filter(|kind| !self.card_of(*kind).spell)
 						.and_then(|_| self.row(units + 1, rows.my_field).pop());
 					(Some(self.mat(&rows, ME)), ghost)
 				}
@@ -526,7 +612,7 @@ impl Table {
 		}
 		// A Guard closes its player to attacks: the plate says why.
 		let mut refused = Vec::new();
-		let guarded = |unit: &Unit| unit.card.kind.card().guard;
+		let guarded = |unit: &Unit| self.card_of(unit.card.kind).guard;
 		if attack && state.seat(BOT).field.iter().any(guarded) {
 			refused.push((
 				self.plate_rect(&rows, BOT),
@@ -554,7 +640,10 @@ impl Table {
 
 	fn narrate(&self, event: &Event) -> Option<String> {
 		let who = |player: PlayerId| if player == ME { "You" } else { "The bot" };
-		let name = |id: ObjectId| self.kind_of(id).map_or("a card", |kind| kind.card().name);
+		let name = |id: ObjectId| {
+			self.kind_of(id)
+				.map_or("a card", |kind| &*self.card_of(kind).name)
+		};
 		let aim = |target: Target| match target {
 			Target::Player(ME) => "you".to_string(),
 			Target::Player(_) => "the bot".to_string(),
@@ -566,7 +655,7 @@ impl Table {
 			Event::Drew {
 				player: ME,
 				card: Some(card),
-			} => format!("You drew {}.", card.kind.card().name),
+			} => format!("You drew {}.", self.card_of(card.kind).name),
 			Event::Played {
 				player,
 				card,
@@ -575,10 +664,10 @@ impl Table {
 				Some(target) => format!(
 					"{} played {} on {}.",
 					who(player),
-					card.kind.card().name,
+					self.card_of(card.kind).name,
 					aim(target)
 				),
-				None => format!("{} played {}.", who(player), card.kind.card().name),
+				None => format!("{} played {}.", who(player), self.card_of(card.kind).name),
 			},
 			Event::Attacked {
 				player,
@@ -593,7 +682,7 @@ impl Table {
 			Event::Died { owner, card } => format!(
 				"{} {} died.",
 				if owner == ME { "Your" } else { "The bot's" },
-				card.kind.card().name
+				self.card_of(card.kind).name
 			),
 			Event::Shielded {
 				player: ME,
@@ -876,7 +965,7 @@ impl Table {
 		}
 		hold.draw_label(&self.text, canvas, self.width, |drop| match drop.what {
 			Choice::Attack { .. } => Cow::Borrowed("Attack"),
-			_ => Cow::Owned(format!("Play {}", kind.card().name)),
+			_ => Cow::Owned(format!("Play {}", self.card_of(kind).name)),
 		});
 	}
 
@@ -927,7 +1016,7 @@ impl Table {
 	}
 
 	fn card(&self, canvas: &Canvas, rect: Rect, kind: Kind, look: Shown) {
-		let card = kind.card();
+		let card = self.card_of(kind);
 		let scale = rect.width() / arbiter_x_kit_card::sizes::CARD_HAND_W;
 		let shape = rounded(rect, arbiter_x_kit_card::sizes::RADIUS_CARD_HAND * scale);
 		shadow(canvas, shape, 8.0, 4.0, 0.35);
@@ -987,7 +1076,7 @@ impl Table {
 		);
 		self.text.draw(
 			canvas,
-			card.name,
+			&card.name,
 			Rect::from_xywh(
 				rect.left + 34.0 * scale,
 				rect.top + 7.0 * scale,
@@ -1004,7 +1093,7 @@ impl Table {
 		let (word, ink) = if look.damage > 0 {
 			(format!("{} damage", look.damage), theme::danger_ink())
 		} else {
-			(Self::word(kind), arbiter_x_kit_card::theme::INK_TAG)
+			(Self::word(card), arbiter_x_kit_card::theme::INK_TAG)
 		};
 		Self::sacrifice(canvas, rect, card.sacrifice, scale);
 		self.text.draw(
@@ -1042,8 +1131,7 @@ impl Table {
 	}
 
 	/// What a card does, in a word or two.
-	fn word(kind: Kind) -> String {
-		let card = kind.card();
+	fn word(card: &Card) -> String {
 		let word = match card.effect {
 			Some(cards::Effect::Damage { aim, .. }) if card.spell => match aim {
 				Aim::Unit => "To a unit",
@@ -1131,15 +1219,14 @@ impl Table {
 	}
 
 	/// A card in full, as one line.
-	fn describe(kind: Kind) -> String {
-		let card = kind.card();
+	fn describe(card: &Card) -> String {
 		let mut line = format!("{} · {} Energy", card.name, card.cost);
 		if !card.spell {
 			line.push_str(&format!(" · Strength {}", card.strength));
 		}
 		if !card.text.is_empty() {
 			line.push_str(" · ");
-			line.push_str(card.text);
+			line.push_str(&card.text);
 		}
 		line
 	}
@@ -1163,11 +1250,11 @@ impl Table {
 			None => None,
 		};
 		if let Some(kind) = shown {
-			return Self::describe(kind);
+			return Self::describe(self.card_of(kind));
 		}
 		let held = self.held.as_ref().and_then(|(id, hold)| {
 			let kind = self.kind_of(*id)?;
-			Some((kind.card().name, hold))
+			Some((&self.card_of(kind).name, hold))
 		});
 		match held {
 			Some((name, hold)) if !hold.aim => format!("Drop {name} on your field."),
@@ -1555,7 +1642,9 @@ fn desktop_main(mut args: Vec<String>) -> Result<(), String> {
 			}
 		}
 	}
-	let mut table = Table::new(seed);
+	// A screenshot is the same for everyone: it reads none of the player's packs.
+	let user_dir = shot.is_none().then(arbiter_x_table::user_dir).flatten();
+	let mut table = Table::new(found(user_dir.as_deref())?, seed);
 	table.hard = hard;
 	table.new_bot();
 	let Some(shot) = shot else {
@@ -1564,7 +1653,7 @@ fn desktop_main(mut args: Vec<String>) -> Result<(), String> {
 		});
 	};
 	table.still = true;
-	let mut stand_in = bot(HARD, seed + 1);
+	let mut stand_in = bot(table.engine.rules(), HARD, seed + 1);
 	for _ in 0..after {
 		while table.bot_plays() {}
 		if !table.my_turn() {
@@ -1810,9 +1899,9 @@ mod tests {
 	/// table, by a drag one game and by taps the next, and the phone's shape draws.
 	#[test]
 	fn games_play_by_drags_and_taps() {
-		let mut table = Table::new(3);
+		let mut table = Table::new(LanternDuel::here(), 3);
 		table.still = true;
-		let mut stand_in = bot(EASY, 5);
+		let mut stand_in = bot(table.engine.rules(), EASY, 5);
 		for game in 0..4 {
 			let taps = game % 2 == 1;
 			let mut answers = 0;
@@ -1869,7 +1958,7 @@ mod tests {
 	/// A card let go nowhere goes back, and what happens is shown: cards glide, damage rises.
 	#[test]
 	fn a_change_is_animated() {
-		let mut table = Table::new(3);
+		let mut table = Table::new(LanternDuel::here(), 3);
 		let playable = table
 			.legal()
 			.into_iter()
@@ -1935,7 +2024,7 @@ mod tests {
 	/// until it lands; the turn is stamped on the player's field.
 	#[test]
 	fn a_card_drawn_flies_to_the_hand() {
-		let mut table = Table::new(3);
+		let mut table = Table::new(LanternDuel::here(), 3);
 		table.apply(ME, Choice::EndTurn);
 		while !table.my_turn() && table.over().is_none() {
 			table.last_move -= BOT_PACE;

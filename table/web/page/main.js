@@ -362,12 +362,13 @@ const call = (() => {
 
 async function main() {
 	// `?game=ID` opens one game; a link to a deck and a page on a public site open the game
-	// that has the packs. Another game is opened with no pack.
+	// that has the pictures. The one file of packs holds those of every game here.
 	const game = hosted ? packed : params.get("game") ?? (params.get("deck") ? packed : "");
-	const packless = !packFile || (game !== "" && game !== packed);
+	const packless = !packFile;
+	const pictured = !packless && artFile !== "" && (game === "" || game === packed);
 	// The pack and the art are asked for at once, with the module: three downloads side by side.
 	const packAsked = packless ? null : fetchBytes(packFile);
-	const artAsked = packless || !artFile ? null : fetchBytes(artFile);
+	const artAsked = pictured ? fetchBytes(artFile) : null;
 	// Compiled once, here: the bots' worker is handed the same compiled module.
 	let compiled = null;
 	try {
@@ -402,11 +403,11 @@ async function main() {
 		if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 	}
 	say("Loading the card art…");
-	const art = packless ? null : await artAsked;
+	const art = await artAsked;
 	if (art) {
 		addArt(app, art);
 		fetchArt(app);
-	} else if (!packless) {
+	} else if (pictured) {
 		document.getElementById("art").hidden = false;
 	}
 	document.getElementById("art-button").onclick = async () => {

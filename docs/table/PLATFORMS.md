@@ -65,7 +65,7 @@ as it was. A game that is a repository of its own follows, by its own tags and i
 
 | Command | What it makes |
 | --- | --- |
-| `ax.py table desktop` | The play folder of this system: `~/Desktop/AxTable/AxTable-VERSION-windows` (or `-linux`, `-macos`), with the program, each game's packs (`ID.axpak`) and its art pack when it is built. The build before it is renamed and built over. `--universal` on a Mac: both architectures. |
+| `ax.py table desktop` | The play folder of this system: `~/Desktop/AxTable/AxTable-VERSION-windows` (or `-linux`, `-macos`), with the program, each game's packs in `packs/ID/` (`ID.axpak`, which it needs, the files that add to it, and its art pack when it is built). The build before it is renamed and built over. `--universal` on a Mac: both architectures. |
 | `ax.py table ship [--install]` | On a Mac, every local build in `~/Desktop/AxTable`: `AxTable-X.Y.Z-macos/AxTable.app` (universal, ad hoc signature), `AxTable-X.Y.Z-web/`, `AxTable-X.Y.Z.apk`, `AxTable-X.Y.Z-ios.app`. Older builds of those names go to the Trash. `--install` puts the APK on the phone `AX_PHONE` names, or the only one connected. |
 | `ax.py table export-web` | A self-contained web folder with `serve.py`. |
 | `ax.py table release-web` | The page for a public site (`table/web/README.md`, `table/web/DEPLOY.md`). |
@@ -127,7 +127,7 @@ How it is made (no Gradle, no Android Studio project):
   (`table/android/res/xml/backup_rules.xml` up to Android 11, `data_extraction_rules.xml` for
   backup and device transfer after): the player's files in `decks/` (settings, decks, kept
   games, the running game) go along; the packs copied out of the APK into internal storage
-  (each game's `ID.axpak` and `ID.art.axpak`: tens of MB, over the 25 MB a backup holds, which
+  (each game's `ID.axpak`, the others of its files and `ID-arts.axpak`: tens of MB, over the 25 MB a backup holds, which
   would stop it; the build writes their names in the two rule files), the installed packs (`decks/packs`, installed again from their files), what a game
   downloads again by itself (its `BACKUP_SKIP`: the pictures it fetched) and the log stay behind.
 - **Start without black**: the window theme (`table/android/res/values*/styles.xml`, `AxTable`)
@@ -293,7 +293,7 @@ What differs from the desktop, all below the host:
   before the canvas scale and words showed gaps.
 - **Packs**: fetched by the page from the local server, or picked from the player's files:
   the packs of the game the build wrote on the page (`ID.axpak`; art packs in it are used
-  too) and its private art pack (`ID.art.axpak`, `WebApp::add_art`, which adds to the art
+  too) and its private art pack (`ID-arts.axpak`, `WebApp::add_art`, which adds to the art
   already loaded). Neither is compiled in or published. A page whose games have no pack
   asks for none.
 - **The player's decks**: in the browser's local storage (`axtable:decks/<name>.txt`), saved,

@@ -65,13 +65,13 @@ class ArtPacks(unittest.TestCase):
 		with tempfile.TemporaryDirectory() as vTemp:
 			vPicture = Path(vTemp) / "ann.jpg"
 			vPicture.write_bytes(b"picture")
-			vOut = Path(vTemp) / "out" / "mygame.art.axpak"
+			vOut = Path(vTemp) / "out" / "mygame-arts.axpak"
 			vCards = {"b": {"url": "https://art.example/b.png", "artist": None}, "a": {"file": "art/a.jpg", "artist": "Mira"}}
 			ARTPACK.write(vOut, [
 				(ARTPACK.manifest("one", "One", "mygame", "Private.", ["mygame"]), ARTPACK.index(vCards, missing=["c"]), {"art/a.jpg": vPicture}),
 				(ARTPACK.manifest("two", "Two", "mygame", "Private."), ARTPACK.index({}), {"icons/x.svg": "<svg/>"}),
 			])
-			self.assertEqual([vFile.name for vFile in vOut.parent.iterdir()], ["mygame.art.axpak"])
+			self.assertEqual([vFile.name for vFile in vOut.parent.iterdir()], ["mygame-arts.axpak"])
 			with zipfile.ZipFile(vOut) as vZip:
 				self.assertEqual(vZip.namelist(), ["one.arts/manifest.json", "one.arts/index.json", "one.arts/art/a.jpg",
 					"two.arts/manifest.json", "two.arts/index.json", "two.arts/icons/x.svg"])
@@ -120,7 +120,7 @@ class Art(unittest.TestCase):
 
 	def build(self, temp, with_art, built=True, links=True):
 		vTemp = Path(temp)
-		vGame = type("Game", (), {"ID": "x", "NAME": "X", "ART": "x.art.axpak",
+		vGame = type("Game", (), {"ID": "x", "NAME": "X", "ART": "x-arts.axpak",
 			"ART_BUILT": vTemp / "built.axpak", "ART_LINKS": vTemp / "links.axpak"})()
 		if built:
 			vGame.ART_BUILT.write_bytes(b"art" * 10)
@@ -135,7 +135,7 @@ class Art(unittest.TestCase):
 				BUILD.copy_art(vOut, [vGame])
 		finally:
 			BUILD.ARTFUL, BUILD.WITH_ART = vKept
-		vFile = vOut / "x.art.axpak"
+		vFile = vOut / "x-arts.axpak"
 		return vFile.read_bytes() if vFile.is_file() else None
 
 	def test_a_play_folder_takes_the_art_pack(self):
@@ -151,6 +151,75 @@ class Art(unittest.TestCase):
 	def test_without_an_art_pack_the_addresses_go(self):
 		with tempfile.TemporaryDirectory() as vTemp:
 			self.assertEqual(self.build(vTemp, True, built=False), b"links")
+
+
+class Packs(unittest.TestCase):
+	"""Where a build puts the files of each game's packs."""
+
+	def game(self, id):
+		vGame = type("Game", (), {"ID": id, "NAME": id, "PACK": f"{id}.axpak", "PACKS": Path("data"),
+			"BASE": ("cards", "decks"), "EXTRAS": {f"{id}-more.axpak": ("more",)}})()
+		vGame.build_tools = lambda run: None
+		vGame.zip_packs = lambda run, folders, out: out.write_text(" ".join(f.name for f in folders))
+		return vGame
+
+	def build(self, folder, games, held, **how):
+		vKept, BUILD.PACKED = BUILD.PACKED, games
+		try:
+			BUILD.zip_packs(folder, held, **how)
+		finally:
+			BUILD.PACKED = vKept
+		return {f.relative_to(folder).as_posix(): f.read_text() for f in Path(folder).rglob("*") if f.is_file()}
+
+	def test_each_game_has_its_folder_in_a_play_folder(self):
+		vOne, vTwo = self.game("one"), self.game("two")
+		with tempfile.TemporaryDirectory() as vTemp:
+			(Path(vTemp) / "one.axpak").write_text("from an older build")
+			vBoth = self.build(vTemp, [vOne, vTwo], [vOne, vTwo], apart=True)
+			self.assertEqual(vBoth, {
+				"packs/one/one.axpak": "cards decks", "packs/one/one-more.axpak": "more",
+				"packs/two/two.axpak": "cards decks", "packs/two/two-more.axpak": "more"})
+			# A game the program no longer holds goes, folder and all.
+			self.assertEqual(sorted(self.build(vTemp, [vOne, vTwo], [vTwo], apart=True)),
+				["packs/two/two-more.axpak", "packs/two/two.axpak"])
+			self.assertFalse((Path(vTemp) / "packs" / "one").exists())
+
+	def test_they_are_side_by_side_on_a_phone(self):
+		vOne, vTwo = self.game("one"), self.game("two")
+		with tempfile.TemporaryDirectory() as vTemp:
+			self.build(vTemp, [vOne, vTwo], [vOne, vTwo])
+			self.assertEqual(sorted(self.build(vTemp, [vOne, vTwo], [vOne])), ["one-more.axpak", "one.axpak"])
+
+	def test_a_page_fetches_one_file(self):
+		vOne = self.game("one")
+		with tempfile.TemporaryDirectory() as vTemp:
+			self.assertEqual(self.build(vTemp, [vOne], [vOne], whole=True), {"one.axpak": "cards decks more"})
+
+	def test_a_page_of_several_games_fetches_one_file_too(self):
+		vOne, vTwo = self.game("one"), self.game("two")
+
+		def zipped(run, folders, out):
+			with zipfile.ZipFile(out, "w") as vZip:
+				for vFolder in folders:
+					vZip.writestr(f"{out.name.split('.')[0]}.{vFolder.name}/manifest.json", "{}")
+		vOne.zip_packs = vTwo.zip_packs = zipped
+		vKept, BUILD.PACKED = BUILD.PACKED, [vOne, vTwo]
+		try:
+			with tempfile.TemporaryDirectory() as vTemp:
+				BUILD.zip_packs(vTemp, [vOne, vTwo], whole=True)
+				self.assertEqual([f.name for f in Path(vTemp).iterdir()], [BUILD.PAGE_PACK])
+				with zipfile.ZipFile(Path(vTemp) / BUILD.PAGE_PACK) as vZip:
+					self.assertEqual(len(vZip.namelist()), 6)
+		finally:
+			BUILD.PACKED = vKept
+
+	def test_the_example_games_packs_are_zipped_whole(self):
+		vGame = next(g for g in BUILD.GAMES if g.ID == "lantern")
+		with tempfile.TemporaryDirectory() as vTemp:
+			BUILD.zip_packs(vTemp, [vGame])
+			with zipfile.ZipFile(Path(vTemp) / vGame.PACK) as vZip:
+				self.assertIn("lantern.cards/manifest.json", vZip.namelist())
+				self.assertIn("lantern-starter.decks/decks/starter.txt", vZip.namelist())
 
 
 class Audit(unittest.TestCase):

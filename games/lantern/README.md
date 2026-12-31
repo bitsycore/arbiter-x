@@ -1,8 +1,8 @@
 # Lantern Duel: the example game
 
 A small two-player card game on the Arbiter X kernel. It shows what a game owes the kernel
-and the client, in as few lines as a real game allows. Its cards are written in Rust: it has
-no pack and no data file, so it plays with nothing beside the program.
+and the client, in as few lines as a real game allows. Its cards and its deck are data, in
+packs: AxTable offers it only where its card list is.
 
 ## The rules
 
@@ -52,13 +52,35 @@ with a Sacrifice carries a cracked Energy disc under its cost for each Energy it
 
 ```
 games/lantern/engine/          arbiter-x-kernel-lantern
-	src/cards.rs               the thirteen cards and the deck
+	src/cards.rs               what a card is, and the card list and the deck read from packs
 	src/lib.rs                 the state, the one decision, the rules (impl Ruleset)
 	src/bot.rs                 the bot: the kernel's search and how good a state is
 	tests/games.rs             whole games (they end, replay, hide what they must), then each rule
+games/lantern/data/packs/      lantern.axpak, unzipped: what a build zips
+	lantern.cards/             the thirteen cards (cards/base.json)
+	lantern-starter.decks/     the deck both players play (decks/starter.txt)
 games/lantern/client/          arbiter-x-table-lantern: its table in AxTable, on the card layer (table/kit-card)
 	src/lib.rs                 the table (a Client) and ENTRY, what AxTable's shell asks of a game
 ```
+
+## Its packs
+
+`lantern.axpak` is the file the game needs. A card is a line of JSON:
+
+```json
+{"id": "archer", "name": "Ember Archer", "cost": 3, "strength": 2,
+ "effect": {"damage": {"amount": 2, "aim": "unit"}}, "text": "When it enters, ..."}
+```
+
+- `cost`, `sacrifice`, `strength` (a unit's, 1 or more), `guard`, `swift`, `spell`; `effect` is
+  `damage` (`aim`: `unit`, `player` or `any`), `draw` or `heal`.
+- A deck list has 30 cards, a line for each (`4 Lantern Scout`). The first one that reads is
+  played by both; with none, the cards in turn until there are 30.
+- Another pack of kind `cards` with `"ruleset": "lantern"` adds its cards. One that does not
+  read, or repeats a card, is left out alone.
+
+The files are JSON, which every program reads: YAML is for packs large enough to want comments,
+and a game's tool writes it as JSON when it zips them.
 
 ## What a game owes the kernel
 
@@ -76,6 +98,9 @@ One type implements `arbiter_x_kernel::Ruleset` (`LanternDuel`):
   never on the real one, so a bot cannot cheat.
 - `validate` checks the state: each player still has its 30 cards.
 
+`LanternDuel` holds the card list; the state names a card by its place in it (`Kind`), so a state
+stays small to copy and to hash.
+
 The kernel then gives strict play, the journal, replay, undo and bots that search. The bot
 (`bot.rs`) is the kernel's `SearchBot` with one thing of the game's: `Worth`, a score for a
 state (life and Shields, units, cards in hand, Energy). Its two levels are data (`EASY`, `HARD`).
@@ -88,6 +113,9 @@ python3 ax.py table desktop                          # AxTable, which asks for a
 target/gui/release/AxTable --game lantern          # straight to it
 cd table && cargo run --release -p arbiter-x-table-desktop   # AxTable with Lantern Duel alone
 ```
+
+A program run from this folder reads the packs in `data/packs`; anywhere else it needs
+`packs/lantern/lantern.axpak` beside it, which a build writes.
 
 `ax.py table desktop` writes the program with every game found in `games/`; the programs in
 `table/` (`desktop`, `web`, `android`, `ios`) are what it starts from, and hold Lantern Duel

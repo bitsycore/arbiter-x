@@ -28,7 +28,7 @@ arbiter-x/
 ├─ pack/                    arbiter-x-pack            the pack container: manifest, folders, zipped *.axpak
 ├─ scenario/                arbiter-x-scenario        rules tests written as data: expectations, snapshots, rule coverage
 ├─ games/
-│  ├─ lantern/              arbiter-x-kernel-lantern  Lantern Duel: a small game with its cards in code (README inside)
+│  ├─ lantern/              arbiter-x-kernel-lantern  Lantern Duel: a small game with its cards in a pack (README inside)
 │  └─ <id>/                 a game with a repository of its own, cloned here (below)
 ├─ play/                    arbiter-x-play            what any client needs below its screen: files, saves, a match, a bot's thread
 ├─ table/                   arbiter-x-table           the graphical client's shell, no game in it (its own workspace)

@@ -1,0 +1,8 @@
+{
+	"format": 3,
+	"kind": "cards",
+	"id": "lantern",
+	"name": "Lantern Duel",
+	"version": "1.0.0",
+	"ruleset": "lantern"
+}

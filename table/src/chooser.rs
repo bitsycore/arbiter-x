@@ -1,7 +1,8 @@
 //! The first screen of a build that holds several games: one panel a game, and the one
 //! chosen takes the window (`Client::next`). A game may go back to it (`games::choice`). A game
 //! whose base pack is not here is not on it: a pack is installed here, for whichever game it
-//! is for, and the packs of each are listed and removed on a page. Its About says what the
+//! is for, and the packs of each are listed and removed on a page. Under the games is the version
+//! of every game's rules in the program, also of those not offered. Its About says what the
 //! program is built from.
 
 use crate::text::Look;
@@ -34,6 +35,8 @@ const MARGIN: f32 = 24.0;
 /// The words over the panels, and the line under them.
 const HEAD_H: f32 = 150.0;
 const FOOT_H: f32 = 60.0;
+/// A line of the games' versions, at the window's bottom.
+const VERSION_H: f32 = 20.0;
 const ABOUT_W: f32 = 560.0;
 const PACKS_W: f32 = 760.0;
 /// The packs' list: a game's name, a pack, and around them.
@@ -90,6 +93,8 @@ pub struct Chooser {
 	/// The pointer on the panels (the kit's input), and the panel the arrows went to.
 	input: Input<Hit>,
 	keyed: Option<usize>,
+	/// The versions under the games, line by line.
+	versions: Vec<String>,
 	page: Page,
 	/// The packs of every game, as they were when their page was opened or last changed.
 	packs: Vec<Group>,
@@ -111,7 +116,7 @@ pub struct Chooser {
 
 impl Chooser {
 	pub fn new(games: Choices) -> Chooser {
-		Chooser {
+		let mut chooser = Chooser {
 			text: Text::new(),
 			games,
 			width: 1600.0,
@@ -121,6 +126,7 @@ impl Chooser {
 			heading: Scene::new(),
 			input: Input::default(),
 			keyed: None,
+			versions: Vec::new(),
 			page: Page::Games,
 			packs: Vec::new(),
 			removing: None,
@@ -132,7 +138,9 @@ impl Chooser {
 			quit: false,
 			fullscreen: false,
 			switched: false,
-		}
+		};
+		chooser.versions = chooser.versions();
+		chooser
 	}
 
 	/// In a window already full screen, or not.
@@ -254,6 +262,7 @@ impl Chooser {
 			self.games = games;
 			self.keyed = None;
 		}
+		self.versions = self.versions();
 		if self.page == Page::Packs {
 			self.packs = packs::listed();
 		}
@@ -484,6 +493,31 @@ impl Chooser {
 		}
 	}
 
+	/// The version of each game's rules in this program, and of the kernel under them all: as many
+	/// on a line as the window holds.
+	fn versions(&self) -> Vec<String> {
+		let mut each: Vec<String> = (crate::games::entries().iter())
+			.map(|entry| {
+				let without = if packs::offered(*entry) {
+					""
+				} else {
+					" (no pack)"
+				};
+				format!("{} v{}{without}", entry.game().name, entry.kernel().1)
+			})
+			.collect();
+		each.push(format!("AxKernel v{}", arbiter_x_kernel::version_info().1));
+		let most = if is_compact(self.width) { 1 } else { 4 };
+		each.chunks(most).map(|line| line.join("  ·  ")).collect()
+	}
+
+	/// Where these lines start: at the window's bottom, or under panels that reach it.
+	fn versions_top(&self, panels: &[Rect]) -> f32 {
+		let under = panels.last().map_or(0.0, |panel| panel.bottom) + FOOT_H;
+		let deep = self.versions.len() as f32 * VERSION_H + 16.0;
+		under.max(self.height - deep)
+	}
+
 	/// The ways to the other pages, at the top right.
 	fn draw_ways(&self, kit: &Ui<Hit>) {
 		let needy = (crate::games::entries().iter()).any(|entry| entry.needs().is_some());
@@ -529,6 +563,7 @@ impl Client for Chooser {
 		if (width, height) != (self.width, self.height) {
 			self.width = width;
 			self.height = height;
+			self.versions = self.versions();
 			self.frame = Rect::from_wh(width, height);
 			self.text.forget_layers();
 		}
@@ -592,10 +627,17 @@ impl Client for Chooser {
 			}
 		}
 		let panels = self.panels();
-		let deep = panels.last().map_or(0.0, |panel| panel.bottom) + FOOT_H;
+		let foot = self.versions_top(&panels);
+		let deep = foot + self.versions.len() as f32 * VERSION_H + 16.0;
 		let view = Rect::from_wh(self.width, self.height);
 		kit.scroll(Hit::List, view, deep, |_| {
 			self.draw_games(&kit, canvas, &panels);
+			let area = Rect::from_xywh(MARGIN, foot, self.width - 2.0 * MARGIN, deep - foot);
+			let mut lines = Cut::column(area, 0.0);
+			for line in &self.versions {
+				let look = look::note().color(theme::ink_muted()).center();
+				kit.text(lines.take(VERSION_H), line, look);
+			}
 		});
 		if self.picked.is_none() {
 			self.draw_ways(&kit);
@@ -837,6 +879,14 @@ mod tests {
 		let folder = player("base");
 		let mut chooser = first_screen();
 		assert_eq!(names(&chooser), ["Fine", "Broken"], "it lacks its pack");
+		// What the program plays each game with is said, also of the one not offered.
+		let kernel = arbiter_x_kernel::version_info().1;
+		let versions = |packed: &str| {
+			format!(
+				"Fine v1.2.3  ·  Broken v0.1.0  ·  Packed v2.0.0{packed}  ·  AxKernel v{kernel}"
+			)
+		};
+		assert_eq!(chooser.versions, [versions(" (no pack)")]);
 
 		// An extra without its base: kept and listed, the game still absent.
 		let extra = pack(&folder, ("extra", "decks", "packed"));
@@ -851,6 +901,7 @@ mod tests {
 		let base = pack(&folder, ("base", "cards", "packed"));
 		chooser.files_opened(vec![base]);
 		assert_eq!(names(&chooser), ["Fine", "Broken", "Packed"]);
+		assert_eq!(chooser.versions, [versions("")]);
 		let rows: Vec<&Row> = chooser.rows().collect();
 		assert_eq!(rows.len(), 2);
 		assert!(rows[0].about.contains("Required") && !rows[0].trouble);

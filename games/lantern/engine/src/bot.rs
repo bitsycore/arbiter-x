@@ -7,17 +7,17 @@ use arbiter_x_kernel::search::{AsListed, Budget, Evaluator, Level, SearchBot, WI
 use crate::{LanternDuel, State, other};
 
 /// A state's worth: life and Shields, units on the field, cards in hand, Energy.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct Worth;
+#[derive(Debug, Clone)]
+pub struct Worth(LanternDuel);
 
 impl Worth {
-	fn side(state: &State, player: PlayerId) -> [i32; 4] {
+	fn side(&self, state: &State, player: PlayerId) -> [i32; 4] {
 		let seat = state.seat(player);
 		let board: i32 = seat
 			.field
 			.iter()
 			.map(|unit| {
-				let strength = i32::from(unit.card.kind.card().strength);
+				let strength = i32::from(self.0.card(unit.card.kind).strength);
 				// What it deals, and what it still takes to kill it.
 				strength * 6 + (strength - i32::from(unit.damage)) * 4
 			})
@@ -42,8 +42,8 @@ impl Evaluator<LanternDuel> for Worth {
 	}
 
 	fn terms(&self, state: &State, player: PlayerId) -> Vec<(&'static str, i32)> {
-		let mine = Self::side(state, player);
-		let theirs = Self::side(state, other(player));
+		let mine = self.side(state, player);
+		let theirs = self.side(state, other(player));
 		["life", "board", "cards", "energy"]
 			.into_iter()
 			.zip(mine.into_iter().zip(theirs))
@@ -72,7 +72,7 @@ pub const HARD: Level = level("hard", 2_000, 0);
 /// The bot of Lantern Duel.
 pub type Bot = SearchBot<LanternDuel, Worth, AsListed>;
 
-/// A bot of that level.
-pub fn bot(level: Level, seed: u64) -> Bot {
-	SearchBot::new(Worth, AsListed, level, seed)
+/// A bot of that level, for a game with these cards.
+pub fn bot(rules: &LanternDuel, level: Level, seed: u64) -> Bot {
+	SearchBot::new(Worth(rules.clone()), AsListed, level, seed)
 }

@@ -53,6 +53,8 @@ import axgames  # noqa: E402
 GAMES = axgames.found()
 PACKED = [g for g in GAMES if hasattr(g, "PACK")]
 ARTFUL = [g for g in GAMES if hasattr(g, "ART")]
+# The packs of a browser's page that holds several games.
+PAGE_PACK = "packs.axpak"
 GUI_TARGET = ROOT / "target" / "gui"
 # The profile of every build that leaves the machine (table/Cargo.toml: whole-program
 # optimization, one code unit, no symbols).
@@ -269,19 +271,68 @@ def shell_version():
 	return f"{vBase}+{vCommits}-{vBranch}-{vHash}{vDirty}"
 
 
-def zip_packs(folder, games):
-	"""The packs of each game of `games` (the ones the program holds) in `folder`, zipped
-	into its one file, built with its own tools. Another game's file there is removed."""
+def pack_files(game):
+	"""The files a game's packs are shipped in, each with its packs' folders: the one it needs
+	(PACK, from BASE), then the others (EXTRAS)."""
+	return {n: [Path(game.PACKS) / p for p in vNames]
+		for n, vNames in {game.PACK: game.BASE, **game.EXTRAS}.items()}
+
+
+def game_folder(folder, game, apart):
+	"""Where a build keeps a game's packs: in `folder`, or `apart`, in its own there."""
+	return Path(folder) / "packs" / game.ID if apart else Path(folder)
+
+
+def page_pack(games):
+	"""The one file of packs a page with these games fetches: the game's own, or PAGE_PACK for
+	several; none when no game has packs."""
+	vPacked = [g for g in games if hasattr(g, "PACK")]
+	return PAGE_PACK if len(vPacked) > 1 else vPacked[0].PACK if vPacked else None
+
+
+def merge_packs(files, out):
+	"""The zips `files` as one, `out`; they are removed."""
+	vNew = Path(f"{out}.new")
+	with zipfile.ZipFile(vNew, "w", zipfile.ZIP_DEFLATED) as vAll:
+		for vFile in files:
+			with zipfile.ZipFile(vFile) as vZip:
+				for vName in vZip.namelist():
+					vAll.writestr(vName, vZip.read(vName))
+	remove(*files)
+	os.replace(vNew, out)
+
+
+def zip_packs(folder, games, whole=False, apart=False):
+	"""The packs of each game of `games` (the ones the program holds) in `folder`, built with
+	its own tools, in their files (`pack_files`). `whole`: all in one, for a browser's page,
+	which fetches one (`page_pack`). `apart`: in a folder for each game
+	(`game_folder`). Another game's files there are removed."""
 	folder = Path(folder)
 	folder.mkdir(parents=True, exist_ok=True)
 	for vGame in PACKED:
+		vFiles = pack_files(vGame)
+		if whole:
+			vFiles = {n: [] for n in vFiles} | {vGame.PACK: [p for vFrom in vFiles.values() for p in vFrom]}
+		vPlace = game_folder(folder, vGame, apart)
+		if apart or vGame not in games:
+			remove(*(folder / n for n in vFiles))
 		if vGame not in games:
-			remove(folder / vGame.PACK)
+			if apart:
+				remove(vPlace)
 			continue
+		vPlace.mkdir(parents=True, exist_ok=True)
 		vGame.build_tools(run)
-		vNew = folder / f"{vGame.PACK}.new"
-		vGame.zip_packs(run, vNew)
-		os.replace(vNew, folder / vGame.PACK)
+		for vName, vFrom in vFiles.items():
+			if not vFrom:
+				remove(vPlace / vName)
+				continue
+			vNew = vPlace / f"{vName}.new"
+			vGame.zip_packs(run, vFrom, vNew)
+			os.replace(vNew, vPlace / vName)
+	if whole:
+		remove(folder / PAGE_PACK)
+		if page_pack(games) == PAGE_PACK:
+			merge_packs([folder / g.PACK for g in games if hasattr(g, "PACK")], folder / PAGE_PACK)
 
 
 # False for a build to give away (--no-art): never the art pack, the pack of image addresses
@@ -291,14 +342,16 @@ WITH_ART = True
 LINKS_MAX = 2_000_000
 
 
-def copy_art(folder, games, link=False):
+def copy_art(folder, games, link=False, apart=False):
 	"""The art pack of each game of `games` beside its packs, when it was built; else the
 	pack of image addresses, with which the client can fetch each image when the player
 	allows it. A build to give away (--no-art) never takes the art pack: the pack of
 	addresses, written first when it is missing. Another game's file there is removed."""
 	folder = Path(folder)
 	for vGame in ARTFUL:
-		vTarget = folder / vGame.ART
+		vTarget = game_folder(folder, vGame, apart) / vGame.ART
+		if apart:
+			remove(folder / vGame.ART)
 		if vGame not in games:
 			remove(vTarget)
 			continue
@@ -446,7 +499,7 @@ def program(kind, only=None):
 
 def game_files():
 	"""The names of the files the games add to a build."""
-	return [g.PACK for g in PACKED] + [g.ART for g in ARTFUL]
+	return [n for g in PACKED for n in pack_files(g)] + [g.ART for g in ARTFUL] + [PAGE_PACK]
 
 
 def backup_lines(files, skipped):
@@ -463,10 +516,12 @@ def mark_page(out, games, hosted):
 	(ART_HOST), and `data-hosted` on a public page; under the
 	page's own notice, the notice of each game held (NOTICE); in a public page's manifest,
 	what its game says of itself (ABOUT)."""
-	vPacked = next((g for g in games if hasattr(g, "PACK")), None)
+	# The one whose pictures the page shows, where there is one.
+	vPacked = next((g for g in games if hasattr(g, "ART")), None)
+	vPacked = vPacked or next((g for g in games if hasattr(g, "PACK")), None)
 	vBody = "<body"
 	if vPacked:
-		vBody += f' data-game="{vPacked.ID}" data-pack="{vPacked.PACK}"'
+		vBody += f' data-game="{vPacked.ID}" data-pack="{page_pack(games)}"'
 		if hasattr(vPacked, "ART"):
 			vBody += f' data-art="{vPacked.ART}"'
 		if hasattr(vPacked, "ART_HOST"):
@@ -525,8 +580,8 @@ def desktop(folder, universal):
 	else:
 		desktop_native(vPrograms)
 	vGames = held("desktop")
-	zip_packs(vPacks, vGames)
-	copy_art(vPacks, vGames)
+	zip_packs(vPacks, vGames, apart=True)
+	copy_art(vPacks, vGames, apart=True)
 	if MACOS:
 		mac_app(vApp)
 		listing(vOut, vPrograms, vPacks)
@@ -777,7 +832,7 @@ def web(serve, port, hosted=False):
 			"table/web/page/manifest.webmanifest", "table/assets/icon/icon.png", "table/assets/icon/icon-192.png"):
 		shutil.copy2(ROOT / vFile, vOut)
 	vGames = held("web", vHosted)
-	zip_packs(vOut, vGames)
+	zip_packs(vOut, vGames, whole=True)
 	mark_page(vOut, vGames, hosted)
 	if hosted:
 		# Never the art pack: the addresses of the card images, the backs and the icons.

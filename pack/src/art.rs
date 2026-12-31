@@ -134,7 +134,8 @@ impl Arts {
 		}
 	}
 
-	/// Adds the art packs at `path`: a zip, a pack folder, or a folder of both. Packs of
+	/// Adds the art packs at `path`: a zip, a pack folder, or a folder of both, those in a folder
+	/// there for each game too. Packs of
 	/// another kind are passed over. Returns how many were added.
 	pub fn add_path(&mut self, path: &Path) -> Result<usize, String> {
 		let label = path.display().to_string();
@@ -152,12 +153,25 @@ impl Arts {
 		}
 		let entries = std::fs::read_dir(path).map_err(wrong)?;
 		let mut inside: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
-		inside.retain(|inner| {
+		inside.sort();
+		let is_pack = |inner: &Path| {
 			inner.join(MANIFEST_BUILT).exists()
 				|| inner.is_file() && inner.extension().is_some_and(|end| end == PACK_EXTENSION)
-		});
-		inside.sort();
-		inside.iter().map(|inner| self.add_path(inner)).sum()
+		};
+		let mut added = 0;
+		for inner in inside {
+			if is_pack(&inner) {
+				added += self.add_path(&inner)?;
+			} else if let Ok(entries) = std::fs::read_dir(&inner) {
+				let mut packs: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+				packs.retain(|path| is_pack(path));
+				packs.sort();
+				for pack in packs {
+					added += self.add_path(&pack)?;
+				}
+			}
+		}
+		Ok(added)
 	}
 
 	/// Adds the art packs of a zip in memory (a browser has no files); `label` says what it is.

@@ -108,7 +108,7 @@ mod tests {
 
 	/// A game after `steps` choices, the first legal one each time.
 	fn game(steps: usize, policy: Policy) -> Game {
-		let mut game = Engine::new(LanternDuel, Setup, 5, policy).unwrap();
+		let mut game = Engine::new(LanternDuel::here(), Setup, 5, policy).unwrap();
 		for _ in 0..steps {
 			let player = asked(&game);
 			let choice = game.legal_choices(player).remove(0);

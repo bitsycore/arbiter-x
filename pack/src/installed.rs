@@ -1,7 +1,8 @@
-//! The packs of a game, wherever they are: those that come with the program, and those the
-//! player installed from a file into `packs/` in their folder (beside their decks and settings,
-//! kept by updates). The folder holds the packs of every game: a game asks for the ones of its
-//! ruleset, and never reads another's.
+//! The packs of a game, wherever they are. Two places are looked into in the same way: the
+//! program's folder and the player's (beside their decks and settings, kept by updates). Each
+//! has `packs/`, with a folder for each game (`packs/mygame/`); every pack there is found, whatever
+//! its file is called, and so is one left directly in `packs/` or beside the program. A pack's
+//! manifest says whose it is: a game asks for those of its ruleset, and never reads another's.
 //!
 //! A pack to install is a stranger's file: what it holds is checked and limited before anything
 //! is written, and nothing is ever written or removed outside `packs/`.
@@ -13,8 +14,8 @@ use crate::{
 	pack_name, read_packs, split_packs,
 };
 
-/// The folder of installed packs, inside the player's folder.
-pub const USER_PACKS: &str = "packs";
+/// The folder of packs, beside the program and in the player's folder.
+pub const PACKS: &str = "packs";
 
 /// What a pack to install may hold: its files, their bytes in all, and how many packs one file
 /// or folder brings.
@@ -27,9 +28,24 @@ const MOST_DEPTH: usize = 8;
 const MANIFEST_BYTES: u64 = 1 << 20;
 const MOST_LETTERS: usize = 120;
 
-/// Where installed packs go for the player whose files are in `user_dir`.
+/// Where the packs of every game are for the player whose files are in `user_dir`.
 pub fn user_packs(user_dir: &Path) -> PathBuf {
-	user_dir.join(USER_PACKS)
+	user_dir.join(PACKS)
+}
+
+/// Where the packs of `game` (its ruleset) are installed.
+pub fn game_packs(user_dir: &Path, game: &str) -> PathBuf {
+	user_packs(user_dir).join(game)
+}
+
+/// Where packs are in a program's folder: each `*.axpak` in it, then its `packs/`.
+pub fn beside(folder: &Path) -> Vec<PathBuf> {
+	let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+	let mut places: Vec<PathBuf> = entries.map(|entry| entry.path()).collect();
+	places.retain(|path| is_zip(path) && !hidden(path));
+	places.sort();
+	places.extend([folder.join(PACKS)].into_iter().filter(|dir| dir.is_dir()));
+	places
 }
 
 // ==================
@@ -71,26 +87,37 @@ impl Item {
 }
 
 /// The files and folders of packs at `place`: itself when it is a zip or a pack's folder, else
-/// what is directly in it, folders first. Only the manifests are read; a place that is not
-/// there holds nothing.
+/// what is directly in it, folders first, and in the folders there that are no pack (a game's).
+/// Only the manifests are read; a place that is not there holds nothing.
 pub fn items(place: &Path) -> Vec<Item> {
 	if place.is_file() || has_manifest(place) {
 		return vec![item(place)];
 	}
-	let Ok(entries) = std::fs::read_dir(place) else {
+	let mut found = Vec::new();
+	for path in inside(place) {
+		if path.is_file() || has_manifest(&path) {
+			found.push(item(&path));
+		} else {
+			found.extend(inside(&path).iter().map(|path| item(path)));
+		}
+	}
+	found.retain(|item| !item.packs.is_empty() || item.trouble.is_some());
+	found
+}
+
+/// The zips and the folders directly in `dir`, sorted.
+fn inside(dir: &Path) -> Vec<PathBuf> {
+	let Ok(entries) = std::fs::read_dir(dir) else {
 		return Vec::new();
 	};
 	let mut inside: Vec<PathBuf> = entries.flatten().map(|entry| entry.path()).collect();
+	inside.retain(|path| !hidden(path) && (path.is_dir() || is_zip(path)));
 	// As the names of the files in them are sorted.
 	inside.sort_by_cached_key(|path| {
 		let zipped = path.is_file();
 		(zipped, format!("{}/", path.display()))
 	});
-	(inside.iter())
-		.filter(|path| !hidden(path) && (path.is_dir() || is_zip(path)))
-		.map(|path| item(path))
-		.filter(|item| !item.packs.is_empty() || item.trouble.is_some())
-		.collect()
+	inside
 }
 
 fn is_zip(path: &Path) -> bool {
@@ -265,8 +292,8 @@ pub struct Shelf {
 impl Shelf {
 	/// The packs for the game `ruleset`: at `places`, which come with the program, then those
 	/// installed in `user_dir`. Another game's are passed over by their manifests alone. A
-	/// place that is not there holds none; one that comes with the program and does not read
-	/// is an error.
+	/// place that is not there holds none. Of two that come with the program under one name, the
+	/// later is kept; when none of them reads, why not is an error.
 	pub fn read(
 		places: &[PathBuf],
 		user_dir: Option<&Path>,
@@ -274,11 +301,18 @@ impl Shelf {
 	) -> Result<Shelf, String> {
 		let mut shelf = Shelf::default();
 		for item in places.iter().flat_map(|place| items(place)) {
-			if let Some(error) = &item.trouble {
-				return Err(error.clone());
+			shelf.troubles.extend(item.trouble.clone());
+			match read_item(&item, ruleset) {
+				Ok(packs) => shelf.shipped.extend(packs),
+				Err(error) => shelf.troubles.push(error),
 			}
-			shelf.shipped.extend(read_item(&item, ruleset)?);
 		}
+		if shelf.shipped.is_empty()
+			&& let Some(error) = shelf.troubles.first()
+		{
+			return Err(error.clone());
+		}
+		shelf.shipped = each_once(std::mem::take(&mut shelf.shipped));
 		for item in user_dir.iter().flat_map(|dir| items(&user_packs(dir))) {
 			shelf.troubles.extend(item.trouble.clone());
 			match read_item(&item, ruleset) {
@@ -291,19 +325,24 @@ impl Shelf {
 
 	/// All of them, each name once: a later one takes the place of the one before.
 	pub fn packs(self) -> Vec<PackSource> {
-		let mut all: Vec<(String, PackSource)> = Vec::new();
-		for pack in self.shipped.into_iter().chain(self.installed) {
-			let Ok(manifest) = pack.manifest::<crate::Unread>() else {
-				continue;
-			};
-			let name = pack_name(&manifest);
-			match all.iter_mut().find(|(known, _)| *known == name) {
-				Some((_, place)) => *place = pack,
-				None => all.push((name, pack)),
-			}
-		}
-		all.into_iter().map(|(_, pack)| pack).collect()
+		each_once(self.shipped.into_iter().chain(self.installed))
 	}
+}
+
+/// Packs, each name (`id.kind`) once: a later one takes the place of the one before.
+fn each_once(packs: impl IntoIterator<Item = PackSource>) -> Vec<PackSource> {
+	let mut all: Vec<(String, PackSource)> = Vec::new();
+	for pack in packs {
+		let Ok(manifest) = pack.manifest::<crate::Unread>() else {
+			continue;
+		};
+		let name = pack_name(&manifest);
+		match all.iter_mut().find(|(known, _)| *known == name) {
+			Some((_, place)) => *place = pack,
+			None => all.push((name, pack)),
+		}
+	}
+	all.into_iter().map(|(_, pack)| pack).collect()
 }
 
 /// The packs of `item` for the game `ruleset`; its files are only read when it has some.
@@ -321,8 +360,8 @@ fn read_item(item: &Item, ruleset: &str) -> Result<Vec<PackSource>, String> {
 // MARK: Install and remove
 // ==================
 
-/// Copies a pack file (`*.axpak`) or a pack folder into the player's `packs/` once all of it is
-/// fit to be: whole, within the limits, and taken by its game (`takes`, asked with a ruleset and
+/// Copies a pack file (`*.axpak`) or a pack folder into the player's `packs/`, in the folder of
+/// its game (of the first, for a file with packs of several), once all of it is fit to be: whole, within the limits, and taken by its game (`takes`, asked with a ruleset and
 /// its packs in the file: why not, else nothing). One of the same file name is replaced, and
 /// so is an installed one whose packs are all in the new one. Returns what it holds, for a
 /// message.
@@ -347,9 +386,24 @@ pub fn install(
 		takes(game, packs).map_err(|error| unplaced(source, &error))?;
 	}
 
-	let root = user_packs(user_dir);
+	let known = items(&user_packs(user_dir));
+	let Some((game, _)) = games.first() else {
+		return Err(unplaced(source, "no pack in it"));
+	};
+	let placed = place(source, &game_packs(user_dir, game))?;
+	for item in known {
+		if item.path != placed && item.within(&names) {
+			remove_any(&item.path)?;
+		}
+	}
+	Ok(said.join(", "))
+}
+
+/// Copies a pack into the folder `root`, in the place of the one of its file name. Returns where
+/// it is.
+fn place(source: &Path, root: &Path) -> Result<PathBuf, String> {
 	let at = |path: &Path, error: std::io::Error| format!("{}: {error}", path.display());
-	std::fs::create_dir_all(&root).map_err(|error| at(&root, error))?;
+	std::fs::create_dir_all(root).map_err(|error| at(root, error))?;
 	let target = root.join(file_name(source)?);
 	if (target.canonicalize().ok()).is_some_and(|same| source.canonicalize().ok() == Some(same)) {
 		return Err("already installed".into());
@@ -378,12 +432,7 @@ pub fn install(
 		return Err(at(&target, error));
 	}
 	remove_any(&old)?;
-	for item in items(&root) {
-		if item.path != target && item.within(&names) {
-			remove_any(&item.path)?;
-		}
-	}
-	Ok(said.join(", "))
+	Ok(target)
 }
 
 /// The packs in `source`, read whole, or why it is not to be installed.
@@ -436,7 +485,9 @@ fn check(source: &Path) -> Result<Vec<PackSource>, String> {
 		let manifest = manifest.map_err(|error| unplaced(source, &error))?;
 		let plain = |letter: char| letter.is_ascii_alphanumeric() || "-_.".contains(letter);
 		for id in [&manifest.id, &manifest.ruleset] {
-			if id.is_empty() || id.len() > MOST_LETTERS || !id.chars().all(plain) {
+			// Its game's id names a folder: `..` would be the one above.
+			let named = !id.is_empty() && !id.starts_with('.') && id.len() <= MOST_LETTERS;
+			if !named || !id.chars().all(plain) {
 				return Err(not(&format!("{id:?} is not the id of a pack")));
 			}
 		}
@@ -480,13 +531,10 @@ fn file_name(source: &Path) -> Result<String, String> {
 
 /// Deletes an installed file or folder; anything outside the player's `packs/` is refused.
 pub fn remove(user_dir: &Path, item: &Path) -> Result<(), String> {
-	let root = user_packs(user_dir);
-	let named = item.file_name().is_some();
-	let inside = item.parent().is_some_and(|parent| {
-		let real = |path: &Path| path.canonicalize().ok();
-		parent == root || (real(parent).is_some() && real(parent) == real(&root))
-	});
-	if !named || !inside {
+	let real = |path: &Path| path.canonicalize().ok();
+	let is_it = |known: &Item| known.path == item || real(&known.path) == real(item);
+	let named = item.file_name().is_some() && real(item).is_some();
+	if !named || !items(&user_packs(user_dir)).iter().any(is_it) {
 		return Err("only installed packs can be removed".into());
 	}
 	remove_any(item)
@@ -526,8 +574,8 @@ fn copy_any(from: &Path, to: &Path) -> Result<(), String> {
 // MARK: Where a pack is
 // ==================
 
-/// The installed item (a `*.axpak` or a pack folder directly in `packs/`) a pack was read from,
-/// given the label it was read with (`…/packs/name.axpak/inner`); none for a pack that came
+/// The installed item (a `*.axpak` or a pack folder in `packs/`) a pack was read from,
+/// given the label it was read with (`…/packs/mygame/name.axpak/inner`); none for a pack that came
 /// with the program.
 pub fn installed_item(user_dir: &Path, label: &str) -> Option<PathBuf> {
 	let root = user_packs(user_dir);
@@ -536,8 +584,14 @@ pub fn installed_item(user_dir: &Path, label: &str) -> Option<PathBuf> {
 		let canonical = root.canonicalize().ok()?;
 		label.strip_prefix(canonical).ok()
 	})?;
-	let first = rest.components().next()?;
-	Some(root.join(first))
+	let mut found = root;
+	for part in rest.components() {
+		found.push(part);
+		if found.is_file() || has_manifest(&found) {
+			return Some(found);
+		}
+	}
+	None
 }
 
 /// The file a pack label names (`…/all.axpak/one.cards` -> `…/all.axpak`; a pack folder is its
@@ -647,9 +701,14 @@ mod tests {
 		heads.map(|head: Manifest| head.id).collect()
 	}
 
-	/// Nothing was written for the player: no folder, or an empty one.
+	/// Nothing is there for the player: no file in any folder of `packs/`, and none beside it.
 	fn untouched(user: &Path) -> bool {
-		std::fs::read_dir(user_packs(user)).map_or(true, |mut inside| inside.next().is_none())
+		let mut files = 0;
+		let _ = walk(user, &mut |_, _| {
+			files += 1;
+			Ok(())
+		});
+		files == 0
 	}
 
 	#[test]
@@ -666,7 +725,7 @@ mod tests {
 		.expect("installed");
 		// What the second game cannot read in its own pack is no trouble of the first, and
 		// neither is a file that is no pack at all.
-		let theirs = user_packs(&user).join("two/cards/broken.yaml");
+		let theirs = game_packs(&user, "second").join("two/cards/broken.yaml");
 		std::fs::write(theirs, [0xff, 0xfe]).expect("written");
 		std::fs::write(user_packs(&user).join("junk.axpak"), "junk").expect("written");
 		let shelf = Shelf::read(&[], Some(&user), "first").expect("read");
@@ -724,6 +783,7 @@ mod tests {
 		let head = ("manifest.json", good.as_str());
 		let newer = json("good", "game", 99);
 		let named = json("../good", "game", 3);
+		let above = json("good", "..", 3);
 		let twice: Vec<(String, String)> = (0..=MOST_PACKS)
 			.map(|count| (format!("{count}/manifest.json"), json("good", "game", 3)))
 			.collect();
@@ -758,6 +818,10 @@ mod tests {
 				"../good",
 			),
 			(
+				folder.zip("above.axpak", &[("manifest.json", &above)]),
+				"\"..\"",
+			),
+			(
 				folder.zip("broken.axpak", &[("manifest.json", "{")]),
 				"manifest.json",
 			),
@@ -779,6 +843,66 @@ mod tests {
 	}
 
 	#[test]
+	fn packs_are_found_beside_the_program_and_in_the_folder_of_their_game() {
+		let folder = Folder::new("places");
+		std::fs::create_dir_all(folder.at("packs/game")).expect("a folder");
+		let head = |id: &str| json(id, "game", 3);
+		folder.zip("beside.axpak", &[("manifest.json", &head("beside"))]);
+		folder.zip("packs/loose.axpak", &[("manifest.json", &head("loose"))]);
+		folder.zip("packs/game/own.axpak", &[("manifest.json", &head("own"))]);
+		// What is not zipped is a pack as well, and so is a file of several, unzipped.
+		folder.pack("packs/plain.cards", ("plain", "cards", "game"), "1");
+		folder.pack("packs/game/more.cards", ("more", "cards", "game"), "1");
+		folder.pack("packs/game/some.decks", ("some", "decks", "game"), "1");
+		folder.pack("packs/game/art.arts", ("art", "arts", "game"), "1");
+		folder.pack(
+			"packs/game/all/bots.knowledges",
+			("bots", "knowledges", "game"),
+			"1",
+		);
+		// A folder beside the program is none of these places.
+		folder.pack("elsewhere", ("elsewhere", "cards", "game"), "1");
+
+		let mut found = ids(&Shelf::read(&beside(&folder.0), None, "game")
+			.expect("read")
+			.shipped);
+		found.sort();
+		let all = [
+			"art", "beside", "bots", "loose", "more", "own", "plain", "some",
+		];
+		assert_eq!(found, all);
+		assert!(beside(&folder.at("nowhere")).is_empty());
+		assert!(has(&beside(&folder.0), None, "game", PackKind::Knowledges));
+	}
+
+	#[test]
+	fn a_broken_file_beside_the_program_leaves_the_others() {
+		let folder = Folder::new("half");
+		std::fs::write(folder.at("broken.axpak"), "junk").expect("written");
+		let read = || Shelf::read(&beside(&folder.0), None, "game");
+		assert!(read().is_err(), "nothing else to play with");
+		folder.zip("good.axpak", &[("manifest.json", &json("good", "game", 3))]);
+		let shelf = read().expect("the good one");
+		assert_eq!(ids(&shelf.shipped), ["good"]);
+		assert_eq!(shelf.troubles.len(), 1, "{:?}", shelf.troubles);
+	}
+
+	#[test]
+	fn a_file_for_several_games_is_installed_once() {
+		let folder = Folder::new("several");
+		let user = folder.at("user");
+		let (one, two) = (json("one", "first", 3), json("two", "second", 3));
+		let both = [("one/manifest.json", &*one), ("two/manifest.json", &*two)];
+		install(&user, &folder.zip("both.axpak", &both), anyone).expect("installed");
+		assert!(has(&[], Some(&user), "first", PackKind::Cards));
+		assert!(has(&[], Some(&user), "second", PackKind::Cards));
+		let there = items(&user_packs(&user));
+		assert_eq!(there.len(), 1);
+		remove(&user, &there[0].path).expect("removed");
+		assert!(untouched(&user));
+	}
+
+	#[test]
 	fn a_text_past_the_limit_is_refused() {
 		let mut long = std::io::repeat(b'a');
 		assert!(crate::read_text(&mut long, 1000).is_err());
@@ -794,7 +918,7 @@ mod tests {
 		let zip = folder.zip("pack.zip", &[("manifest.json", &head)]);
 		install(&user, &zip, anyone).expect("installed");
 		assert!(has(&[], Some(&user), "game", PackKind::Cards));
-		assert!(user_packs(&user).join("pack.axpak").exists());
+		assert!(game_packs(&user, "game").join("pack.axpak").exists());
 	}
 
 	#[test]
@@ -803,13 +927,14 @@ mod tests {
 		let user = folder.at("user");
 		let shipped = folder.pack("base", ("base", "cards", "game"), "1");
 		install(&user, &shipped, anyone).expect("installed");
-		let installed = user_packs(&user).join("base");
+		let installed = game_packs(&user, "game").join("base");
 		let again = install(&user, &installed, anyone);
 		assert_eq!(again.expect_err("itself"), "already installed");
 		for other in [
 			shipped.clone(),
 			user.clone(),
 			user_packs(&user),
+			game_packs(&user, "game"),
 			user_packs(&user).join(".."),
 			installed.join("cards"),
 		] {

@@ -23,8 +23,8 @@ The page holds one game: the one whose `ax_game.py` says `HOSTED`. The folder ho
 | `manifest.webmanifest`, `icon-192.png`, `sw.js` | What lets a browser install the page as an app (the browser's own menu; on an iPhone, Share then "Add to Home Screen"). `sw.js` is the page's service worker: it asks the server first for every file, so a new build shows at once, and answers from its last copy only when the server can't be reached. It needs HTTPS and must be served from the page's own folder. |
 | `bot.js` | The page's worker: the bots think there, on their own thread. It loads `pkg/` a second time. Without it the page still works; the bots then think on the page, which stops while they do. |
 | `pkg/axtable.js`, `pkg/axtable_bg.wasm` | The client, with that one game. |
-| `GAME.axpak` | The game's packs (`PACK`). |
-| `GAME.art.axpak` | The game's pack of image addresses (`ART`, from `ART_LINKS`). **No card image.** |
+| `GAME.axpak` | All the game's packs but the pictures, in one file (`PACK`). |
+| `GAME-arts.axpak` | The game's pack of image addresses (`ART`, from `ART_LINKS`). **No card image.** |
 
 The command fails if the art pack is larger than 2 MB: a full art pack must never go
 online. Never deploy `target/web` or an `export-web` folder: those hold it.

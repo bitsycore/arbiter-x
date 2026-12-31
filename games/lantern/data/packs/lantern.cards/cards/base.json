@@ -1,0 +1,15 @@
+[
+	{"id": "scout", "name": "Lantern Scout", "cost": 1, "strength": 1},
+	{"id": "gatekeeper", "name": "Gatekeeper", "cost": 2, "strength": 3, "guard": true, "text": "Guard: units must attack your units, not you."},
+	{"id": "lamplighter", "name": "Lamplighter", "cost": 2, "strength": 2, "effect": {"draw": 1}, "text": "When it enters, draw a card."},
+	{"id": "rider", "name": "Dusk Rider", "cost": 3, "strength": 3, "swift": true, "text": "Swift: may attack the turn it is played."},
+	{"id": "archer", "name": "Ember Archer", "cost": 3, "strength": 2, "effect": {"damage": {"amount": 2, "aim": "unit"}}, "text": "When it enters, deal 2 damage to an enemy unit."},
+	{"id": "keeper", "name": "Hearth Keeper", "cost": 3, "strength": 3, "effect": {"heal": 2}, "text": "When it enters, gain 2 life."},
+	{"id": "giant", "name": "Hill Giant", "cost": 5, "strength": 6},
+	{"id": "warden", "name": "Stone Warden", "cost": 3, "sacrifice": 2, "strength": 7, "guard": true, "text": "Sacrifice 2. Guard: units must attack your units, not you."},
+	{"id": "spark", "name": "Spark", "cost": 1, "spell": true, "effect": {"damage": {"amount": 2, "aim": "unit"}}, "text": "Deal 2 damage to an enemy unit."},
+	{"id": "firebolt", "name": "Firebolt", "cost": 3, "spell": true, "effect": {"damage": {"amount": 3, "aim": "player"}}, "text": "Deal 3 damage to the other player."},
+	{"id": "lightning", "name": "Lightning", "cost": 4, "spell": true, "effect": {"damage": {"amount": 4, "aim": "any"}}, "text": "Deal 4 damage to an enemy unit or to the other player."},
+	{"id": "insight", "name": "Insight", "cost": 2, "spell": true, "effect": {"draw": 2}, "text": "Draw 2 cards."},
+	{"id": "bargain", "name": "Dark Bargain", "cost": 1, "sacrifice": 1, "spell": true, "effect": {"draw": 3}, "text": "Sacrifice 1. Draw 3 cards."}
+]

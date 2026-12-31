@@ -1,6 +1,6 @@
 [package]
 name = "arbiter-x-kernel-lantern"
-description = "Lantern Duel: a small two-player card game on the Arbiter X kernel, the example of how a game plugs in. Its cards are written in Rust: no pack, no data file."
+description = "Lantern Duel: a small two-player card game on the Arbiter X kernel, the example of how a game plugs in. Its cards and its deck are data, read from its packs."
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 arbiter-x-kernel.workspace = true
+arbiter-x-pack.workspace = true
 serde.workspace = true
 
 [lints]

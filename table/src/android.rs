@@ -24,7 +24,9 @@ fn run() -> Result<(), String> {
 	let to = files.clone();
 	crate::run_phone(files, move || {
 		for entry in crate::games::entries() {
-			for name in entry.pack_file().into_iter().chain(entry.art_file()) {
+			let extras = entry.extra_files().iter().copied();
+			let files = entry.pack_file().into_iter().chain(entry.art_file());
+			for name in files.chain(extras) {
 				unpack_asset(name, &to.join(name));
 			}
 		}

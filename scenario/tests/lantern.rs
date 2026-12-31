@@ -6,7 +6,7 @@ use arbiter_x_scenario::{Expect, find, snapshot, unmet};
 use serde_json::json;
 
 fn game() -> Engine<LanternDuel> {
-	Engine::new(LanternDuel, Setup, 7, Policy::solo()).expect("setup cannot fail")
+	Engine::new(LanternDuel::here(), Setup, 7, Policy::solo()).expect("setup cannot fail")
 }
 
 fn expect(value: serde_json::Value) -> Expect {

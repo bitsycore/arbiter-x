@@ -27,7 +27,7 @@ arbiter-x/
 ├─ play/                arbiter-x-play            what any client needs below its screen: files, saves, a bot's thread
 ├─ scenario/            arbiter-x-scenario        rules tests written as data: expectations, snapshots, coverage
 ├─ games/
-│  ├─ lantern/engine/   arbiter-x-kernel-lantern  Lantern Duel: a small game, its cards in code
+│  ├─ lantern/engine/   arbiter-x-kernel-lantern  Lantern Duel: a small game, its cards in a pack
 │  └─ <id>/             a game with a repository of its own, cloned here (ignored by this
 │                       one): its workspaces (rules, bots, tools; its table) and its data
 ├─ relay/server/        arbiter-x-relay-server    AxRelay (`axrelay`): the relay
@@ -230,9 +230,13 @@ What a pack's files mean is each game's. `B` is what a game's packs require of i
 (the names of the effects and keywords its cards use, say), so a pack that needs something
 the engine lacks is told so. The card format is the game's.
 
+A game needs one file, `ID.axpak`: its card list (`ID.cards`), usually with its starter decks
+(`ID-starter.decks`). Every other file adds to it: decks, pictures, what bots know, more cards.
+Where they are found: `docs/table/CODE.md` section 2.
+
 ## 10. How a game plugs in
 
-`games/lantern/` is the example: Lantern Duel, thirteen cards written in Rust, no pack
+`games/lantern/` is the example: Lantern Duel, thirteen cards in a pack
 (`games/lantern/README.md`). One type implements `Ruleset`; the kernel then gives strict
 play, the journal, replay, undo and a searching bot (the game adds an `Evaluator`).
 `docs/kernel/BUILD_YOUR_OWN_GAME.md` lists what to write.

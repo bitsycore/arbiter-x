@@ -116,15 +116,23 @@ pub fn locate(name: &str) -> PathBuf {
 	if here.exists() {
 		return here;
 	}
-	// Next to the program, or in a macOS app's Resources (the program is in Contents/MacOS).
-	let beside = std::env::current_exe()
-		.ok()
-		.and_then(|exe| exe.parent().map(Path::to_path_buf));
-	beside
-		.into_iter()
-		.flat_map(|dir| [dir.join(name), dir.join("../Resources").join(name)])
+	(program_folders().iter())
+		.map(|dir| dir.join(name))
 		.find(|path| path.exists())
 		.unwrap_or(here)
+}
+
+/// The folder the program is in and, in a macOS app (the program is in Contents/MacOS), its
+/// Resources.
+pub fn program_folders() -> Vec<PathBuf> {
+	let program = std::env::current_exe().ok();
+	let dir = program.as_deref().and_then(Path::parent);
+	let mut folders: Vec<PathBuf> = dir.map(Path::to_path_buf).into_iter().collect();
+	folders.extend(
+		dir.map(|dir| dir.join("../Resources"))
+			.filter(|dir| dir.is_dir()),
+	);
+	folders
 }
 
 use arbiter_x_kit::place::{Canvas, Placement};

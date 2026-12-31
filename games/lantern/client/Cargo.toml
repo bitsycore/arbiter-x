@@ -18,6 +18,7 @@ doctest = false
 arbiter-x-table.workspace = true
 arbiter-x-kernel.workspace = true
 arbiter-x-kernel-lantern = { path = "../engine" }
+arbiter-x-pack.workspace = true
 arbiter-x-kit.workspace = true
 arbiter-x-kit-card.workspace = true
 skia-safe.workspace = true

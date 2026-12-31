@@ -216,20 +216,33 @@ FILE.png --after N --size WxH` the example's table). A phone and the browser ope
 way (`?game=lantern` in the address). Opening a game may fail (a pack it does not read): the
 choice says so and stays.
 
+Under the games, the choice says the version of each game's rules in the program
+(`Entry::kernel`) and the kernel's, with "(no pack)" for a game that is not offered.
+
 **The packs of every game** (`packs.rs`, over `arbiter_x_pack::installed`). A game that cannot be
 played without a pack says which (`Entry::needs`: a kind and a ruleset): its **base pack**, the
-card list, with or without deck lists beside it. It is on the choice only where that pack is,
+card list, with or without deck lists beside it (every game here has one, the example too). It is on the choice only where that pack is,
 beside the program (`Entry::shipped`) or installed; named by `--game` without it, it says what
 it lacks. Any other pack of the ruleset (decks, pictures, what bots know) is an extra: it is
 kept and listed without the base, and of no use until the base comes. On a computer the choice
 is there as soon as the program holds a second game, or one whose pack is missing, since a pack
 can be installed on it: "Install a pack" opens the system's file dialog, and a file dropped on
 the window does the same. The manifest's `ruleset` says which game it is for; the pack is checked
-(`Entry::reads`), copied into `packs/` in the player's folder, and the game is there at once.
-**Packs** lists what each game has, says which pack is required, and removes an installed one once
-the player confirms. The packs of all the games are in one folder: a game reads those of its
-ruleset only (`installed::Shelf`), so a pack of another, or a broken file, never keeps it from
-its own. An installed pack takes the place of the one of the same name (`id.kind`).
+(`Entry::reads`), copied into `packs/RULESET/` in the player's folder, and the game is there at
+once. **Packs** lists what each game has, says which pack is required, and removes an installed
+one once the player confirms. A game reads the packs of its ruleset only (`installed::Shelf`), so
+a pack of another, or a broken file, never keeps it from its own. An installed pack takes the
+place of the one of the same name (`id.kind`).
+
+| Where a pack is found | What is there |
+|---|---|
+| Beside the program | Any `*.axpak`. |
+| `packs/` beside the program | Any `*.axpak` or pack folder, directly in it or in a folder of it. A build puts each game's in `packs/GAME/`. |
+| `packs/` in the player's folder | The same. An install goes to `packs/RULESET/`. |
+
+A pack folder is a pack that is not zipped (`mygame.cards/`, `mygame-starter.decks/`,
+`mygame.arts/`): what makes it one is its manifest, not its name. A file's name says nothing
+either: the manifest does.
 
 A pack to install is a stranger's file: a broken one, one of a newer format, one with a name that
 leaves its folder, a link, or more files, bytes or packs than the limits is refused, and nothing

@@ -32,8 +32,10 @@ NAME may be left out:
 	                was (every commit counts when left out)
 	selfplay(runs)  its long runs (`runs.say`, `runs.step(name, *command)`, `runs.seed`,
 	                `runs.folder`)
-	PACK            the file its packs are zipped into for a client build, with
-	                build_tools(run) and zip_packs(run, out)
+	PACK            the file the packs it needs are zipped into for a client build. PACKS: the
+	                folder of its packs, BASE: the names of those there (its cards, its starter
+	                decks), EXTRAS: the files of the others, each with its packs' names. With
+	                build_tools(run) and zip_packs(run, folders, out)
 	ART, ART_BUILT, ART_LINKS
 	                the art pack's name in a build, and where the built one and the pack of
 	                image addresses are; a build to give away (--no-art) takes the second,

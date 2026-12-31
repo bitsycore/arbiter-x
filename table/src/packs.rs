@@ -9,7 +9,9 @@ use arbiter_x_pack::installed::{self, Item};
 use arbiter_x_pack::{Manifest, PackKind, pack_name};
 
 pub use arbiter_x_pack::PackSource;
-pub use arbiter_x_pack::installed::{file_of, installed_item, remove, tidy, user_packs};
+pub use arbiter_x_pack::installed::{
+	file_of, find, game_packs, has, installed_item, remove, tidy, user_packs,
+};
 
 use crate::games::{Entry, entries};
 
@@ -50,14 +52,31 @@ pub(crate) fn set_shipped(folder: PathBuf) {
 	SHIPPED.set(Some(folder));
 }
 
+/// Where packs are that come with the program, of every game: each `*.axpak` beside it, then its
+/// `packs/` (in a macOS app, those of its Resources too; on a phone, where the app put its files).
+pub fn beside_program() -> Vec<PathBuf> {
+	let folders = match SHIPPED.with_borrow(Clone::clone) {
+		Some(folder) => vec![folder],
+		None => crate::program_folders(),
+	};
+	(folders.iter())
+		.flat_map(|folder| installed::beside(folder))
+		.collect()
+}
+
+/// `folder` of the checkout this program was built from, when it runs from there: a game's own
+/// data, for a program cargo runs. Anywhere else none, so that a game without its packs is not
+/// offered.
+pub fn in_checkout(folder: &Path) -> Option<PathBuf> {
+	let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent()?;
+	let root = root.canonicalize().ok()?;
+	let program = std::env::current_exe().ok()?.canonicalize().ok()?;
+	(program.starts_with(root) && folder.is_dir()).then(|| folder.to_path_buf())
+}
+
 /// Where the packs that come with the program are for this game.
 fn places(entry: &dyn Entry) -> Vec<PathBuf> {
-	match SHIPPED.with_borrow(Clone::clone) {
-		Some(folder) => (entry.pack_file().iter())
-			.map(|file| folder.join(file))
-			.collect(),
-		None => entry.shipped(),
-	}
+	entry.shipped()
 }
 
 /// Whether the game can be played: it needs no pack, or its base pack is here.
@@ -188,12 +207,14 @@ fn group(entry: &dyn Entry, mine: &[Item]) -> Group {
 			.filter(|(path, _, manifest)| is_base(manifest) && Some(path.as_path()) != but)
 			.count()
 	};
-	let has_base = bases(&shipped, None) + bases(&mine, None) > 0;
+	// With several card lists, any one of them is enough.
+	let all_bases = bases(&shipped, None) + bases(&mine, None);
+	let has_base = all_bases > 0;
 
 	let mut rows: Vec<(bool, Row)> = Vec::new();
 	let about = |manifest: &Manifest, whence: &str| {
 		let mut parts = vec![kind_shown(manifest.kind).to_string()];
-		if is_base(manifest) {
+		if is_base(manifest) && all_bases == 1 {
 			parts.push("Required".into());
 		}
 		parts.push(whence.into());

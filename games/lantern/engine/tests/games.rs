@@ -13,7 +13,7 @@ use arbiter_x_kernel_lantern::{
 type Seats = Vec<Box<dyn Decider<LanternDuel>>>;
 
 fn game(seed: u64) -> Engine<LanternDuel> {
-	Engine::new(LanternDuel, Setup, seed, Policy::competitive()).expect("setup cannot fail")
+	Engine::new(LanternDuel::here(), Setup, seed, Policy::competitive()).expect("setup cannot fail")
 }
 
 #[test]
@@ -26,19 +26,30 @@ fn random_games_end_and_replay() {
 		];
 		let result = play_checked(&mut engine, &mut seats, 5_000, 1).expect("a legal game");
 		assert!(result.winner.is_some(), "seed {seed}: no winner");
-		check_replay(&engine, LanternDuel, Setup, seed, Policy::competitive()).expect("replay");
+		check_replay(
+			&engine,
+			LanternDuel::here(),
+			Setup,
+			seed,
+			Policy::competitive(),
+		)
+		.expect("replay");
 	}
 }
 
 #[test]
 fn the_hard_bot_beats_the_easy_one() {
+	let rules = LanternDuel::here();
 	let mut score = PairScore::default();
 	for seed in 0..40 {
 		// The same seed twice, the bots swapping seats.
 		score.add([0, 1].map(|hard| {
 			let mut engine = game(seed);
-			let mut seats: Seats = vec![Box::new(bot(EASY, seed)), Box::new(bot(EASY, seed))];
-			seats[hard] = Box::new(bot(HARD, seed));
+			let mut seats: Seats = vec![
+				Box::new(bot(&rules, EASY, seed)),
+				Box::new(bot(&rules, EASY, seed)),
+			];
+			seats[hard] = Box::new(bot(&rules, HARD, seed));
 			let result = play_checked(&mut engine, &mut seats, 5_000, 1).expect("a legal game");
 			result.winner.map(|winner| winner.index() == hard)
 		}));
@@ -105,22 +116,28 @@ fn a_view_hides_the_other_hand() {
 /// A game at the first player's first decision, both with 6 Energy, for a rule to be tried.
 fn duel() -> (State, GameRng) {
 	let mut rng = GameRng::from_seed(1);
-	let Ok(mut state) = LanternDuel.setup(Setup, &mut rng, &mut Vec::new());
-	LanternDuel.advance(&mut state, &mut rng, &mut Vec::new());
+	let rules = LanternDuel::here();
+	let Ok(mut state) = rules.setup(Setup, &mut rng, &mut Vec::new());
+	rules.advance(&mut state, &mut rng, &mut Vec::new());
 	for seat in &mut state.seats {
 		(seat.energy, seat.energy_max) = (6, 6);
 	}
 	(state, rng)
 }
 
+/// The kind of card of that id.
+fn named(id: &str) -> Kind {
+	LanternDuel::here().list().named(id).expect("a card")
+}
+
 /// A card of that kind in the player's hand, its last card: taken from its deck, or already
 /// held.
-fn give(state: &mut State, player: PlayerId, kind: Kind) -> ObjectId {
+fn give(state: &mut State, player: PlayerId, kind: &str) -> ObjectId {
 	let seat = &mut state.seats[player.index()];
-	let card = match seat.deck.iter().position(|card| card.kind == kind) {
+	let card = match seat.deck.iter().position(|card| card.kind == named(kind)) {
 		Some(at) => seat.deck.remove(at),
 		None => {
-			let at = seat.hand.iter().position(|card| card.kind == kind);
+			let at = seat.hand.iter().position(|card| card.kind == named(kind));
 			seat.hand.remove(at.expect("in the deck or the hand"))
 		}
 	};
@@ -129,7 +146,7 @@ fn give(state: &mut State, player: PlayerId, kind: Kind) -> ObjectId {
 }
 
 /// A unit of that kind on the player's field, ready to attack.
-fn stand(state: &mut State, player: PlayerId, kind: Kind) -> ObjectId {
+fn stand(state: &mut State, player: PlayerId, kind: &str) -> ObjectId {
 	let card = give(state, player, kind);
 	let seat = &mut state.seats[player.index()];
 	let held = seat.hand.pop().expect("just given");
@@ -142,7 +159,7 @@ fn stand(state: &mut State, player: PlayerId, kind: Kind) -> ObjectId {
 }
 
 fn plays(state: &State, player: PlayerId, card: ObjectId) -> Vec<Option<Target>> {
-	LanternDuel
+	LanternDuel::here()
 		.legal_choices(state, player, &Decision::Turn)
 		.into_iter()
 		.filter_map(|choice| match choice {
@@ -157,11 +174,11 @@ fn plays(state: &State, player: PlayerId, card: ObjectId) -> Vec<Option<Target>>
 
 /// A legal answer given: what happened.
 fn answer(state: &mut State, rng: &mut GameRng, player: PlayerId, choice: Choice) -> Vec<Event> {
-	let legal = LanternDuel.legal_choices(state, player, &Decision::Turn);
+	let legal = LanternDuel::here().legal_choices(state, player, &Decision::Turn);
 	assert!(legal.contains(&choice), "{choice:?} is not legal");
 	let mut events = Vec::new();
-	LanternDuel.apply_choice(state, rng, player, choice, &mut events);
-	LanternDuel.advance(state, rng, &mut events);
+	LanternDuel::here().apply_choice(state, rng, player, choice, &mut events);
+	LanternDuel::here().advance(state, rng, &mut events);
 	events
 }
 
@@ -171,13 +188,13 @@ const P2: PlayerId = PlayerId(1);
 #[test]
 fn a_guard_closes_its_player_to_attacks() {
 	let (mut state, _) = duel();
-	let scout = stand(&mut state, P1, Kind::Scout);
-	let firebolt = give(&mut state, P1, Kind::Firebolt);
-	let lightning = give(&mut state, P1, Kind::Lightning);
-	let spark = give(&mut state, P1, Kind::Spark);
-	let theirs = stand(&mut state, P2, Kind::Scout);
+	let scout = stand(&mut state, P1, "scout");
+	let firebolt = give(&mut state, P1, "firebolt");
+	let lightning = give(&mut state, P1, "lightning");
+	let spark = give(&mut state, P1, "spark");
+	let theirs = stand(&mut state, P2, "scout");
 	let attacks = |state: &State| -> Vec<Target> {
-		LanternDuel
+		LanternDuel::here()
 			.legal_choices(state, P1, &Decision::Turn)
 			.into_iter()
 			.filter_map(|choice| match choice {
@@ -193,7 +210,7 @@ fn a_guard_closes_its_player_to_attacks() {
 	);
 	assert_eq!(plays(&state, P1, firebolt), vec![Some(Target::Player(P2))]);
 	assert_eq!(plays(&state, P1, spark), vec![Some(Target::Unit(theirs))]);
-	let guard = stand(&mut state, P2, Kind::Gatekeeper);
+	let guard = stand(&mut state, P2, "gatekeeper");
 	// A Guard: units attack that side's units only. Spells are aimed as before.
 	let units = vec![Target::Unit(theirs), Target::Unit(guard)];
 	assert_eq!(attacks(&state), units);
@@ -215,7 +232,7 @@ fn a_guard_closes_its_player_to_attacks() {
 #[test]
 fn a_shield_takes_the_first_hit_of_a_turn_and_the_rest_of_it() {
 	let (mut state, mut rng) = duel();
-	let riders = [Kind::Rider, Kind::Rider].map(|kind| stand(&mut state, P1, kind));
+	let riders = ["rider", "rider"].map(|kind| stand(&mut state, P1, kind));
 	let hit = |unit| Choice::Attack {
 		unit,
 		target: Target::Player(P2),
@@ -247,8 +264,8 @@ fn a_shield_takes_the_first_hit_of_a_turn_and_the_rest_of_it() {
 #[test]
 fn a_sacrifice_takes_from_the_energy_maximum() {
 	let (mut state, mut rng) = duel();
-	let warden = give(&mut state, P1, Kind::Warden);
-	let bargain = give(&mut state, P1, Kind::Bargain);
+	let warden = give(&mut state, P1, "warden");
+	let bargain = give(&mut state, P1, "bargain");
 	let hand = state.seat(P1).hand.len();
 	answer(
 		&mut state,
@@ -276,7 +293,7 @@ fn a_sacrifice_takes_from_the_energy_maximum() {
 	answer(&mut state, &mut rng, P2, Choice::EndTurn);
 	assert_eq!((state.seat(P1).energy, state.seat(P1).energy_max), (4, 4));
 	// A maximum smaller than the Sacrifice: the card is not played.
-	let warden = give(&mut state, P1, Kind::Warden);
+	let warden = give(&mut state, P1, "warden");
 	state.seats[0].energy_max = 1;
 	assert_eq!(plays(&state, P1, warden), vec![]);
 }
@@ -285,9 +302,9 @@ fn a_sacrifice_takes_from_the_energy_maximum() {
 fn a_unit_does_its_effect_when_it_enters() {
 	let (mut state, mut rng) = duel();
 	// Nothing to aim at: the Archer is played without a target.
-	let archer = give(&mut state, P1, Kind::Archer);
+	let archer = give(&mut state, P1, "archer");
 	assert_eq!(plays(&state, P1, archer), vec![None]);
-	let scout = stand(&mut state, P2, Kind::Scout);
+	let scout = stand(&mut state, P2, "scout");
 	assert_eq!(plays(&state, P1, archer), vec![Some(Target::Unit(scout))]);
 	let events = answer(
 		&mut state,
@@ -306,7 +323,7 @@ fn a_unit_does_its_effect_when_it_enters() {
 	assert_eq!(state.seat(P1).field.len(), 1);
 	// The Hearth Keeper gives life, never more than a game starts with.
 	state.seats[0].life = LIFE - 1;
-	let keeper = give(&mut state, P1, Kind::Keeper);
+	let keeper = give(&mut state, P1, "keeper");
 	let events = answer(
 		&mut state,
 		&mut rng,
@@ -323,7 +340,7 @@ fn a_unit_does_its_effect_when_it_enters() {
 	}));
 	answer(&mut state, &mut rng, P1, Choice::EndTurn);
 	answer(&mut state, &mut rng, P2, Choice::EndTurn);
-	let lamplighter = give(&mut state, P1, Kind::Lamplighter);
+	let lamplighter = give(&mut state, P1, "lamplighter");
 	let hand = state.seat(P1).hand.len();
 	answer(
 		&mut state,

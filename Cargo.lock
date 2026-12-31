@@ -18,6 +18,7 @@ name = "arbiter-x-kernel-lantern"
 version = "0.1.0"
 dependencies = [
  "arbiter-x-kernel",
+ "arbiter-x-pack",
  "serde",
 ]
 

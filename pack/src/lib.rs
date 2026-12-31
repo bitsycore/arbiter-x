@@ -364,15 +364,19 @@ pub fn manifest_text<B: Default + PartialEq + Serialize>(
 	serde_norway::to_string(manifest).map_err(|error| error.to_string())
 }
 
-/// Zips every pack at `from` (a pack folder, a folder of them, or zips) into one `*.axpak`: a
+/// Zips every pack at each of `from` (a pack folder, a folder of them, or zips) into one `*.axpak`: a
 /// single pack at the root, several in a folder each, its manifest and every text file of its
 /// folders, YAML built (`built`). Returns how many packs it holds.
 #[cfg(feature = "yaml")]
-pub fn zip_packs(from: &Path, out: &Path) -> Result<usize, String> {
+pub fn zip_packs(from: &[&Path], out: &Path) -> Result<usize, String> {
 	use std::io::Write;
-	let packs = read_packs(from)?;
-	if packs.is_empty() {
-		return Err(format!("{}: no pack", from.display()));
+	let mut packs = Vec::new();
+	for place in from {
+		let found = read_packs(place)?;
+		if found.is_empty() {
+			return Err(format!("{}: no pack", place.display()));
+		}
+		packs.extend(found);
 	}
 	let at = |error: &dyn std::fmt::Display| format!("{}: {error}", out.display());
 	if let Some(dir) = out.parent().filter(|dir| !dir.as_os_str().is_empty()) {
@@ -562,7 +566,7 @@ mod tests {
 		.into();
 		write_folder(&from, &files).unwrap();
 		let out = place.join("test.axpak");
-		assert_eq!(zip_packs(&from, &out), Ok(1));
+		assert_eq!(zip_packs(&[&from], &out), Ok(1));
 		let built = read_zip(&out).unwrap();
 		std::fs::remove_dir_all(&place).unwrap();
 		let names: Vec<&str> = built.keys().map(String::as_str).collect();

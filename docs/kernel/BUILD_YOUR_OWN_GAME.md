@@ -188,10 +188,20 @@ zipped into one `*.axpak`; what the files mean is the game's).
 - `arbiter_x_pack::installed::Shelf::read(places, user_dir, ruleset)` gives the game its packs,
   those of the program and those installed, and never another game's. A game may keep keys of
   its own in a manifest (`Manifest<B>`, `requires`) and folders it reads by name.
-- `PACK = "<id>.axpak"`, `build_tools(run)` and `zip_packs(run, out)`: a client build asks
-  the game to zip its packs into the build (the play folder, the APK's assets, the bundle,
-  the web folder). The browser's page is told which file to fetch.
-- `ART = "<id>.art.axpak"` with `ART_BUILT` (where a built art pack is, outside git) and
+- **The required file**, `<id>.axpak`, holds two packs: `<id>.cards` (the card list and what the
+  cards do) and `<id>-starter.decks` (the official starter decks). Only a card list that reads
+  is required: a file with no deck is enough, and nothing says whether a list is the real one.
+- **Any other file adds to it**: more cards (a pack of kind `cards` with the same `ruleset` and
+  its own `id`), tournament decks (`<id>-meta-decks.axpak`), pictures (`<id>-arts.axpak`), what
+  bots know. One that does not read is left out alone, and the game opens.
+- **Its version**: `Entry::kernel` gives the `version_info()` of its rules, which the screen that
+  chooses a game shows, also when the game's packs are missing.
+- `PACK = "<id>.axpak"`, `PACKS` (the folder of its packs), `BASE` (the names of the packs in
+  `PACK`), `EXTRAS` (the other files, each with its packs' names; the same names as
+  `Entry::extra_files`), `build_tools(run)` and `zip_packs(run, folders, out)`: a client build asks
+  the game to zip its packs into the build (the play folder, the APK's assets, the bundle). The
+  browser's page fetches one file, with all of them.
+- `ART = "<id>-arts.axpak"` with `ART_BUILT` (where a built art pack is, outside git) and
   `ART_LINKS` (a pack of image addresses, no image): a local build takes the art pack, and
   **a build that is given away never holds one**. `ART_HOST` is the one host a browser's
   page may fetch those addresses from.
