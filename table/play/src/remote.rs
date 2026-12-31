@@ -8,6 +8,9 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
+
+use crate::time::Instant;
 
 /// How many rounds (`Remote::round`) an image waits without a drawing asking for it: a card
 /// scrolled past is no longer fetched, and what is on screen is not kept waiting behind it.
@@ -67,9 +70,25 @@ pub struct Remote {
 	ahead: bool,
 	/// Asked and not come yet (waiting in `wanted`, or with the host).
 	asked: HashSet<String>,
-	/// Those that could not be had: not asked again.
-	failed: HashSet<String>,
+	/// Those that could not be had: not asked again before their time ([`Remote::due`]).
+	failed: HashMap<String, Failure>,
 }
+
+/// An image that could not be had.
+struct Failure {
+	/// How many times in a row.
+	tries: u32,
+	at: Instant,
+	/// It is not asked for: until its time comes, or for good for one the host has in a form
+	/// that is refused.
+	waits: bool,
+	lasting: bool,
+}
+
+/// How long after an image could not be had it may be asked again: twice as long after each
+/// failure, up to the longest.
+const RETRY: Duration = Duration::from_secs(30);
+const RETRY_LONGEST: Duration = Duration::from_secs(600);
 
 /// When an image that waits to be asked of the host was last looked for.
 struct Wait {
@@ -95,7 +114,7 @@ impl Remote {
 			stirred: false,
 			ahead: false,
 			asked: HashSet::new(),
-			failed: HashSet::new(),
+			failed: HashMap::new(),
 		}
 	}
 
@@ -142,7 +161,8 @@ impl Remote {
 			*used = now;
 			return Held::Bytes(bytes.clone());
 		}
-		if !self.on || !linked || self.failed.contains(id) {
+		let refused = self.failed.get(id).is_some_and(|failure| failure.waits);
+		if !self.on || !linked || refused {
 			return Held::None;
 		}
 		if self.asked.insert(id.to_string()) {
@@ -204,18 +224,45 @@ impl Remote {
 		taken
 	}
 
-	/// The host's answer for `id`: its bytes, or none when it could not be had (it is not asked
-	/// again). True when it came; none when it was not asked.
+	/// Those that could not be had whose time to be asked again has come at `now`, each once:
+	/// [`Remote::find`] asks for them from then on. A network that was cut is back, or not yet.
+	pub fn due(&mut self, now: Instant) -> Vec<String> {
+		let mut due = Vec::new();
+		for (id, failure) in &mut self.failed {
+			let pause = RETRY * 2_u32.saturating_pow(failure.tries - 1);
+			if failure.waits
+				&& !failure.lasting
+				&& now.duration_since(failure.at) >= pause.min(RETRY_LONGEST)
+			{
+				failure.waits = false;
+				due.push(id.clone());
+			}
+		}
+		due
+	}
+
+	/// The host's answer for `id`: its bytes, or none when it could not be had (it is asked
+	/// again later: [`Remote::due`]). One that is empty or too large is refused for good. True
+	/// when it came; none when it was not asked.
 	pub fn deliver(&mut self, id: &str, bytes: Option<Vec<u8>>) -> Option<bool> {
 		if !self.asked.remove(id) {
 			return None;
 		}
 		self.wanted.remove(id);
 		let fits = |bytes: &Vec<u8>| !bytes.is_empty() && bytes.len() <= self.limits.largest;
+		let lasting = bytes.is_some();
 		let Some(bytes) = bytes.filter(fits) else {
-			self.failed.insert(id.to_string());
+			let tries = self.failed.get(id).map_or(0, |failure| failure.tries) + 1;
+			let failure = Failure {
+				tries,
+				at: Instant::now(),
+				waits: true,
+				lasting,
+			};
+			self.failed.insert(id.to_string(), failure);
 			return Some(false);
 		};
+		self.failed.remove(id);
 		self.clock += 1;
 		self.held += bytes.len();
 		let kept = (Arc::new(bytes), self.clock);
@@ -340,6 +387,36 @@ mod tests {
 			assert!(remote.wanted(0, address).is_empty());
 		}
 		assert_eq!(keys(remote.wanted(8, address)), ["1"]);
+	}
+
+	/// What a cut network lost is asked again after a while, longer after each failure; what
+	/// came and was refused is not.
+	#[test]
+	fn what_could_not_be_had_is_asked_again_later() {
+		let mut remote = remote();
+		let mut now = Instant::now();
+		for (id, answer) in [("a", None), ("large", Some(vec![0; 101]))] {
+			assert_eq!(remote.find(id, true), Held::Awaited);
+			assert_eq!(remote.wanted(8, address).len(), 1);
+			assert_eq!(remote.deliver(id, answer), Some(false));
+		}
+		for wait in [30, 60, 120, 240, 480, 600, 600] {
+			let wait = Duration::from_secs(wait);
+			assert!(remote.due(now + wait / 2).is_empty());
+			assert_eq!(remote.find("a", true), Held::None, "not yet");
+			now = Instant::now();
+			assert_eq!(remote.due(now + wait), ["a"]);
+			assert!(remote.due(now + wait).is_empty(), "said once");
+			assert_eq!(remote.find("a", true), Held::Awaited);
+			assert_eq!(keys(remote.wanted(8, address)), ["a"]);
+			assert_eq!(remote.deliver("a", None), Some(false));
+		}
+		assert!(remote.due(now + RETRY_LONGEST * 2) == ["a"]);
+		assert_eq!(remote.find("a", true), Held::Awaited);
+		assert_eq!(remote.deliver("a", Some(vec![1])), Some(true));
+		// Neither what came nor what was refused is said again.
+		assert!(remote.due(now + RETRY_LONGEST * 2).is_empty());
+		assert_eq!(remote.find("large", true), Held::None);
 	}
 
 	#[test]

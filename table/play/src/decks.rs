@@ -29,7 +29,8 @@ pub fn save(folder: &Path, name: &str, text: &str, from: Option<&Path>) -> Resul
 		return Err("name the deck first".into());
 	}
 	let path = folder.join(format!("{stem}.{EXTENSION}"));
-	if from != Some(&path) && files::read(&path).is_some() {
+	let own = from.is_some_and(|from| same_file(from, &path));
+	if !own && files::exists(&path) {
 		return Err(format!(
 			"another deck is already named \"{}\": give this one another name",
 			name.trim()
@@ -37,11 +38,32 @@ pub fn save(folder: &Path, name: &str, text: &str, from: Option<&Path>) -> Resul
 	}
 	files::write(&path, text)?;
 	if let Some(old) = from
-		&& *old != path
+		&& !own
 	{
 		let _ = files::remove(old);
 	}
 	Ok(path)
+}
+
+/// Whether two paths are one file: the same path, or names that differ by their capitals alone
+/// where the system takes them for one.
+fn same_file(one: &Path, other: &Path) -> bool {
+	if one == other {
+		return true;
+	}
+	let small = |path: &Path| path.to_string_lossy().to_lowercase();
+	if small(one) != small(other) {
+		return false;
+	}
+	#[cfg(unix)]
+	let place = |path: &Path| {
+		use std::os::unix::fs::MetadataExt;
+		let data = std::fs::metadata(path).ok()?;
+		Some((data.dev(), data.ino()))
+	};
+	#[cfg(not(unix))]
+	let place = |path: &Path| path.canonicalize().ok();
+	place(one).is_some_and(|found| place(other) == Some(found))
 }
 
 /// How many cards cost 0 to 6, then 7 and more.
@@ -84,5 +106,31 @@ mod tests {
 	#[test]
 	fn a_curve_ends_at_seven_and_more() {
 		assert_eq!(curve([0, 1, 1, 7, 12]), [1, 2, 0, 0, 0, 0, 0, 2]);
+	}
+
+	/// A file that is no text is another deck all the same.
+	#[test]
+	fn a_file_that_does_not_read_is_not_written_over() {
+		let folder = files::tests::folder("decks-unread");
+		let path = folder.join("aggro.txt");
+		std::fs::write(&path, b"1 \xff").unwrap();
+		assert!(save(&folder, "Aggro", "1 a", None).is_err());
+		assert_eq!(std::fs::read(&path).unwrap(), b"1 \xff");
+		let _ = std::fs::remove_dir_all(&folder);
+	}
+
+	/// A deck copied in by hand keeps its capitals: where a file's name has none, it is its own
+	/// file all the same.
+	#[test]
+	fn a_deck_whose_file_has_capitals_is_saved_over_itself() {
+		let folder = files::tests::folder("decks-capitals");
+		let from = folder.join("Aggro.txt");
+		std::fs::write(&from, "1 a").unwrap();
+		let path = save(&folder, "Aggro", "1 b", Some(&from)).expect("written");
+		let kept = files::list(&folder, EXTENSION);
+		assert_eq!(kept.len(), 1);
+		assert_eq!(kept[0].1, "1 b");
+		assert_eq!(files::read(&path).as_deref(), Some("1 b"));
+		let _ = std::fs::remove_dir_all(&folder);
 	}
 }

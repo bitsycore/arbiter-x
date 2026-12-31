@@ -9,13 +9,24 @@
 //! `lobby`, and does what the `Step` says. Dropping it leaves.
 
 use std::path::Path;
+use std::time::Duration;
 
 pub use arbiter_x_relay_client as relay;
 use arbiter_x_relay_client::{Host, Join, Link, Room, Talk, WRONG_PASS, room_name};
 
 use crate::chat::Chat;
 use crate::host::entropy;
+use crate::time::Instant;
 use crate::words::plain;
+
+/// How long a player who connected may take to say hello: a client does at once.
+const HELLO_TIME: Duration = if cfg!(test) {
+	Duration::from_millis(300)
+} else {
+	Duration::from_secs(10)
+};
+
+const APART: &str = "it is played with other rules or cards: both players need the same version";
 
 /// The longest nickname, and the longest name of the other player's deck that is shown.
 pub const NAME_MAX: usize = 20;
@@ -40,7 +51,12 @@ pub fn deck_name(text: &str) -> String {
 /// every game: made once, and the same from then on.
 pub fn player_id(user_dir: &Path) -> Result<String, String> {
 	let path = user_dir.join("player.id");
-	let kept = crate::files::read(&path);
+	let kept = match crate::files::text(&path) {
+		Ok(kept) => kept,
+		// No text is no id. One that is only held now is this player's: it is not replaced.
+		Err(error) if error.kind() == std::io::ErrorKind::InvalidData => None,
+		Err(error) => return Err(format!("your player id can't be read: {error}")),
+	};
 	let (id, new) = relay::player_id(kept.as_deref())?;
 	if new {
 		// An id that is not kept would be another one next time: none is better.
@@ -48,6 +64,19 @@ pub fn player_id(user_dir: &Path) -> Result<String, String> {
 			.map_err(|error| format!("your player id can't be kept: {error}"))?;
 	}
 	Ok(id)
+}
+
+/// What a player's games are played with, as the other player's client is told it: each part's
+/// name and version, in their order. A part without a name is its version alone.
+pub fn made(parts: &[(&str, &str)]) -> String {
+	let part = |(name, version): &(&str, &str)| format!("{name} {version}").trim().to_string();
+	parts.iter().map(part).collect::<Vec<_>>().join(", ")
+}
+
+/// Why two players can't play together, when what they play with (`made`) is not the same: the
+/// end of a sentence, without its period.
+pub fn apart(mine: &str, theirs: &str) -> Option<&'static str> {
+	(mine != theirs).then_some(APART)
 }
 
 // ==================
@@ -275,10 +304,11 @@ struct Guest<G: Party> {
 
 enum State<G: Party> {
 	Hosting(Hosting<G>),
-	/// The guest connected; its deck is awaited.
+	/// The guest connected; its deck is awaited, since then.
 	Greeting {
 		hosting: Hosting<G>,
 		link: Link<G::Message>,
+		since: Instant,
 	},
 	/// The host's waiting room, its guest in it: the game starts when the host says.
 	Lobby {
@@ -293,11 +323,12 @@ enum State<G: Party> {
 		join: Join<G::Message>,
 		pass: bool,
 	},
-	/// Connected to the host; the game is awaited. `before`: the deck said before the one
-	/// changed to in the host's room (the host may start before it hears of the change).
+	/// Connected to the host; the game is awaited. `before`: the decks said before the one
+	/// changed to in the host's room, the last one last (the host may start before it hears of
+	/// a change).
 	Waiting {
 		link: Link<G::Message>,
-		before: Option<usize>,
+		before: Vec<usize>,
 	},
 	Over,
 }
@@ -426,7 +457,11 @@ impl<G: Party> Meeting<G> {
 	pub fn tick(&mut self, side: G::Side<'_>) -> Step<G> {
 		match std::mem::replace(&mut self.state, State::Over) {
 			State::Hosting(hosting) => self.hosting(side, hosting),
-			State::Greeting { hosting, link } => self.greeting(side, hosting, link),
+			State::Greeting {
+				hosting,
+				link,
+				since,
+			} => self.greeting(side, hosting, link, since),
 			State::Lobby {
 				hosting,
 				link,
@@ -455,7 +490,11 @@ impl<G: Party> Meeting<G> {
 		match hosting.host.poll() {
 			Some(Ok(link)) => {
 				self.stage = Stage::Meeting;
-				self.state = State::Greeting { hosting, link };
+				self.state = State::Greeting {
+					hosting,
+					link,
+					since: Instant::now(),
+				};
 				Step::Changed
 			}
 			Some(Err(error)) => Step::Failed(format!("Hosting stopped: {error}")),
@@ -478,6 +517,7 @@ impl<G: Party> Meeting<G> {
 		side: G::Side<'_>,
 		hosting: Hosting<G>,
 		mut link: Link<G::Message>,
+		since: Instant,
 	) -> Step<G> {
 		let message = link.poll();
 		let none = message.is_none();
@@ -489,8 +529,14 @@ impl<G: Party> Meeting<G> {
 			name,
 		}) = message.and_then(G::hear)
 		else {
-			let Some(reason) = link.lost.clone().filter(|_| none) else {
-				self.state = State::Greeting { hosting, link };
+			// Whoever connects and says nothing (a program that tries ports) holds no one up.
+			let silent = (since.elapsed() >= HELLO_TIME).then(|| "they said nothing".to_string());
+			let Some(reason) = link.lost.clone().filter(|_| none).or(silent) else {
+				self.state = State::Greeting {
+					hosting,
+					link,
+					since,
+				};
 				return Step::Waits;
 			};
 			let why = format!("A player could not join ({reason}).");
@@ -668,7 +714,10 @@ impl<G: Party> Meeting<G> {
 						name: G::nickname(side),
 					}));
 					self.stage = Stage::Meeting;
-					self.state = State::Waiting { link, before: None };
+					self.state = State::Waiting {
+						link,
+						before: Vec::new(),
+					};
 					Step::Changed
 				}
 				Err(error) => Step::Failed(error),
@@ -691,7 +740,7 @@ impl<G: Party> Meeting<G> {
 		&mut self,
 		side: G::Side<'_>,
 		mut link: Link<G::Message>,
-		mut before: Option<usize>,
+		mut before: Vec<usize>,
 	) -> Step<G> {
 		// In the host's room, this player changed its deck: the host is told.
 		let was = self.deck;
@@ -700,7 +749,8 @@ impl<G: Party> Meeting<G> {
 			match G::deck(side, self.deck) {
 				Ok((deck, deck_name)) => {
 					link.send(&G::say(Said::Deck { deck, deck_name }));
-					before = Some(was);
+					before.retain(|deck| *deck != was);
+					before.push(was);
 				}
 				Err(why) => {
 					self.deck = was;
@@ -769,7 +819,7 @@ impl<G: Party> Meeting<G> {
 		&mut self,
 		side: G::Side<'_>,
 		link: Link<G::Message>,
-		before: Option<usize>,
+		before: Vec<usize>,
 		deal: G::Deal,
 		opponent: String,
 	) -> Step<G> {
@@ -785,8 +835,9 @@ impl<G: Party> Meeting<G> {
 		let mut deck = None;
 		if let Err(why) = G::check(side, &deal, self.deck) {
 			// The host may have started before it heard of a deck changed to: the game is then
-			// with the deck before.
-			deck = before.filter(|before| G::check(side, &deal, *before).is_ok());
+			// with one said before.
+			let mut before = before.into_iter().rev();
+			deck = before.find(|before| G::check(side, &deal, *before).is_ok());
 			if deck.is_none() {
 				return Step::Failed(format!("The host's game can't be played: {why}."));
 			}
@@ -826,5 +877,251 @@ mod tests {
 		std::fs::write(dir.join("player.id"), "hello").unwrap();
 		assert_ne!(player_id(&dir).unwrap(), id);
 		let _ = std::fs::remove_dir_all(&dir);
+	}
+
+	/// An id that is there and is not read at this moment is not replaced: it holds the
+	/// player's seat.
+	#[cfg(windows)]
+	#[test]
+	fn a_player_id_that_is_not_read_is_kept() {
+		let dir = crate::files::tests::folder("id-held");
+		let id = player_id(&dir).unwrap();
+		let held = crate::files::tests::unreadable(&dir.join("player.id"));
+		assert!(player_id(&dir).is_err());
+		drop(held);
+		assert_eq!(player_id(&dir).unwrap(), id);
+		let _ = std::fs::remove_dir_all(&dir);
+	}
+
+	#[test]
+	fn players_with_other_rules_or_cards_are_told_so() {
+		let mine = made(&[("rules", "1.2"), ("cards", "7")]);
+		assert_eq!(mine, "rules 1.2, cards 7");
+		assert_eq!(made(&[("rules", "1.2"), ("", "7")]), "rules 1.2, 7");
+		assert_eq!(apart(&mine, &mine.clone()), None);
+		let why = apart(&mine, &made(&[("rules", "1.2"), ("cards", "8")]));
+		assert!(why.is_some_and(|why| why.contains("the same version")));
+	}
+
+	// ============
+	//  A game of numbers
+
+	/// A game that is its two decks, a number each.
+	struct Numbers;
+
+	#[derive(serde::Serialize, serde::Deserialize)]
+	enum Word {
+		Hello(u32, String, usize),
+		Deck(usize),
+		Welcome([usize; 2]),
+		Other,
+	}
+
+	impl Talk for Word {
+		const VERSION: u32 = 1;
+		const PORTS: [u16; 4] = [47_990, 47_991, 47_992, 47_993];
+	}
+
+	impl Party for Numbers {
+		type Message = Word;
+		type Side<'a> = usize;
+		type Deck = usize;
+		type Face = ();
+		type Terms = ();
+		type Saved = ();
+		type Deal = [usize; 2];
+		type Agreed = ([usize; 2], Option<usize>);
+		type Game = ();
+
+		fn say(said: Said<Numbers>) -> Word {
+			match said {
+				Said::Hello {
+					version,
+					code,
+					deck,
+					..
+				} => Word::Hello(version, code, deck),
+				Said::Welcome { deal, .. } => Word::Welcome(deal),
+				Said::Deck { deck, .. } => Word::Deck(deck),
+				_ => Word::Other,
+			}
+		}
+
+		fn hear(message: Word) -> Option<Said<Numbers>> {
+			match message {
+				Word::Hello(version, code, deck) => Some(Said::Hello {
+					version,
+					code,
+					deck,
+					deck_name: String::new(),
+					name: String::new(),
+				}),
+				Word::Welcome(deal) => Some(Said::Welcome {
+					deal,
+					host_name: String::new(),
+				}),
+				Word::Deck(deck) => Some(Said::Deck {
+					deck,
+					deck_name: String::new(),
+				}),
+				Word::Other => None,
+			}
+		}
+
+		fn nickname(_: usize) -> String {
+			"Ann".into()
+		}
+
+		fn chosen(side: usize) -> Option<usize> {
+			Some(side)
+		}
+
+		fn terms(_: usize) {}
+
+		fn deck(_: usize, place: usize) -> Result<(usize, String), String> {
+			Ok((place, String::new()))
+		}
+
+		fn face(_: &usize) {}
+
+		fn deal(_: usize, [mine, theirs]: [(usize, String); 2]) -> Result<[usize; 2], String> {
+			Ok([mine.0, theirs.0])
+		}
+
+		fn check(_: usize, deal: &[usize; 2], place: usize) -> Result<(), String> {
+			let mine = deal[1] == place;
+			mine.then_some(()).ok_or_else(|| "another deck".into())
+		}
+
+		fn agreed(_: usize, deal: [usize; 2], met: Met<Numbers>) -> Self::Agreed {
+			(deal, met.deck)
+		}
+
+		fn under_way(_: &[usize; 2]) -> bool {
+			false
+		}
+
+		fn take_seat(
+			_: usize,
+			_: [usize; 2],
+			_: Link<Word>,
+			_: String,
+		) -> Result<((), String), String> {
+			Err("no game under way".into())
+		}
+
+		fn seat_guest(_: usize, (): &(), _: Link<Word>, _: String) -> Result<(), String> {
+			Err("no saved game".into())
+		}
+	}
+
+	/// The game port of the host of `code`, which `turn` keeps going.
+	fn port_of(code: &str, mut turn: impl FnMut()) -> u16 {
+		let socket = std::net::UdpSocket::bind(("127.0.0.1", 0)).expect("a socket");
+		let wait = std::time::Duration::from_millis(20);
+		socket.set_read_timeout(Some(wait)).expect("a wait");
+		let question = format!("AXTABLE FIND {} {code}", Word::VERSION);
+		for _ in 0..200 {
+			for port in Word::PORTS {
+				let _ = socket.send_to(question.as_bytes(), ("127.0.0.1", port));
+			}
+			turn();
+			let mut buffer = [0; 256];
+			if let Ok((size, _)) = socket.recv_from(&mut buffer) {
+				let said = String::from_utf8_lossy(&buffer[..size]).into_owned();
+				let port = said.rsplit(' ').next().and_then(|port| port.parse().ok());
+				return port.expect("a port");
+			}
+		}
+		panic!("no host answers");
+	}
+
+	/// Whoever connects and says nothing is turned away after a moment: the next one comes in.
+	#[test]
+	fn a_silent_guest_does_not_hold_the_host() {
+		use std::io::Write;
+		let mut meeting = Meeting::<Numbers>::host(At::Lan, 3).expect("a host");
+		let Stage::Hosting(code) = meeting.stage().clone() else {
+			panic!("it hosts");
+		};
+		let port = port_of(&code, || {
+			meeting.tick(3);
+		});
+		let mut silent = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connected");
+		let started = crate::time::Instant::now();
+		while *meeting.stage() != Stage::Meeting {
+			meeting.tick(3);
+			assert!(started.elapsed().as_secs() < 5, "never met");
+		}
+		// What is said that is no hello buys no time.
+		silent.write_all(b"\"Other\"\n").expect("said");
+		let mut guest = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connected");
+		let hello = serde_json::to_string(&Word::Hello(1, code, 8)).expect("a hello");
+		guest
+			.write_all(format!("{hello}\n").as_bytes())
+			.expect("said");
+		let started = crate::time::Instant::now();
+		let mut turned = false;
+		loop {
+			match meeting.tick(3) {
+				Step::Agreed(game) => {
+					assert_eq!(*game, ([3, 8], None));
+					break;
+				}
+				Step::TurnedAway(_) => turned = true,
+				Step::Failed(why) => panic!("{why}"),
+				_ => {}
+			}
+			assert!(started.elapsed().as_secs() < 5, "the host is held");
+			std::thread::sleep(std::time::Duration::from_millis(5));
+		}
+		assert!(turned);
+		drop(silent);
+	}
+
+	/// The host starts with the deck this player brought first, before it hears of the two it
+	/// changed to since.
+	#[test]
+	fn a_game_with_any_deck_said_before_is_played() {
+		use std::io::Write;
+		let mut host = Host::<Word>::open(entropy()).expect("a host");
+		let code = host.code.clone();
+		let port = port_of(&code, || {
+			let _ = host.poll();
+		});
+		let mut other = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connected");
+		let link = loop {
+			if let Some(link) = host.poll() {
+				break link.expect("a link");
+			}
+		};
+		let mut meeting = Meeting::<Numbers> {
+			state: State::Waiting {
+				link,
+				before: Vec::new(),
+			},
+			deck: 1,
+			stage: Stage::Meeting,
+			lobby: Some(Lobby::default()),
+		};
+		meeting.tick(2);
+		meeting.tick(3);
+		let welcome = serde_json::to_string(&Word::Welcome([9, 1])).expect("a welcome");
+		other
+			.write_all(format!("{welcome}\n").as_bytes())
+			.expect("said");
+		let started = crate::time::Instant::now();
+		loop {
+			match meeting.tick(3) {
+				Step::Agreed(game) => {
+					assert_eq!(*game, ([9, 1], Some(1)));
+					break;
+				}
+				Step::Failed(why) => panic!("{why}"),
+				_ => {}
+			}
+			assert!(started.elapsed().as_secs() < 5, "never agreed");
+			std::thread::sleep(std::time::Duration::from_millis(5));
+		}
 	}
 }

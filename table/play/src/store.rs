@@ -60,11 +60,39 @@ pub fn load_current<K: Kept>(user_dir: &Path) -> Option<K> {
 pub fn save<K: Kept>(user_dir: &Path, record: &K) -> Result<PathBuf, String> {
 	let text = serde_json::to_string(record).map_err(|error| error.to_string())?;
 	let path = dir(user_dir).join(format!("{}-{}.json", record.finished(), record.seed()));
-	files::write(&path, &text)?;
+	files::write(&path, &text).or_else(|why| make_room(user_dir, &path, &text).ok_or(why))?;
 	for old in by_age(user_dir).into_iter().skip(NEWEST) {
 		let _ = files::remove(&old);
 	}
 	Ok(path)
+}
+
+/// Writes the game `text` at `path` in a full storage: the oldest finished games go, one after
+/// the other, until it has its place. None when it has none for the `MOST_GIVEN_UP` oldest, which
+/// are then put back. Only where the storage is of a fixed size, a browser's: a disk refuses a
+/// file for other reasons, and no game is given up for them.
+fn make_room(user_dir: &Path, path: &Path, text: &str) -> Option<()> {
+	const MOST_GIVEN_UP: usize = 8;
+	if !cfg!(any(target_arch = "wasm32", test)) {
+		return None;
+	}
+	let mut given_up = Vec::new();
+	for old in by_age(user_dir).into_iter().rev().take(MOST_GIVEN_UP) {
+		let Some(game) = files::read(&old) else {
+			continue;
+		};
+		if files::remove(&old).is_err() {
+			continue;
+		}
+		given_up.push((old, game));
+		if files::write(path, text).is_ok() {
+			return Some(());
+		}
+	}
+	for (old, game) in given_up {
+		let _ = files::write(&old, &game);
+	}
+	None
 }
 
 /// Every game file, newest first, whatever its record version (`list` skips other versions,
@@ -128,7 +156,7 @@ pub fn save_as<K: Kept>(user_dir: &Path, record: &K) -> Result<PathBuf, String> 
 	// One name a save: two made in the same second do not replace each other.
 	let mut path = dir.join(format!("{name}.json"));
 	let mut again = 1;
-	while files::read(&path).is_some() {
+	while files::exists(&path) {
 		again += 1;
 		path = dir.join(format!("{name}-{again}.json"));
 	}
@@ -163,6 +191,8 @@ mod tests {
 		finished: u64,
 		#[serde(default)]
 		seed: u64,
+		#[serde(default)]
+		note: String,
 	}
 
 	impl Kept for Told {
@@ -226,6 +256,7 @@ mod tests {
 			version: 1,
 			finished,
 			seed: 7,
+			note: String::new(),
 		};
 		for finished in 0..=NEWEST as u64 {
 			save(&user_dir, &game(finished)).unwrap();
@@ -240,6 +271,56 @@ mod tests {
 		assert_eq!(saved.len(), 2);
 		remove(&saved[0]).unwrap();
 		assert_eq!(saves::<Told>(&user_dir).len(), 1);
+		let _ = std::fs::remove_dir_all(&user_dir);
+	}
+
+	/// A save that does not read keeps its file: the next one takes another name.
+	#[test]
+	fn a_save_that_does_not_read_is_not_written_over() {
+		let user_dir = files::tests::folder("store-unread");
+		let game = Told {
+			version: 1,
+			finished: 3,
+			seed: 7,
+			note: String::new(),
+		};
+		let first = save_as(&user_dir, &game).unwrap();
+		std::fs::write(&first, b"\xff").unwrap();
+		assert_ne!(save_as(&user_dir, &game).unwrap(), first);
+		assert_eq!(std::fs::read(&first).unwrap(), b"\xff");
+		let _ = std::fs::remove_dir_all(&user_dir);
+	}
+
+	/// In a space that is full the oldest games give way to the new one, and none is lost for
+	/// one that has no place at all.
+	#[test]
+	fn a_full_space_keeps_the_newest_games() {
+		let user_dir = files::tests::folder("store-full");
+		let game = |finished| Told {
+			version: 1,
+			finished,
+			seed: 7,
+			note: String::new(),
+		};
+		for finished in 1..=5 {
+			save(&user_dir, &game(finished)).unwrap();
+		}
+		let size = serde_json::to_string(&game(1)).unwrap().len();
+		files::QUOTA.set(Some(size * 5));
+		let kept = |user_dir: &Path| -> Vec<u64> {
+			let games = list::<Told>(user_dir);
+			games.iter().map(|saved| saved.record.finished).collect()
+		};
+		save(&user_dir, &game(6)).expect("the oldest gives way");
+		assert_eq!(kept(&user_dir), [6, 5, 4, 3, 2]);
+		let long = Told {
+			note: "x".repeat(size * 5),
+			..game(7)
+		};
+		let refused = save(&user_dir, &long);
+		files::QUOTA.set(None);
+		assert!(refused.is_err());
+		assert_eq!(kept(&user_dir), [6, 5, 4, 3, 2]);
 		let _ = std::fs::remove_dir_all(&user_dir);
 	}
 }

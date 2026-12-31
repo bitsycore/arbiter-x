@@ -88,18 +88,19 @@ pub struct Answer<C> {
 	pub why: Option<Said>,
 }
 
+/// What the bot answers to the question `question`.
 struct Reply {
-	at: usize,
+	question: u64,
 	index: usize,
 	why: Option<Said>,
 }
 
-fn answer<R: Ruleset, S>(bot: &mut dyn Decider<R>, ask: &Ask<R, S>) -> Reply {
+fn answer<R: Ruleset, S>(bot: &mut dyn Decider<R>, question: u64, ask: &Ask<R, S>) -> Reply {
 	let index = bot
 		.decide_with(&ask.view, &ask.legal, &ask.worlds)
 		.min(ask.legal.len().saturating_sub(1));
 	Reply {
-		at: ask.at,
+		question,
 		index,
 		why: bot.explain().map(|said| Said {
 			planned: said.planned,
@@ -117,7 +118,7 @@ fn answer<R: Ruleset, S>(bot: &mut dyn Decider<R>, ask: &Ask<R, S>) -> Reply {
 /// The bot's thread: where its questions go, where its answers come from.
 #[cfg(not(target_arch = "wasm32"))]
 type Worker<R, S> = (
-	std::sync::mpsc::Sender<(Told, Ask<R, S>)>,
+	std::sync::mpsc::Sender<(Told, u64, Ask<R, S>)>,
 	std::sync::mpsc::Receiver<Reply>,
 );
 
@@ -136,6 +137,9 @@ pub type Position<R> = (<R as Ruleset>::View, Vec<<R as Ruleset>::Choice>, World
 pub struct Thinker<R: Ruleset, S> {
 	/// The question asked last, and its answers.
 	asked: Option<(usize, Vec<R::Choice>)>,
+	/// Its number: how many were asked. `at` alone does not tell it from one taken back as far
+	/// in the game.
+	question: u64,
 	ready: Option<Reply>,
 	/// A bot that answers where it is asked.
 	here: Option<Box<dyn Decider<R>>>,
@@ -168,6 +172,7 @@ where
 	pub fn here(bot: Box<dyn Decider<R>>) -> Thinker<R, S> {
 		Thinker {
 			asked: None,
+			question: 0,
 			ready: None,
 			here: Some(bot),
 			#[cfg(not(target_arch = "wasm32"))]
@@ -203,21 +208,21 @@ where
 		{
 			let _ = (label, seed);
 			use std::sync::atomic::Ordering;
-			let (asks, inbox) = std::sync::mpsc::channel::<(Told, Ask<R, S>)>();
+			let (asks, inbox) = std::sync::mpsc::channel::<(Told, u64, Ask<R, S>)>();
 			let (outbox, replies) = std::sync::mpsc::channel();
 			let made = make.clone();
 			let spawned = std::thread::Builder::new()
 				.name("bot".into())
 				.spawn(move || {
 					let mut bot = made();
-					while let Ok((told, ask)) = inbox.recv() {
+					while let Ok((told, question, ask)) = inbox.recv() {
 						if told.load(Ordering::Relaxed) == told::DROP {
 							continue;
 						}
 						bot.stop_when(std::sync::Arc::new(move || {
 							told.load(Ordering::Relaxed) != told::GO
 						}));
-						if outbox.send(answer(bot.as_mut(), &ask)).is_err() {
+						if outbox.send(answer(bot.as_mut(), question, &ask)).is_err() {
 							break;
 						}
 					}
@@ -225,6 +230,7 @@ where
 			match spawned {
 				Ok(_) => Thinker {
 					asked: None,
+					question: 0,
 					ready: None,
 					here: None,
 					worker: Some((asks, replies)),
@@ -283,12 +289,13 @@ where
 	pub fn ask(&mut self, ask: Ask<R, S>) {
 		self.cancel();
 		self.asked = Some((ask.at, ask.legal.clone()));
+		self.question += 1;
 		#[cfg(target_arch = "wasm32")]
 		let Some(ask) = self.send(ask) else {
 			return;
 		};
 		if let Some(bot) = &mut self.here {
-			self.ready = Some(answer(bot.as_mut(), &ask));
+			self.ready = Some(answer(bot.as_mut(), self.question, &ask));
 			return;
 		}
 		#[cfg(not(target_arch = "wasm32"))]
@@ -296,7 +303,7 @@ where
 			let told = Told::default();
 			self.told = Some(told.clone());
 			self.since = Some(crate::time::Instant::now());
-			if asks.send((told, ask)).is_err() {
+			if asks.send((told, self.question, ask)).is_err() {
 				self.replace();
 			}
 		}
@@ -321,6 +328,7 @@ where
 			bot: bot.clone(),
 			bot_seed: *seed,
 			at: ask.at,
+			question: self.question,
 			game,
 		});
 		self.waiting = Some(ask);
@@ -338,16 +346,21 @@ where
 		if self.waiting.as_ref().is_none_or(|ask| ask.at != at) {
 			return;
 		}
-		match post::verdict(*name, at) {
+		let question = self.question;
+		match post::verdict(*name, question) {
 			Some(Some((index, why))) => {
 				self.waiting = None;
-				self.ready = Some(Reply { at, index, why });
+				self.ready = Some(Reply {
+					question,
+					index,
+					why,
+				});
 			}
 			// A worker that stays silent no longer holds the game.
 			None if post::on() && self.since.is_none_or(|since| since.elapsed() < SILENT) => {}
 			_ => {
 				if let (Some(ask), Some(bot)) = (self.waiting.take(), &mut self.here) {
-					self.ready = Some(answer(bot.as_mut(), &ask));
+					self.ready = Some(answer(bot.as_mut(), question, &ask));
 				}
 			}
 		}
@@ -358,12 +371,17 @@ where
 		if !self.asked(at) {
 			return None;
 		}
+		let question = self.question;
 		#[cfg(not(target_arch = "wasm32"))]
 		if let Some((_, replies)) = &self.worker {
 			use std::sync::mpsc::{RecvTimeoutError, TryRecvError};
 			// Answers to older questions are dropped.
 			let mut gone = false;
-			while self.ready.as_ref().is_none_or(|reply| reply.at != at) {
+			while self
+				.ready
+				.as_ref()
+				.is_none_or(|reply| reply.question != question)
+			{
 				let next = if wait {
 					replies.recv_timeout(SILENT).map_err(|error| {
 						gone = error == RecvTimeoutError::Disconnected;
@@ -378,7 +396,11 @@ where
 					Err(()) => break,
 				}
 			}
-			if self.ready.as_ref().is_none_or(|reply| reply.at != at) {
+			if self
+				.ready
+				.as_ref()
+				.is_none_or(|reply| reply.question != question)
+			{
 				let silent = self.since.map_or(SILENT * 2, |since| since.elapsed());
 				if gone || silent >= SILENT * 2 {
 					self.replace();
@@ -398,7 +420,7 @@ where
 			let _ = wait;
 			self.receive(at);
 		}
-		let reply = self.ready.take_if(|reply| reply.at == at)?;
+		let reply = self.ready.take_if(|reply| reply.question == question)?;
 		let (_, legal) = self.asked.take()?;
 		self.since = None;
 		Some(Answer {
@@ -433,6 +455,9 @@ struct Question<S> {
 	bot: String,
 	bot_seed: u64,
 	at: usize,
+	/// Its number among the thinker's.
+	#[serde(default)]
+	question: u64,
 	game: S,
 }
 
@@ -442,6 +467,8 @@ struct Question<S> {
 struct Verdict {
 	thinker: u32,
 	at: usize,
+	#[serde(default)]
+	question: u64,
 	answer: Option<(usize, Option<Said>)>,
 }
 
@@ -458,6 +485,7 @@ pub fn question_text<S: Serialize>(
 		bot: bot.to_string(),
 		bot_seed: seed,
 		at,
+		question: 0,
 		game,
 	})
 	.unwrap_or_default()
@@ -508,6 +536,7 @@ impl<R: Ruleset, P: Replay<R>> Brain<R, P> {
 		let verdict = Verdict {
 			thinker: question.thinker,
 			at: question.at,
+			question: question.question,
 			answer: self.answer(&question),
 		};
 		serde_json::to_string(&verdict).unwrap_or_default()
@@ -536,7 +565,7 @@ impl<R: Ruleset, P: Replay<R>> Brain<R, P> {
 			.bots
 			.iter_mut()
 			.find(|(name, _)| *name == question.thinker)?;
-		let reply = answer(bot.as_mut(), &ask);
+		let reply = answer(bot.as_mut(), question.question, &ask);
 		Some((reply.index, reply.why))
 	}
 }
@@ -761,17 +790,17 @@ pub mod post {
 		true
 	}
 
-	/// The verdict for `thinker`'s question named `at`, if it came (its older ones are
+	/// The verdict for `thinker`'s question of that number, if it came (its older ones are
 	/// dropped): the answer, or none when the worker could not give one.
 	#[allow(clippy::type_complexity)]
-	pub(super) fn verdict(thinker: u32, at: usize) -> Option<Option<(usize, Option<Said>)>> {
+	pub(super) fn verdict(thinker: u32, question: u64) -> Option<Option<(usize, Option<Said>)>> {
 		IN.with_borrow_mut(|kept| {
 			let mut found = None;
 			kept.retain_mut(|verdict| {
 				if verdict.thinker != thinker {
 					return true;
 				}
-				if verdict.at == at {
+				if verdict.question == question {
 					found = Some(verdict.answer.take());
 				}
 				false
@@ -1018,5 +1047,57 @@ mod tests {
 		let first = question.legal.first().cloned();
 		thinker.ask(question);
 		assert_eq!(thinker.answer(1, true).map(|answer| answer.choice), first);
+	}
+
+	/// Two questions as far in the game are two questions: the answer to one taken back is not
+	/// the other's.
+	#[cfg(not(target_arch = "wasm32"))]
+	#[test]
+	fn the_answer_to_a_question_taken_back_is_not_the_next_ones() {
+		/// Gives the first answer to its first question, once it is stopped, then the last.
+		#[derive(Default)]
+		struct Turns(Stubborn, bool);
+		impl Decider<LanternDuel> for Turns {
+			fn decide(
+				&mut self,
+				view: &<LanternDuel as Ruleset>::View,
+				legal: &[<LanternDuel as Ruleset>::Choice],
+			) -> usize {
+				if std::mem::replace(&mut self.1, true) {
+					legal.len() - 1
+				} else {
+					self.0.decide(view, legal)
+				}
+			}
+
+			fn stop_when(&mut self, stop: arbiter_x_kernel::Stop) {
+				self.0.stop_when(stop);
+			}
+		}
+		let mut thinker = Thinker::<LanternDuel, ()>::apart(
+			|| Box::new(Turns::default()) as Box<dyn Decider<LanternDuel>>,
+			"turns".into(),
+			1,
+		);
+		// A place of the game with a choice to make.
+		let (mut game, _) = game();
+		let player = loop {
+			let Pending::Awaiting { player, .. } = *game.pending() else {
+				panic!("the game goes on");
+			};
+			let mut legal = game.legal_choices(player);
+			if legal.len() > 1 {
+				break player;
+			}
+			game.apply(player, legal.remove(0)).expect("legal");
+		};
+		let at = game.journal().len();
+		thinker.ask(Ask::of(&game, player, None));
+		std::thread::sleep(std::time::Duration::from_millis(50));
+		thinker.cancel();
+		let question = Ask::of(&game, player, None);
+		let last = question.legal.last().cloned();
+		thinker.ask(question);
+		assert_eq!(thinker.answer(at, true).map(|answer| answer.choice), last);
 	}
 }

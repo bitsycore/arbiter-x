@@ -32,8 +32,12 @@ pub fn path(user_dir: &Path) -> PathBuf {
 
 /// The summaries kept, oldest first; a line that does not read is passed over.
 pub fn load<S: Summed>(user_dir: &Path) -> Vec<S> {
-	let mut found: Vec<S> = files::read(&path(user_dir))
-		.unwrap_or_default()
+	told(&files::read(&path(user_dir)).unwrap_or_default())
+}
+
+/// The summaries of a file's text.
+fn told<S: Summed>(text: &str) -> Vec<S> {
+	let mut found: Vec<S> = text
 		.lines()
 		.filter_map(|line| serde_json::from_str::<S>(line).ok())
 		.filter(|summary| summary.version() == S::VERSION)
@@ -44,9 +48,11 @@ pub fn load<S: Summed>(user_dir: &Path) -> Vec<S> {
 }
 
 /// Adds games to those kept (one already there stays as it is), the oldest dropped beyond the
-/// most kept.
+/// most kept. A file that is there and does not read is left as it is, and that is an error.
 pub fn add<S: Summed>(user_dir: &Path, more: Vec<S>) -> Result<(), String> {
-	let mut all: Vec<S> = load(user_dir);
+	let path = path(user_dir);
+	let kept = files::text(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+	let mut all: Vec<S> = told(&kept.unwrap_or_default());
 	let known: HashSet<(u64, u64)> = all.iter().map(Summed::key).collect();
 	all.extend(more.into_iter().filter(|new| !known.contains(&new.key())));
 	all.sort_by_key(Summed::key);
@@ -56,7 +62,7 @@ pub fn add<S: Summed>(user_dir: &Path, more: Vec<S>) -> Result<(), String> {
 		text.push_str(&serde_json::to_string(summary).map_err(|error| error.to_string())?);
 		text.push('\n');
 	}
-	files::write(&path(user_dir), &text)
+	files::write(&path, &text)
 }
 
 #[cfg(test)]
@@ -92,6 +98,19 @@ mod tests {
 		std::fs::write(path(&user_dir), text).unwrap();
 		let kept: Vec<Line> = load(&user_dir);
 		assert_eq!(kept, [Line(2, 4, 1), Line(2, 9, 1), Line(2, 9, 2)]);
+		let _ = std::fs::remove_dir_all(&user_dir);
+	}
+
+	/// A file that is there and is not read is left as it is: it may hold every game.
+	#[test]
+	fn statistics_that_do_not_read_are_never_written_over() {
+		let user_dir = files::tests::folder("sums-unread");
+		add(&user_dir, vec![Line(2, 4, 1)]).unwrap();
+		let mut bytes = std::fs::read(path(&user_dir)).unwrap();
+		bytes.extend(b"\xff\n");
+		std::fs::write(path(&user_dir), &bytes).unwrap();
+		assert!(add(&user_dir, vec![Line(2, 9, 1)]).is_err());
+		assert_eq!(std::fs::read(path(&user_dir)).unwrap(), bytes);
 		let _ = std::fs::remove_dir_all(&user_dir);
 	}
 }
