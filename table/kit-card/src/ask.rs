@@ -2,7 +2,8 @@
 //! kind of question it is, its title, the card it comes from at its left, and room for the
 //! answers, which the game draws. It folds away to look at the table under it.
 
-use arbiter_x_kit::text::{Look, Text};
+use arbiter_x_kit::para::Set;
+use arbiter_x_kit::text::{Align, Look, Text};
 use arbiter_x_kit::{theme, ui};
 use skia_safe::{Canvas, Point, Rect};
 
@@ -64,21 +65,33 @@ pub fn lay(area: Rect, body: (f32, f32), card: Option<f32>) -> Ask {
 }
 
 impl Ask {
-	/// Draws the panel, its icon and its title: smaller where it is long.
+	/// Draws the panel, its icon and its title: smaller where it is long, and a sentence that
+	/// fits no line on two, as plain text.
 	pub fn draw(&self, text: &Text, canvas: &Canvas, icon: AskIcon, title: &str) {
 		ui::panel(canvas, self.panel, true);
 		let top = Point::new(self.panel.center_x(), self.panel.top);
 		ask_badge(canvas, icon, top, BADGE);
 		let look = |size| Look::new(size, theme::ink()).display().center();
-		let sizes = [
-			theme::TEXT_HEADING,
-			theme::TEXT_SUBHEAD,
-			theme::TEXT_LEAD,
-			theme::TEXT_NOTE,
-		];
+		let sizes = [theme::TEXT_HEADING, theme::TEXT_SUBHEAD, theme::TEXT_LEAD];
 		let fits = |size: &f32| text.look_width(title, look(*size)) <= self.title.width();
-		let size = sizes.into_iter().find(fits).unwrap_or(theme::TEXT_NOTE);
-		text.draw(canvas, title, self.title, look(size));
+		if let Some(size) = sizes.into_iter().find(fits) {
+			text.draw(canvas, title, self.title, look(size));
+			return;
+		}
+		let sizes = [theme::TEXT_LEAD, theme::TEXT_BODY, theme::TEXT_NOTE];
+		let lay = |size| {
+			let set = Set::new(size, theme::ink()).align(Align::Center).lines(2);
+			text.wrapped(title, self.title.width(), &set)
+		};
+		// Shortened only where the smallest has no room.
+		let whole = |size: &f32| {
+			let set = Set::new(*size, theme::ink());
+			let para = text.wrapped(title, self.title.width(), &set);
+			para.lines() <= 2 && para.height() <= self.title.height() + 4.0
+		};
+		let para = lay(sizes.into_iter().find(whole).unwrap_or(theme::TEXT_NOTE));
+		let top = self.title.center_y() - para.height() / 2.0;
+		para.draw(canvas, Point::new(self.title.left, top));
 	}
 }
 
