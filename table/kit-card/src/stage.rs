@@ -1,4 +1,5 @@
-//! What moves on a table, kept together: the cards gliding to their places ([`Moves`]), the
+//! What moves on a table, kept together: the cards gliding to their places ([`Moves`]), those
+//! that strike another and come back ([`Stage::strike`]), the
 //! effects playing ([`Effects`]) and the cards not drawn until the one flying to each lands
 //! ([`Waits`]). A table gives a change to [`Stage::change`] with where its cards were drawn
 //! ([`Stage::drawn`]) and where they stand now, starts each flight with [`Stage::fly`], and
@@ -9,10 +10,14 @@ use std::hash::Hash;
 use std::time::Duration;
 
 use arbiter_x_kit::text::Text;
-use skia_safe::{Canvas, Rect};
+use skia_safe::{Canvas, Point, Rect};
 
-use crate::fx::{Effect, Effects, FLY_TIME, Lanes, Waits};
+use crate::fx::{Effect, Effects, FLY_TIME, Lanes, Span, Waits};
 use crate::moves::Moves;
+
+/// How long a card takes to strike another and come back, and how much of the way it goes.
+pub const STRIKE_TIME: Duration = Duration::from_millis(460);
+const STRIKE_REACH: f32 = 0.55;
 
 /// `K` names a card of the table, `F` is what the game needs to draw a card's face.
 pub struct Stage<K, F> {
@@ -20,6 +25,8 @@ pub struct Stage<K, F> {
 	/// An effect on a card follows it where it goes.
 	pub fx: Effects<F, K>,
 	waits: Waits<K>,
+	/// The cards that strike, each toward the middle of what it strikes.
+	strikes: HashMap<K, (Span, Point)>,
 }
 
 impl<K, F> Default for Stage<K, F> {
@@ -28,6 +35,7 @@ impl<K, F> Default for Stage<K, F> {
 			moves: Moves::default(),
 			fx: Effects::default(),
 			waits: Waits::default(),
+			strikes: HashMap::new(),
 		}
 	}
 }
@@ -41,7 +49,7 @@ impl<K: Copy + Eq + Hash, F> Stage<K, F> {
 	) -> HashMap<K, (Rect, Option<C>)> {
 		places
 			.into_iter()
-			.map(|(key, rect, card)| (key, (self.moves.rect(key, rect), card)))
+			.map(|(key, rect, card)| (key, (self.rect(key, rect), card)))
 			.collect()
 	}
 
@@ -85,8 +93,14 @@ impl<K: Copy + Eq + Hash, F> Stage<K, F> {
 		lands
 	}
 
+	/// The card strikes what is at `target` and comes back to its place.
+	pub fn strike(&mut self, key: K, target: Rect) {
+		(self.strikes).insert(key, (Span::now(STRIKE_TIME), target.center()));
+	}
+
 	/// Forgets what has arrived, ended or landed.
 	pub fn tick(&mut self) {
+		self.strikes.retain(|_, (span, _)| !span.done());
 		self.moves.prune();
 		self.fx.prune();
 		self.waits.prune();
@@ -94,12 +108,25 @@ impl<K: Copy + Eq + Hash, F> Stage<K, F> {
 
 	/// True while a card glides or an effect is playing or to play.
 	pub fn animating(&self) -> bool {
-		self.moves.animating() || self.fx.playing()
+		let striking = self.strikes.values().any(|(span, _)| !span.done());
+		self.moves.animating() || self.fx.playing() || striking
 	}
 
 	/// Where the card is drawn now, `rest` being its place.
 	pub fn rect(&self, key: K, rest: Rect) -> Rect {
-		self.moves.rect(key, rest)
+		let rect = self.moves.rect(key, rest);
+		let strike = self.strikes.get(&key);
+		let Some((t, at)) = strike.and_then(|(span, at)| Some((span.progress()?, *at))) else {
+			return rect;
+		};
+		// Fast there, slower back.
+		let out = if t < 0.35 {
+			(t / 0.35).powi(2)
+		} else {
+			(1.0 - (t - 0.35) / 0.65).powi(2)
+		};
+		let way = (at - rect.center()) * (out * STRIKE_REACH);
+		rect.with_offset(way)
 	}
 
 	/// The card's opacity: less than 1 while it fades in.
@@ -116,12 +143,16 @@ impl<K: Copy + Eq + Hash, F> Stage<K, F> {
 		self.moves.clear();
 		self.fx.clear();
 		self.waits.clear();
+		self.strikes.clear();
 	}
 
 	/// As if `by` had passed for the effects and what waits for them (tests).
 	pub fn age(&mut self, by: Duration) {
 		self.fx.age(by);
 		self.waits.age(by);
+		for (span, _) in self.strikes.values_mut() {
+			span.start -= by;
+		}
 	}
 
 	/// Draws the effects playing ([`Effects::draw`]). `place` gives where a card stands, or
@@ -133,7 +164,7 @@ impl<K: Copy + Eq + Hash, F> Stage<K, F> {
 		place: impl Fn(&K) -> Option<Rect>,
 		face: impl FnMut(&Canvas, Rect, &F),
 	) {
-		let drawn = |key: &K| place(key).map(|rect| self.moves.rect(*key, rect));
+		let drawn = |key: &K| place(key).map(|rect| self.rect(*key, rect));
 		self.fx.draw(text, canvas, drawn, face);
 	}
 }
@@ -204,6 +235,23 @@ mod tests {
 		// What was drawn mid-glide is where the next change starts from.
 		let drawn = stage.drawn([(1, at(40.0), None::<&str>)]);
 		assert!(drawn[&1].0.left < 40.0);
+	}
+
+	#[test]
+	fn a_card_strikes_and_comes_back() {
+		let mut stage: Stage<u8, ()> = Stage::default();
+		stage.strike(1, at(100.0));
+		assert!(stage.animating());
+		stage.age(STRIKE_TIME.mul_f32(0.35));
+		let most = stage.rect(1, at(0.0)).left;
+		assert!((40.0..60.0).contains(&most), "most of the way: {most}");
+		stage.age(STRIKE_TIME.mul_f32(0.4));
+		assert!(stage.rect(1, at(0.0)).left < most, "on its way back");
+		stage.age(STRIKE_TIME);
+		assert_eq!(stage.rect(1, at(0.0)), at(0.0));
+		assert!(!stage.animating());
+		stage.tick();
+		assert!(stage.strikes.is_empty());
 	}
 
 	#[test]

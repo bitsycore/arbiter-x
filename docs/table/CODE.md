@@ -122,11 +122,12 @@ table/src/
 	(arbiter-x-kit-card) hold: a held card, its drops, the aiming arrow; moves: cards gliding to
 	               their places; fx: damage, a kill, a flight, an arrow to a target, a
 	               stamp, a gain, flights in turn and what waits for them; stage: the
-	               three together, a change, a flight, a tick; hand: the fan, the lifted
+	               three together, a change, a flight, a strike and back, a tick; hand: the fan, the lifted
 	               card, a centered row; menu: the answers of one place; piles: a deck
 	               as backs, a pile's empty place, a hand seen from the other side;
 	               banner: a word across the table as a turn begins; spent: cards on
-	               their side; shown: a strip of revealed cards, a pile opened to be read,
+	               their side; shown: a popup of revealed cards and when it is put
+	               away (`Peek`), a pile opened to be read,
 	               where the large card goes; pictures: card pictures
 	               decoded off the frame at the size drawn, within a budget; art: a game's
 	               art packs, and the pictures fetched one by one for the cards that have

@@ -1,5 +1,5 @@
-//! Cards shown over the table: a strip of cards just revealed, which stays a few seconds and
-//! fades, a pile opened to be read, its cards sized so that all of it fits, and the large card
+//! Cards shown over the table: a popup of cards just revealed, which goes away by itself or
+//! when the player acts, and comes back when asked ([`Peek`]), a pile opened to be read, its cards sized so that all of it fits, and the large card
 //! beside the one pointed at. All give where each card goes; the game draws its faces there.
 
 use std::time::Duration;
@@ -7,8 +7,9 @@ use std::time::Duration;
 use arbiter_x_kit::draw;
 use arbiter_x_kit::text::{Look, Text};
 use arbiter_x_kit::theme;
+use arbiter_x_kit::time::Instant;
 use arbiter_x_kit::ui::{self, Within};
-use skia_safe::{Canvas, Point, Rect};
+use skia_safe::{Canvas, Contains, Point, Rect};
 
 // ==================
 // MARK: A card to read
@@ -51,30 +52,82 @@ const STRIP_CARD_MIN_W: f32 = 84.0;
 const STRIP_GAP: f32 = 10.0;
 const STRIP_CAPTION: f32 = 26.0;
 const STRIP_ROOM: f32 = 900.0;
+/// The narrowest strip, and its eye's button.
+const STRIP_MIN_W: f32 = 320.0;
+const EYE: (f32, f32) = (40.0, 32.0);
+
+/// Whether the popup of a reveal is open: for a time, until it is put away, or brought back by
+/// the player, until it is put away again.
+#[derive(Debug, Clone, Copy)]
+pub struct Peek {
+	pub since: Instant,
+	time: Duration,
+	/// What the player did with it, once they did.
+	chosen: Option<bool>,
+}
+
+impl Peek {
+	/// Open since `since`, for `time`.
+	pub fn new(since: Instant, time: Duration) -> Peek {
+		Peek {
+			since,
+			time,
+			chosen: None,
+		}
+	}
+
+	/// Puts it away: the player acts, or has read it.
+	pub fn away(&mut self) {
+		self.chosen = Some(false);
+	}
+
+	/// Opens it again.
+	pub fn back(&mut self) {
+		self.chosen = Some(true);
+	}
+
+	pub fn open(&self) -> bool {
+		self.chosen
+			.unwrap_or_else(|| self.since.elapsed() < self.time)
+	}
+
+	/// It is to go away by itself.
+	pub fn passing(&self) -> bool {
+		self.chosen.is_none() && self.open()
+	}
+
+	/// How visible it is: less in its last half second.
+	pub fn alpha(&self) -> f32 {
+		if self.chosen.is_some() {
+			return 1.0;
+		}
+		let left = self.time.saturating_sub(self.since.elapsed());
+		(left.as_secs_f32() / FADE.as_secs_f32()).min(1.0)
+	}
+
+	/// As if `by` had passed (tests).
+	pub fn age(&mut self, by: Duration) {
+		self.since -= by;
+	}
+}
 
 /// A strip of revealed cards: its panel and each card's place.
 pub struct Strip {
 	pub panel: Rect,
+	/// The button that puts it away.
+	pub eye: Rect,
 	pub cards: Vec<Rect>,
 	/// How visible it is (0 to 1): less in its last half second.
 	pub alpha: f32,
 }
 
 /// The strip of `count` cards of `ratio` (width over height) centered on `center` in a
-/// window `width` wide, shown for `time` and `elapsed` in: one row while its cards stay
-/// readable, more rows in a narrow window. None once it is over, or empty.
-pub fn strip(
-	center: Point,
-	width: f32,
-	count: usize,
-	ratio: f32,
-	elapsed: Duration,
-	time: Duration,
-) -> Option<Strip> {
-	if elapsed >= time || count == 0 {
+/// window `width` wide: one row while its cards stay readable, more rows in a narrow window.
+/// None once it is away, or empty.
+pub fn strip(center: Point, width: f32, count: usize, ratio: f32, peek: &Peek) -> Option<Strip> {
+	if !peek.open() || count == 0 {
 		return None;
 	}
-	let alpha = ((time - elapsed).as_secs_f32() / FADE.as_secs_f32()).min(1.0);
 	let room = (width - 60.0).min(STRIP_ROOM);
 	// As many cards a row as stay readable, then the rows shared evenly.
 	let fit = (((room + STRIP_GAP) / (STRIP_CARD_MIN_W + STRIP_GAP)).floor() as usize).max(1);
@@ -85,16 +138,15 @@ pub fn strip(
 	let card_h = card_w / ratio;
 	let row_w = card_w * across + STRIP_GAP * (across - 1.0);
 	let row_h = card_h + STRIP_CAPTION;
+	// Room for its title beside the eye.
+	let wide = (row_w + 40.0).max(STRIP_MIN_W);
 	let height = rows as f32 * row_h + STRIP_GAP * (rows as f32 - 1.0) + 70.0;
-	let panel = Rect::from_xywh(
-		center.x - row_w / 2.0 - 20.0,
-		center.y - height / 2.0,
-		row_w + 40.0,
-		height,
-	);
+	let panel = Rect::from_xywh(center.x - wide / 2.0, center.y - height / 2.0, wide, height);
 	let top = panel.top + 48.0;
+	let eye = Rect::from_xywh(panel.right - 8.0 - EYE.0, panel.top + 8.0, EYE.0, EYE.1);
 	Some(Strip {
 		panel,
+		eye,
 		cards: (0..count)
 			.map(|index| {
 				let (column, row) = (index % columns, index / columns);
@@ -113,14 +165,15 @@ pub fn strip(
 				)
 			})
 			.collect(),
-		alpha,
+		alpha: peek.alpha(),
 	})
 }
 
 impl Strip {
-	/// Draws the panel and its title, fading with the strip. What is drawn after it fades
+	/// Draws the panel, its title and its eye crossed out (lit when `pointer` is on it),
+	/// fading with the strip. The game takes the press: on the eye or anywhere on the panel. What is drawn after it fades
 	/// too, until `canvas.restore()`: the caller's, once the cards are drawn.
-	pub fn begin(&self, painter: &Text, canvas: &Canvas, title: &str) {
+	pub fn begin(&self, painter: &Text, canvas: &Canvas, title: &str, pointer: Option<Point>) {
 		draw::fade(canvas, self.panel.with_outset((48.0, 48.0)), self.alpha);
 		ui::panel(canvas, self.panel, true);
 		painter.draw(
@@ -128,14 +181,18 @@ impl Strip {
 			title,
 			Rect::from_xywh(
 				self.panel.left + 20.0,
-				self.panel.top + 12.0,
-				self.panel.width() - 40.0,
+				self.panel.top + 10.0,
+				self.eye.left - self.panel.left - 28.0,
 				28.0,
 			),
-			Look::new(theme::TEXT_HEADING, theme::ink())
-				.display()
-				.center(),
+			Look::new(theme::TEXT_HEADING, theme::ink()).display(),
 		);
+		let ink = if pointer.is_some_and(|point| self.eye.contains(point)) {
+			theme::ink()
+		} else {
+			theme::ink_muted()
+		};
+		ui::eye_icon(canvas, self.eye.center(), 20.0, ink, true);
 	}
 
 	/// What became of the card at `rect`, under it (ivory: the accent is for what can be
@@ -280,25 +337,28 @@ mod tests {
 	}
 
 	#[test]
-	fn a_strip_fades_then_ends() {
-		let time = Duration::from_secs(4);
-		let at = |elapsed| {
-			strip(
-				Point::new(500.0, 400.0),
-				1000.0,
-				3,
-				0.7,
-				Duration::from_millis(elapsed),
-				time,
-			)
+	fn a_reveal_goes_away_and_comes_back() {
+		let peek = |elapsed| {
+			let mut peek = Peek::new(Instant::now(), Duration::from_secs(4));
+			peek.age(Duration::from_millis(elapsed));
+			peek
 		};
-		let whole = at(0).unwrap();
-		assert_eq!(whole.alpha, 1.0);
-		assert_eq!(whole.cards.len(), 3);
+		let at = |peek: &Peek| strip(Point::new(500.0, 400.0), 1000.0, 3, 0.7, peek);
+		let whole = at(&peek(0)).unwrap();
+		assert_eq!((whole.alpha, whole.cards.len()), (1.0, 3));
 		assert!((whole.panel.center_x() - 500.0).abs() < 0.01);
-		assert!((at(3750).unwrap().alpha - 0.5).abs() < 0.01);
-		assert!(at(4000).is_none());
-		assert!(strip(Point::new(0.0, 0.0), 1000.0, 0, 0.7, Duration::ZERO, time).is_none());
+		assert!(whole.panel.contains(whole.eye));
+		assert!((at(&peek(3750)).unwrap().alpha - 0.5).abs() < 0.01);
+		let mut over = peek(4000);
+		assert!(at(&over).is_none() && !over.passing());
+		over.back();
+		assert_eq!(at(&over).unwrap().alpha, 1.0, "it stays until put away");
+		assert!(!over.passing());
+		let mut read = peek(1000);
+		assert!(read.passing());
+		read.away();
+		assert!(at(&read).is_none());
+		assert!(strip(Point::default(), 1000.0, 0, 0.7, &peek(0)).is_none());
 	}
 
 	#[test]
@@ -309,8 +369,7 @@ mod tests {
 				width,
 				count,
 				0.7,
-				Duration::ZERO,
-				Duration::from_secs(4),
+				&Peek::new(Instant::now(), Duration::from_secs(4)),
 			)
 			.unwrap()
 		};
