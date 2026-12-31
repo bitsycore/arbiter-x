@@ -13,7 +13,8 @@ doctest = false
 [features]
 default = ["kernel"]
 # What speaks of a game of the kernel: a bot's thread (`src/thinker.rs`), a match
-# (`src/series.rs`), a journal played again (`src/journal.rs`).
+# (`src/series.rs`), a journal played again (`src/journal.rs`), undo and redo
+# (`src/undo.rs`).
 # Without it nothing here knows of a game (a toolkit takes the clock alone).
 kernel = ["dep:arbiter-x-kernel"]
 # Images fetched from a game's one host (`src/fetch.rs`).

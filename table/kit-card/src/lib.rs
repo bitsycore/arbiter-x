@@ -30,6 +30,7 @@
 //! - [`log`]: what happened, as lines with turns, marks and small cards before the names to
 //!   point at.
 //! - [`ask`]: a question over the table: its icon, its title, its card, room for answers.
+//! - [`history`]: the choices a game can go back to, listed over the dimmed table.
 //! - [`sheet`]: the panels over the dimmed table: a game's end, the pause menu.
 //!
 //! A table uses it as: on a press, make a [`hold::Hold`] with the drops the rules allow; on a
@@ -40,6 +41,7 @@ pub mod ask;
 pub mod banner;
 pub mod fx;
 pub mod hand;
+pub mod history;
 pub mod hold;
 pub mod log;
 pub mod marks;

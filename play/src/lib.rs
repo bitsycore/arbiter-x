@@ -11,8 +11,9 @@
 //! - [`words`]: card names in a text.
 //! - [`thinker`]: a bot that thinks beside the program.
 //! - [`journal`]: a game's inputs played again.
+//! - [`undo`]: a game's choices taken back, and kept to be played again.
 //!
-//! The last two and [`series`] speak of a game of the kernel (feature `kernel`, on unless
+//! The last three and [`series`] speak of a game of the kernel (feature `kernel`, on unless
 //! turned off).
 //!
 //! No game is named here, and nothing is drawn.
@@ -31,6 +32,8 @@ pub mod tally;
 #[cfg(feature = "kernel")]
 pub mod thinker;
 pub mod time;
+#[cfg(feature = "kernel")]
+pub mod undo;
 pub mod words;
 
 /// This library's name and version, for a page or a report that lists what a program is

@@ -130,12 +130,14 @@ table/src/
 	               decoded off the frame at the size drawn, within a budget; rules: a card's text
 	               with its keywords as tags, and the wheel on it; log: what happened,
 	               line by line, with card names to point at; ask: a question's panel over
-	               the table; sheet: a game's end and the pause menu over it dimmed
+	               the table; sheet: a game's end and the pause menu over it dimmed;
+	               history: the choices to go back to
 	               (table/kit-card/src, named here crate::cardkit)
 	(play)         below the screen, for any client (arbiter-x-play, in the root's workspace):
 	               files.rs, host.rs, time.rs; autosave.rs: background saves; store.rs:
 	               games kept on disk; series.rs: a match; tally.rs: scores; words.rs: card
-	               names in a text; journal.rs: a game played again; fetch.rs: images from
+	               names in a text; journal.rs: a game played again;
+	               undo.rs: choices taken back, and played again (`Redo`); fetch.rs: images from
 	               a game's one host; thinker.rs:
 	               a game's bot off the drawing thread: its own thread, or a browser's
 	               worker (`post`, `Brain`); a game gives its bots and how its games are
@@ -188,9 +190,10 @@ a card's room, around the mark in its corner, cut between lines and read from a 
 to), `log` (a `Line` with its kind, its mark in the gutter and the cards
 it names, a small card before each name, drawn in a `Ui::scroll_log`; `Heights` keeps each line's
 height, so a long log is laid out once),
-`ask::lay` (where a question's icon, title, card, answers and fold button go) and `sheet` (`end` and
+`ask::lay` (where a question's icon, title, card, answers and fold button go), `sheet` (`end` and
 `pause`: where the panel of a game's end or of the pause menu and its buttons are, then `draw`,
-`line` and `note`). It is written as the kit is: a hold and
+`line` and `note`) and `history` (`lay` a list of `Step`s, newest first, with where the game is now and
+its turns, those undo took back above; `question` lists some alone). It is written as the kit is: a hold and
 its drops are built in a chain (`Drop::on(rect, what).ghost(..)`,
 `Hold::new(..).aimed(..).refusing(..).above(..)`), its words have looks (`arbiter_x_kit_card::looks`), and
 a table draws its effects with `Stage::draw`. A game's module holds the rest: what a drop sends
