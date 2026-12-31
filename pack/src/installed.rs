@@ -344,7 +344,7 @@ pub fn install(
 		}
 	}
 	for (game, packs) in &games {
-		takes(game, packs)?;
+		takes(game, packs).map_err(|error| unplaced(source, &error))?;
 	}
 
 	let root = user_packs(user_dir);
@@ -424,7 +424,7 @@ fn check(source: &Path) -> Result<Vec<PackSource>, String> {
 			counts(entry.size())?;
 		}
 	}
-	let packs = read_packs(source).map_err(|error| not(&error))?;
+	let packs = read_packs(source).map_err(|error| unplaced(source, &error))?;
 	if packs.is_empty() {
 		return Err(not(&"no pack in it"));
 	}
@@ -432,7 +432,8 @@ fn check(source: &Path) -> Result<Vec<PackSource>, String> {
 		return Err(not(&format!("{} packs in one file", packs.len())));
 	}
 	for pack in &packs {
-		let manifest: Manifest = pack.manifest()?;
+		let manifest = pack.manifest::<crate::Unread>();
+		let manifest = manifest.map_err(|error| unplaced(source, &error))?;
 		let plain = |letter: char| letter.is_ascii_alphanumeric() || "-_.".contains(letter);
 		for id in [&manifest.id, &manifest.ruleset] {
 			if id.is_empty() || id.len() > MOST_LETTERS || !id.chars().all(plain) {
@@ -446,6 +447,12 @@ fn check(source: &Path) -> Result<Vec<PackSource>, String> {
 		}
 	}
 	Ok(packs)
+}
+
+/// What went wrong with `source`, without where the player keeps it.
+fn unplaced(source: &Path, error: &str) -> String {
+	let shown = source.file_name().unwrap_or_default().to_string_lossy();
+	error.replace(&source.display().to_string(), &shown)
 }
 
 /// Whether a zip's entry names a place inside its folder: no root, no drive, no way up.
@@ -758,6 +765,8 @@ mod tests {
 		] {
 			let error = install(&user, &source, anyone).expect_err(why);
 			assert!(error.contains(why), "{error}");
+			let place = folder.0.display().to_string();
+			assert!(!error.contains(&place), "{error}");
 			assert!(untouched(&user), "{why}");
 		}
 		// Its game has the last word.

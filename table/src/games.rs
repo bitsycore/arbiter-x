@@ -1,6 +1,7 @@
 //! The games a program holds and how each host opens them: the one asked for (`--game
 //! ID`), the only one there is, or the one chosen on the first screen (`chooser`). A game
-//! goes back to that screen with [`choice`], when there are [`several`].
+//! goes back to that screen with [`choice`], when there are [`several`]. A game that needs a
+//! base pack ([`Entry::needs`]) is only offered where that pack is (`packs`).
 //!
 //! The shell names no game. A game's client crate gives one [`Entry`], and the program that
 //! links the shell with its games lists them once with [`games!`](crate::games!): the
@@ -12,6 +13,7 @@ use std::rc::Rc;
 
 use crate::chooser::Chooser;
 use crate::client::Client;
+use crate::packs::{self, Needs, PackSource};
 
 /// A game a program plays.
 pub struct Game {
@@ -41,6 +43,24 @@ pub trait Entry: Sync {
 	}
 	fn art_file(&self) -> Option<&'static str> {
 		None
+	}
+
+	/// The pack it cannot be played without: it is offered only where that one is, beside the
+	/// program or installed. Left out: it is always offered.
+	fn needs(&self) -> Option<Needs> {
+		None
+	}
+
+	/// Where the packs that come with the program are on a computer: the files or folders it
+	/// reads before the player's.
+	fn shipped(&self) -> Vec<PathBuf> {
+		self.pack_file().map(crate::locate).into_iter().collect()
+	}
+
+	/// Whether it can read these packs of its ruleset, which the player wants to install: why
+	/// not, else nothing. They may be of use only with packs that are not here yet.
+	fn reads(&self, _packs: &[PackSource]) -> Result<(), String> {
+		Ok(())
 	}
 
 	/// The libraries this game is built from (its rules, its bots, its table: each one's
@@ -167,9 +187,15 @@ pub(crate) struct Told {
 	pub installable: bool,
 }
 
+/// How the host lists its games again, and whether there is something to choose.
+#[derive(Clone)]
+struct Offer {
+	list: Rc<dyn Fn() -> Choices>,
+	several: bool,
+}
+
 thread_local! {
-	/// How the host lists its games again, when there are several.
-	static OFFERED: RefCell<Option<Rc<dyn Fn() -> Choices>>> = const { RefCell::new(None) };
+	static OFFERED: RefCell<Option<Offer>> = const { RefCell::new(None) };
 	static TOLD: RefCell<Told> = RefCell::default();
 }
 
@@ -177,21 +203,45 @@ thread_local! {
 /// test may offer its own).
 pub fn offer(list: impl Fn() -> Choices + 'static) {
 	let several = list().len() > 1;
-	OFFERED.set(several.then(|| Rc::new(list) as Rc<dyn Fn() -> Choices>));
+	offer_as(list, several);
 }
 
-/// Whether there is another game to choose: a game then shows its way back to the choice.
+fn offer_as(list: impl Fn() -> Choices + 'static, several: bool) {
+	let list = Rc::new(list);
+	OFFERED.set(Some(Offer { list, several }));
+}
+
+/// Whether there is another game to choose, or one whose pack is not here yet: a game then
+/// shows its way back to the choice.
 pub fn several() -> bool {
-	OFFERED.with_borrow(Option::is_some)
+	OFFERED.with_borrow(|offer| offer.as_ref().is_some_and(|offer| offer.several))
 }
 
 /// The screen that chooses, for a game to hand the window to (`Client::next`); none where
 /// this is the only game. The shell's look and sound are put back, and the window stays full
 /// screen or not (`fullscreen`: as it is now).
 pub fn choice(fullscreen: bool) -> Option<Box<dyn Client>> {
-	let list = OFFERED.with_borrow(Clone::clone)?;
+	let offer = OFFERED.with_borrow(Clone::clone)?;
+	if !offer.several {
+		return None;
+	}
 	as_shell();
-	Some(Box::new(Chooser::new(list()).filling(fullscreen)))
+	Some(Box::new(Chooser::new((offer.list)()).filling(fullscreen)))
+}
+
+/// The same screen open on the packs of every game, for a game that lacks some (no deck, say):
+/// also where it is the only game.
+pub fn packs_page(fullscreen: bool) -> Option<Box<dyn Client>> {
+	let games = again()?;
+	as_shell();
+	let chooser = Chooser::new(games).filling(fullscreen);
+	Some(Box::new(chooser.on_packs()))
+}
+
+/// The games as they are now: a pack was installed or removed.
+pub(crate) fn again() -> Option<Choices> {
+	let offer = OFFERED.with_borrow(Clone::clone)?;
+	Some((offer.list)())
 }
 
 /// The shell's own look and sound: what a game set for the whole program is undone.
@@ -245,7 +295,7 @@ fn one_or_choose(list: impl Fn() -> Choices + 'static) -> Result<Box<dyn Client>
 	let mut games = list();
 	offer(list);
 	match games.len() {
-		0 => Err("this program holds no game".into()),
+		0 => Err("no game here has the pack it needs".into()),
 		1 => (games[0].1)(),
 		_ => Ok(Box::new(Chooser::new(games))),
 	}
@@ -262,23 +312,38 @@ fn one_or_choose(list: impl Fn() -> Choices + 'static) -> Result<Box<dyn Client>
 pub fn desktop(mut args: Vec<String>) -> Result<(), String> {
 	let asked = crate::shot::option(&mut args, "--game", "ID")?;
 	let shot = args.iter().any(|arg| arg == "--shot");
+	let mut offered = (entries().iter().copied()).filter(|entry| packs::offered(*entry));
 	let chosen = match asked.as_deref() {
 		Some(CHOOSE) => None,
 		Some(id) => Some(entry(id)?),
-		None if entries().len() == 1 || shot => entries().first().copied(),
+		None if entries().len() == 1 || shot => offered.next(),
 		None => None,
 	};
 	match chosen {
 		Some(entry) => {
-			offer(on_desktop(args.clone(), Some(entry.game().id)));
+			offer_on_desktop(on_desktop(args.clone(), Some(entry.game().id)));
 			arbiter_x_kit::theme::set(entry.theme());
-			entry.desktop_main(args)
+			// A line may name a pack kept elsewhere: only what fails lacks its own.
+			entry.desktop_main(args).map_err(|error| {
+				if packs::offered(entry) {
+					return error;
+				}
+				format!("{} ({error})", packs::missing(entry))
+			})
 		}
 		None => choose_on_desktop(args),
 	}
 }
 
-/// How the desktop lists its games: `line` is the command line of the game `named`, or of
+/// A computer's games: there is a choice as soon as the program has a second one, here or not
+/// (its pack can be installed on that screen).
+#[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
+fn offer_on_desktop(list: impl Fn() -> Choices + 'static) {
+	let several = entries().len() > 1 || !entries().iter().all(|entry| packs::offered(*entry));
+	offer_as(list, several);
+}
+
+/// How the desktop lists its games, those that can be played: `line` is the command line of the game `named`, or of
 /// whichever is chosen.
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
 fn on_desktop(line: Vec<String>, named: Option<&'static str>) -> impl Fn() -> Choices + 'static {
@@ -292,7 +357,10 @@ fn on_desktop(line: Vec<String>, named: Option<&'static str>) -> impl Fn() -> Ch
 			let open: Open = Box::new(move || open_as(entry, || entry.desktop_open(line.clone())));
 			(entry.game(), open)
 		};
-		entries().iter().copied().map(open).collect()
+		let here = entries().iter().copied();
+		(here.filter(|entry| packs::offered(*entry)))
+			.map(open)
+			.collect()
 	}
 }
 
@@ -307,10 +375,7 @@ fn choose_on_desktop(mut args: Vec<String>) -> Result<(), String> {
 		.unwrap_or(true);
 	let list = on_desktop(args.clone(), None);
 	let games = list();
-	if games.is_empty() {
-		return Err("this program holds no game".into());
-	}
-	offer(list);
+	offer_on_desktop(list);
 	let mut chooser = Chooser::new(games);
 	if let Some(shot) = shot {
 		return shot.write(&mut chooser);
@@ -348,6 +413,9 @@ pub fn phone(
 		folder.replace(Some(found.clone()));
 		Ok(found)
 	});
+	// Which games have their pack is known from the files; without them, opening one says why.
+	let needy = entries().iter().any(|entry| entry.needs().is_some());
+	let known = !needy || shipped().map(packs::set_shipped).is_ok();
 	one_or_choose(move || {
 		let open = |entry: &'static dyn Entry| {
 			let (files, shipped) = (files.clone(), shipped.clone());
@@ -355,7 +423,10 @@ pub fn phone(
 				Box::new(move || open_as(entry, || entry.phone_open(&files, &mut || shipped())));
 			(entry.game(), open)
 		};
-		entries().iter().copied().map(open).collect()
+		let here = entries().iter().copied();
+		(here.filter(|entry| !known || packs::offered(*entry)))
+			.map(open)
+			.collect()
 	})
 }
 
@@ -383,6 +454,18 @@ pub fn web(pack: Vec<u8>, seed: u32, asked: &str) -> Result<Box<dyn Client>, Str
 	} else {
 		Some(entry(asked)?.game().id)
 	};
+	// The page has no other packs than these.
+	let heads =
+		arbiter_x_pack::installed::heads_from("the page's packs", std::io::Cursor::new(&pack));
+	let heads: Vec<arbiter_x_pack::Manifest> = (heads.unwrap_or_default().iter())
+		.filter_map(|head| head.manifest().ok())
+		.collect();
+	let here = move |entry: &dyn Entry| {
+		let has = |needs: Needs| {
+			(heads.iter()).any(|head| head.ruleset == needs.ruleset && head.kind == needs.kind)
+		};
+		entry.needs().is_none_or(has)
+	};
 	let pack = Rc::new(pack);
 	one_or_choose(move || {
 		let open = |entry: &'static dyn Entry| {
@@ -392,7 +475,7 @@ pub fn web(pack: Vec<u8>, seed: u32, asked: &str) -> Result<Box<dyn Client>, Str
 			(entry.game(), open)
 		};
 		let listed = entries().iter().copied();
-		(listed.filter(|entry| only.is_none_or(|id| entry.game().id == id)))
+		(listed.filter(|entry| only.is_none_or(|id| entry.game().id == id) && here(*entry)))
 			.map(open)
 			.collect()
 	})
@@ -408,6 +491,8 @@ pub(crate) mod tests {
 	/// A game that only says what it was told; `Broken` never opens.
 	pub struct Fine;
 	pub struct Broken;
+	/// A game that needs its base pack.
+	pub struct Packed;
 
 	static FINE_LOOK: Theme = Theme {
 		name: "Fine",
@@ -421,6 +506,8 @@ pub(crate) mod tests {
 	thread_local! {
 		/// What the last `Fine` opened was told, and the line it was opened with.
 		static HEARD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+		/// Where `Packed` finds the packs that come with it.
+		pub static BESIDE: RefCell<Vec<PathBuf>> = const { RefCell::new(Vec::new()) };
 	}
 
 	fn hears(what: impl Into<String>) {
@@ -548,6 +635,46 @@ pub(crate) mod tests {
 		}
 	}
 
+	impl Entry for Packed {
+		fn game(&self) -> &'static Game {
+			static GAME: Game = Game {
+				id: "packed",
+				name: "Packed",
+				line: "A game with packs.",
+			};
+			&GAME
+		}
+		fn needs(&self) -> Option<Needs> {
+			Some(Needs {
+				ruleset: "packed",
+				kind: arbiter_x_pack::PackKind::Cards,
+			})
+		}
+		fn shipped(&self) -> Vec<PathBuf> {
+			BESIDE.with_borrow(Clone::clone)
+		}
+		fn reads(&self, packs: &[PackSource]) -> Result<(), String> {
+			let bad = |pack: &PackSource| pack.files.contains_key("cards/bad.json");
+			if packs.iter().any(bad) {
+				return Err("cards that do not read".into());
+			}
+			Ok(())
+		}
+		fn desktop_main(&self, _args: Vec<String>) -> Result<(), String> {
+			Err("nothing to read".into())
+		}
+		fn desktop_open(&self, args: Vec<String>) -> Result<Box<dyn Client>, String> {
+			Fine.desktop_open(args)
+		}
+		fn phone_open(
+			&self,
+			_files: &Path,
+			_shipped: &mut dyn FnMut() -> Result<PathBuf, String>,
+		) -> Result<Box<dyn Client>, String> {
+			Fine.desktop_open(Vec::new())
+		}
+	}
+
 	/// Picks the game at `place` as the arrows do, and gives what the host gets.
 	fn pick(chooser: &mut dyn Client, place: usize) -> Option<Box<dyn Client>> {
 		for _ in 0..=place {
@@ -590,6 +717,15 @@ pub(crate) mod tests {
 	}
 
 	#[test]
+	fn a_game_named_without_its_pack_says_what_it_needs() {
+		let error = desktop(line("--game packed")).expect_err("no pack");
+		assert!(error.contains("Packed needs its base pack"), "{error}");
+		assert!(several(), "its pack can be installed");
+		let error = desktop(line("--game broken")).expect_err("it never opens");
+		assert_eq!(error, "no pack");
+	}
+
+	#[test]
 	fn the_line_of_a_named_game_is_its_own() {
 		let mut others = on_desktop(line("--deck a"), Some("broken"))();
 		assert!((others[0].1)().is_ok());
@@ -623,6 +759,7 @@ pub(crate) mod tests {
 		let _alone = crate::sound::tests::alone();
 		offer(|| on_desktop(Vec::new(), None)().drain(..1).collect());
 		assert!(!several() && choice(false).is_none());
+		assert!(packs_page(false).is_some(), "its packs are still in reach");
 	}
 
 	#[test]

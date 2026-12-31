@@ -41,6 +41,7 @@ pub mod loading;
 pub mod logfile;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod metal;
+pub mod packs;
 pub mod platform;
 pub mod report;
 #[cfg(not(any(target_arch = "wasm32", target_os = "ios")))]
@@ -265,9 +266,13 @@ pub fn run_desktop(mut args: Vec<String>) -> Result<(), String> {
 	result
 }
 
-// The shell's own tests link no program: they hold two games that draw nothing.
+// The shell's own tests link no program: they hold games that draw nothing.
 #[cfg(test)]
-games!(games::tests::Fine, games::tests::Broken);
+games!(
+	games::tests::Fine,
+	games::tests::Broken,
+	games::tests::Packed
+);
 
 /// This library's name and version, for a page or a report that lists what a program is
 /// built from.

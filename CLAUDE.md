@@ -78,7 +78,8 @@ the kernel by path with the version it was written for (`arbiter-x-kernel = { pa
   about it: `games/<id>/CLAUDE.md`. `git status` here says nothing of it: a change there
   is committed there.
 - `table/` (`arbiter-x-table`, SDL3 + Skia on the GPU, its own workspace): the shell, a library that
-  knows no game (the window hosts, the screen that chooses a game, the player's files, the
+  knows no game (the window hosts, the screen that chooses a game and installs their packs, the
+  player's files, the
   one sound, what a program is built from for an About page:
   `about.rs`, a bug report as text: `report.rs`), with `kit/` (`arbiter-x-kit`: the Skia toolkit,
   no game code), `kit-card/` (`arbiter-x-kit-card`: what card games share on a table, no game

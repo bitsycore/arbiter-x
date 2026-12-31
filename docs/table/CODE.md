@@ -99,6 +99,8 @@ table/src/
 	android.rs, ios.rs   a phone's start: the packs copied out of the APK, SDL_RunApp
 	chooser.rs     the first screen of a build with several games: one panel a game, scrolled
 	               where they do not all fit
+	packs.rs       the packs of its games: which can be played, what is installed for each,
+	               a pack file picked, dropped and installed
 	about.rs       what a program is built from (build, system, drawing, every library's
 	               version_info), as text and as an About page's body (`page`: the facts in
 	               a panel that scrolls, buttons under them, a note)
@@ -200,8 +202,29 @@ window stays full screen or not. A game puts its own running game away first. Th
 line is the game's (named by `--game`, it is that game's alone). A screenshot without `--game`
 is the first game's (`--game choose --shot` draws the choice; `--game lantern [SEED] --shot
 FILE.png --after N --size WxH` the example's table). A phone and the browser open the same
-way (`?game=lantern` in the address). Opening a game may fail (no pack): the choice says so
-and stays. A game's alone: how it reads its packs and art, its settings file, how its
+way (`?game=lantern` in the address). Opening a game may fail (a pack it does not read): the
+choice says so and stays.
+
+**The packs of every game** (`packs.rs`, over `arbiter_x_pack::installed`). A game that cannot be
+played without a pack says which (`Entry::needs`: a kind and a ruleset): its **base pack**, the
+card list, with or without deck lists beside it. It is on the choice only where that pack is,
+beside the program (`Entry::shipped`) or installed; named by `--game` without it, it says what
+it lacks. Any other pack of the ruleset (decks, pictures, what bots know) is an extra: it is
+kept and listed without the base, and of no use until the base comes. On a computer the choice
+is there as soon as the program holds a second game, or one whose pack is missing, since a pack
+can be installed on it: "Install a pack" opens the system's file dialog, and a file dropped on
+the window does the same. The manifest's `ruleset` says which game it is for; the pack is checked
+(`Entry::reads`), copied into `packs/` in the player's folder, and the game is there at once.
+**Packs** lists what each game has, says which pack is required, and removes an installed one once
+the player confirms. The packs of all the games are in one folder: a game reads those of its
+ruleset only (`installed::Shelf`), so a pack of another, or a broken file, never keeps it from
+its own. An installed pack takes the place of the one of the same name (`id.kind`).
+
+A pack to install is a stranger's file: a broken one, one of a newer format, one with a name that
+leaves its folder, a link, or more files, bytes or packs than the limits is refused, and nothing
+is written. Nothing is written or removed outside `packs/`.
+
+A game's alone: how it reads its packs and art, its settings file, how its
 players meet, its folder among the player's files.
 
 ## 3. The toolkit

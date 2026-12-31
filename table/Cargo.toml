@@ -34,6 +34,7 @@ license = "MIT"
 arbiter-x-table = { path = "." }
 arbiter-x-table-lantern = { path = "../games/lantern/client" }
 arbiter-x-kernel = { path = "../kernel" }
+arbiter-x-pack = { path = "../pack", default-features = false }
 arbiter-x-play = { path = "../play", default-features = false }
 arbiter-x-kit = { path = "kit" }
 arbiter-x-kit-card = { path = "kit-card" }
@@ -61,8 +62,14 @@ skia-safe.workspace = true
 # What needs no window: the player's files, the clock, background saves, a bot's thread.
 arbiter-x-play = { workspace = true, features = ["kernel"] }
 arbiter-x-kernel.workspace = true
+# The packs of its games: which are here, installing one.
+arbiter-x-pack.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+
+# The shell's own tests write packs as folders.
+[dev-dependencies]
+arbiter-x-pack = { workspace = true, features = ["yaml"] }
 
 # The desktop host: an SDL3 window.
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "ios")))'.dependencies]

@@ -179,6 +179,15 @@ files, games kept on disk (`store::Kept` on your record), a match (`series::Seri
 A game whose cards are data ships them as packs (`arbiter-x-pack`: a manifest and files,
 zipped into one `*.axpak`; what the files mean is the game's).
 
+- In its `Entry`: `needs` names its **base pack**, the kind (`cards`) and the ruleset (its id):
+  the game is offered only where that pack is, beside the program or installed by the player.
+  The base pack is the card list; deck lists may be beside it, and a base without any must still
+  open the game. Every other pack (more decks, pictures) is an extra that needs it. `shipped` is
+  where the packs are beside the program (left out: `PACK`), `reads` whether the game can read
+  a pack before it is installed.
+- `arbiter_x_pack::installed::Shelf::read(places, user_dir, ruleset)` gives the game its packs,
+  those of the program and those installed, and never another game's. A game may keep keys of
+  its own in a manifest (`Manifest<B>`, `requires`) and folders it reads by name.
 - `PACK = "<id>.axpak"`, `build_tools(run)` and `zip_packs(run, out)`: a client build asks
   the game to zip its packs into the build (the play folder, the APK's assets, the bundle,
   the web folder). The browser's page is told which file to fetch.

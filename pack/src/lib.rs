@@ -146,6 +146,7 @@ pub struct Manifest<B = Unread> {
 pub type Files = BTreeMap<String, String>;
 
 /// One pack read from a folder or a zip: where it came from and its text files.
+#[derive(Clone)]
 pub struct PackSource {
 	pub label: String,
 	pub files: Files,

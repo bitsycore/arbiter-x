@@ -37,7 +37,8 @@ The library's entry points: `run_desktop(args)`, `run_phone(files, packs)` (a ph
 tablet: the player's files, and where the packs are once the loading screen shows), the web
 module's `WebApp`, `android::main` and `ios::main`; with `note`, `locate` and SDL (`sdl3`)
 for a game's own calls. Each game names its files (`Entry::pack_file`, `art_file`)
-and reads its packs its own way; `games::holds` says which games the program holds.
+and what its packs mean, and says the one it needs (`Entry::needs`; [CODE.md](CODE.md),
+section 2); `games::holds` says which games the program holds.
 
 ## 2. What a build may hold
 
