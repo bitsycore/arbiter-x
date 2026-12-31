@@ -221,7 +221,7 @@ class Packs(unittest.TestCase):
 			BUILD.zip_packs(vTemp, [vGame])
 			with zipfile.ZipFile(Path(vTemp) / vGame.PACK) as vZip:
 				self.assertIn("lantern.cards/manifest.json", vZip.namelist())
-				self.assertIn("lantern-starter.decks/decks/starter.txt", vZip.namelist())
+				self.assertIn("lantern.cards/cards/base.json", vZip.namelist())
 
 
 class Audit(unittest.TestCase):

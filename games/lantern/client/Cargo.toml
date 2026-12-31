@@ -1,9 +1,9 @@
-# Lantern Duel's table: the example of a game's client. It depends on the shell (`table/`), the
-# toolkit, the card layer and its engine, and gives the shell one entry (`ENTRY`). A member
-# of the client's workspace (`table/Cargo.toml`), whose programs hold it.
+# Lantern Duel's table: the example of a game's client. What draws nothing is in `../play`. It
+# depends on the shell (`table/`), the toolkit and the card layer, and gives the shell one entry
+# (`ENTRY`). A member of the client's workspace (`table/Cargo.toml`), whose programs hold it.
 [package]
 name = "arbiter-x-table-lantern"
-description = "Lantern Duel in AxTable: the example game's table, against its bot."
+description = "Lantern Duel in AxTable: the example game's table, against its bot or someone else."
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -20,8 +20,16 @@ arbiter-x-kernel.workspace = true
 arbiter-x-kernel-lantern = { path = "../engine" }
 arbiter-x-pack.workspace = true
 arbiter-x-kit.workspace = true
-arbiter-x-kit-card.workspace = true
+arbiter-x-kit-card = { workspace = true, features = ["online"] }
+arbiter-x-play = { workspace = true, features = ["online"] }
+arbiter-x-play-lantern.workspace = true
+serde_json = "1"
 skia-safe.workspace = true
+
+[dev-dependencies]
+arbiter-x-pack = { workspace = true, features = ["yaml"] }
+# Servers for the tests, on this machine.
+arbiter-x-relay-client = { path = "../../../relay/client", version = "0.3", features = ["testing"] }
 
 [lints]
 workspace = true

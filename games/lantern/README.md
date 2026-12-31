@@ -1,83 +1,157 @@
 # Lantern Duel: the example game
 
 A small two-player card game on the Arbiter X kernel. It shows what a game owes the kernel
-and the client, in as few lines as a real game allows. Its cards and its deck are data, in
-packs: AxTable offers it only where its card list is.
+and the client: small rules, and a whole table around them. Its cards are data, in a pack:
+AxTable offers it only where its card list is.
 
 ## The rules
 
-- Each player has 12 life, three Shields and the same 30-card deck, shuffled, and draws 4
-  cards (the second player 5).
-- A turn: gain 1 Energy maximum (6 at most) and refill Energy, draw a card (not the first
-  player's first turn), then play cards, attack with units, and end the turn.
-- A unit costs Energy and stays on the field (5 units at most). It attacks once a turn, not
-  the turn it was played: an enemy unit, or the other player.
-- A unit's strength is the damage it deals and the damage that kills it. Two units that fight
-  damage each other at once. Damage stays.
-- **Enter**: some units do something when they enter the field (damage, a card, life).
-- A spell does what it says and goes to the discard pile. A spell that deals damage says
-  what it is aimed at: an enemy unit, the other player, or either. The ones that reach the
-  player cost more.
-- **Guard**: while a player has a Guard, units cannot attack that player: they attack its
-  units. A spell that says it reaches the player still does.
+There is no deck to build.
+
+- **Two pools** of 40 cards: the Low End (cheap cards) and the High End (strong ones). Each
+  has 13 cards in three copies and one card alone. Each game deals them all: each player gets
+  20 cards of each pool at random, never more than two copies of a card, in two face-down
+  piles.
+- **The start**: each player has 12 life and three Shields. Who goes first is drawn. That
+  player's hand is 2 Low End and 2 High End cards; the other's is 4 and 1.
+- **A turn**: gain 1 Energy maximum (7 at most) and refill Energy, draw a card (not the first
+  turn of the game), then play cards and attack with units, in any order, and end the turn.
+- **Each card drawn** comes from the pile its player chooses, Low End or High End. When one is
+  empty, the other is left.
+- A player at 0 life loses. So does a player who must draw with both piles empty.
+
+The four types of cards:
+
+- A **Unit** stays on the field (5 at most). It attacks once a turn, not the turn it was
+  played: an enemy unit, or the other player. Its strength is the damage it deals and the
+  damage that kills it. Two units that fight damage each other at once. Damage stays.
+  Some do something when they enter the field.
+- A **Spell** does what it says and goes to the discard pile.
+- A **Gear** is given to a unit of its player's, which has its strength and its words until it
+  dies. A unit carries one: a new Gear takes the place of the old one.
+- A **Lantern** burns beside the field. It does what it says for some of its player's turns,
+  then goes out. A player has one: a new one takes the place of the old one.
+
+The words on them:
+
+- **Guard**: while a player has a unit with Guard, units cannot attack that player: they attack
+  its units. A spell that says it reaches the player still does.
+- **Swift**: the unit may attack the turn it is played.
+- **Sacrifice N**: playing the card takes N from its player's Energy maximum, which grows back
+  one a turn. A player with a smaller maximum cannot play it.
 - **Shields**: the first damage a player would take in a turn breaks one of its Shields
   instead, and that player takes no damage for the rest of that turn. With no Shield left,
   damage is taken.
-- **Sacrifice N**: playing the card takes N from its player's Energy maximum, which grows
-  back one a turn. A player with a smaller maximum cannot play it.
-- **Swift**: the unit may attack the turn it is played.
-- A player at 0 life loses. So does a player who must draw from an empty deck.
 
-| Card | Copies | Cost | Strength | Text |
-| --- | --- | --- | --- | --- |
-| Lantern Scout | 4 | 1 | 1 | |
-| Gatekeeper | 3 | 2 | 3 | Guard |
-| Lamplighter | 3 | 2 | 2 | Enter: draw a card. |
-| Dusk Rider | 2 | 3 | 3 | Swift |
-| Ember Archer | 3 | 3 | 2 | Enter: deal 2 damage to an enemy unit. |
-| Hearth Keeper | 2 | 3 | 3 | Enter: gain 2 life. |
-| Hill Giant | 2 | 5 | 6 | |
-| Stone Warden | 2 | 3 | 7 | Sacrifice 2. Guard |
-| Spark | 3 | 1 | spell | Deal 2 damage to an enemy unit. |
-| Firebolt | 2 | 3 | spell | Deal 3 damage to the other player. |
-| Lightning | 1 | 4 | spell | Deal 4 damage to an enemy unit or to the other player. |
-| Insight | 2 | 2 | spell | Draw 2 cards. |
-| Dark Bargain | 1 | 1 | spell | Sacrifice 1. Draw 3 cards. |
+### The Low End
 
-The table shows the bot's hand as backs, each player's deck and discard pile beside its
-field (on a narrow window, the plate counts them), and the Shields on each plate. A card
-with a Sacrifice carries a cracked Energy disc under its cost for each Energy it takes.
+| Card | Copies | Type | Cost | Strength | Text |
+| --- | --- | --- | --- | --- | --- |
+| Lantern Scout | 3 | Unit | 1 | 2 | |
+| Candle Moth | 3 | Unit | 1 | 1 | Swift: may attack the turn it is played. |
+| Gatekeeper | 3 | Unit | 2 | 3 | Guard: units must attack your units, not you. |
+| Lamplighter | 3 | Unit | 2 | 2 | When it enters, draw a card. |
+| Dusk Rider | 3 | Unit | 3 | 3 | Swift: may attack the turn it is played. |
+| Ember Archer | 3 | Unit | 3 | 2 | When it enters, deal 2 damage to an enemy unit. |
+| Hearth Keeper | 3 | Unit | 3 | 3 | When it enters, gain 3 life. |
+| Spark | 3 | Spell | 1 | | Deal 2 damage to an enemy unit. |
+| Insight | 3 | Spell | 1 | | Draw 2 cards. |
+| Firebolt | 3 | Spell | 3 | | Deal 3 damage to the other player. |
+| Bronze Blade | 3 | Gear | 1 | +2 | The unit that carries it has +2 strength. |
+| Tower Shield | 3 | Gear | 2 | +2 | The unit that carries it has +2 strength and Guard. |
+| Hearth Lantern | 3 | Lantern | 1 | burns 3 | At the start of your turn, gain 4 life. |
+| Wick, the Stray Flame | 1 | Unit | 3 | 2 | Swift. When it enters, deal 1 damage to each enemy unit. |
+
+### The High End
+
+| Card | Copies | Type | Cost | Strength | Text |
+| --- | --- | --- | --- | --- | --- |
+| Stone Warden | 3 | Unit | 4 | 6 | Sacrifice 1. Guard: units must attack your units, not you. |
+| Night Scholar | 3 | Unit | 4 | 3 | When it enters, draw 2 cards. |
+| Hill Giant | 3 | Unit | 5 | 8 | |
+| Storm Rider | 3 | Unit | 5 | 5 | Swift: may attack the turn it is played. |
+| Dawn Priestess | 3 | Unit | 5 | 6 | When it enters, gain 5 life. |
+| Flame Caller | 3 | Unit | 6 | 5 | When it enters, deal 3 damage to an enemy unit or to the other player. |
+| Dark Bargain | 3 | Spell | 1 | | Sacrifice 1. Draw 4 cards. |
+| Lightning | 3 | Spell | 4 | | Deal 4 damage to an enemy unit or to the other player. |
+| Snuff Out | 3 | Spell | 3 | | Destroy an enemy unit. |
+| Wildfire | 3 | Spell | 5 | | Deal 3 damage to each enemy unit. |
+| Dawn Blade | 3 | Gear | 4 | +4 | The unit that carries it has +4 strength and Swift. |
+| War Lantern | 3 | Lantern | 3 | +2, burns 3 | Your units have +2 strength. |
+| Study Lantern | 3 | Lantern | 2 | burns 4 | At the start of your turn, draw one more card. |
+| Vharn, the Last Dragon | 1 | Unit | 7 | 9 | When it enters, deal 2 damage to each enemy unit. |
+
+A change of a card or of a number of the rules is weighed with games of the bot against
+itself: `cargo run --release -p arbiter-x-kernel-lantern --example balance`. What it prints is for
+that work and is not published.
 
 ## The files
 
 ```
 games/lantern/engine/          arbiter-x-kernel-lantern
-	src/cards.rs               what a card is, and the card list and the deck read from packs
-	src/lib.rs                 the state, the one decision, the rules (impl Ruleset)
+	src/cards.rs               what a card is, and the card list read from packs
+	src/lib.rs                 the rules in words, the state, the two questions, their answers, the events
+	src/rules.rs               the rules (impl Ruleset)
 	src/bot.rs                 the bot: the kernel's search and how good a state is
 	tests/games.rs             whole games (they end, replay, hide what they must), then each rule
+	examples/balance.rs        how even the game is
 games/lantern/data/packs/      lantern.axpak, unzipped: what a build zips
-	lantern.cards/             the thirteen cards (cards/base.json)
-	lantern-starter.decks/     the deck both players play (decks/starter.txt)
+	lantern.cards/             the cards (cards/base.json)
+games/lantern/play/            arbiter-x-play-lantern: a game below its screen, on table/play
+	src/library.rs             the packs read
+	src/session.rs             a game against the bot or a person: its log, undo and redo; one taken
+	                           up or watched again (session/remote.rs: in step with the other program)
+	src/online.rs              what two programs say to each other, the server's address
+	src/words.rs               what is asked and done, in words; why a card can't be used
+	src/record.rs, stats.rs, settings.rs   a game kept, in numbers; what the player chose
 games/lantern/client/          arbiter-x-table-lantern: its table in AxTable, on the card layer (table/kit-card)
-	src/lib.rs                 the table (a Client) and ENTRY, what AxTable's shell asks of a game
+	src/entry.rs               ENTRY, what AxTable's shell asks of a game
+	src/client.rs              the table as the shell drives it (impl Client): time, pointer, keys
+	src/table.rs, pointer.rs   the game on the table: what is asked, held, picked, open
+	src/layout.rs              where everything is, on a wide window and on an upright phone
+	src/paint.rs, panels.rs    the table's drawing; the plates, the log, what is asked, the sheets
+	src/card.rs, emblem.rs     a card's face: a frame, a window and an emblem for each type
+	src/theme.rs, hearth.rs    the look, "Fireside": wood, parchment, and the fire
+	src/moments.rs, look.rs    what moves, the spells the other player shows; a card shown whole
+	src/pages.rs, setup.rs, kept.rs, history.rs, online.rs, report.rs   the pages before the table
+	src/tests.rs, tests/       whole games by the pointer, every page, two tables on a server
 ```
 
-## Its packs
+## The table
 
-`lantern.axpak` is the file the game needs. A card is a line of JSON:
+What every table of AxTable has, on the parts they share: the log at the left, what is asked at
+the right, dialogs over the table, cards dragged or tapped, attacks confirmed, undo and redo, the
+list of the choices, games kept, watched and counted, a game with someone on the same network or
+through a server, a bug report. On an upright phone the rails become strips and the log a sheet.
+
+- A click on a pile draws from it, and so do the two buttons.
+- A card's type is told by its color and the shape of its window: a Unit is steel blue under an
+  arch, a Spell red in a circle, a Gear green in a hexagon, a Lantern amber in a diamond. A
+  Unit's strength is on a shield, a Gear's on a plate, a Lantern's turns are flames.
+- A right click, or a finger held, shows a card whole. A card that can't be used says why when it
+  is clicked.
+
+A game with someone passes through a relay (`relay/server`): both programs hold the whole game, and a
+changed one could read the other hand. The usual server is `DEFAULT_SERVER` in `play/src/online.rs`;
+another can be set in the settings.
+
+## Its pack
+
+`lantern.axpak` is the file the game needs. A card is an object of JSON:
 
 ```json
-{"id": "archer", "name": "Ember Archer", "cost": 3, "strength": 2,
+{"id": "archer", "name": "Ember Archer", "type": "unit", "tier": "low", "cost": 3, "strength": 2,
  "effect": {"damage": {"amount": 2, "aim": "unit"}}, "text": "When it enters, ..."}
 ```
 
-- `cost`, `sacrifice`, `strength` (a unit's, 1 or more), `guard`, `swift`, `spell`; `effect` is
-  `damage` (`aim`: `unit`, `player` or `any`), `draw` or `heal`.
-- A deck list has 30 cards, a line for each (`4 Lantern Scout`). The first one that reads is
-  played by both; with none, the cards in turn until there are 30.
-- Another pack of kind `cards` with `"ruleset": "lantern"` adds its cards. One that does not
-  read, or repeats a card, is left out alone.
+- `type` is `unit`, `spell`, `gear` or `lantern`; `tier` is `low` or `high`; `copies` is 3 when it
+  is left out.
+- `cost`, `sacrifice`, `strength` (a unit's, or what a Gear or a Lantern adds), `guard`, `swift`,
+  `burns` (a Lantern's turns).
+- `effect` is `damage` (`aim`: `unit`, `player`, `any`, or `units` for each enemy unit), `draw`,
+  `heal` or `destroy`.
+- The cards must make two pools of 40, no more and no less. An installed pack that does not read,
+  repeats a card or changes that count is left out, and the game opens with its own cards.
 
 The files are JSON, which every program reads: YAML is for packs large enough to want comments,
 and a game's tool writes it as JSON when it zips them.
@@ -96,7 +170,7 @@ One type implements `arbiter_x_kernel::Ruleset` (`LanternDuel`):
   a card the other player drew has none either.
 - `imagine` deals again what a viewer does not see. The kernel's search plays on such states,
   never on the real one, so a bot cannot cheat.
-- `validate` checks the state: each player still has its 30 cards.
+- `validate` checks the state: each player still has its 40 cards, no more than two of one.
 
 `LanternDuel` holds the card list; the state names a card by its place in it (`Kind`), so a state
 stays small to copy and to hash.
@@ -109,6 +183,7 @@ state (life and Shields, units, cards in hand, Energy). Its two levels are data 
 
 ```bash
 cargo test -p arbiter-x-kernel-lantern                    # the rules
+cd table && cargo test -p arbiter-x-play-lantern -p arbiter-x-table-lantern   # the game below its screen, the table
 python3 ax.py table desktop                          # AxTable, which asks for a game at its start
 target/gui/release/AxTable --game lantern          # straight to it
 cd table && cargo run --release -p arbiter-x-table-desktop   # AxTable with Lantern Duel alone
@@ -125,11 +200,13 @@ desktop` packages Lantern Duel alone. In a browser with several games: `?game=la
 ## A game of your own
 
 1. A crate with a `Ruleset` (copy `games/lantern/engine`), and its tests.
-2. Its client, a crate in its folder (`games/<id>/client`) that depends on the shell
+2. What its client needs and does not draw, in a crate with no toolkit (`games/<id>/play`): the
+   game in progress, its words, its records, on `arbiter-x-play`.
+3. Its client, a crate in its folder (`games/<id>/client`) that depends on the shell
    (`arbiter-x-table`): a type that implements `arbiter_x_table::client::Client` (draw, pointer, keys,
    time) and one `arbiter_x_table::games::Entry` that opens it, as `games/lantern/client` does.
    The shell's manifest never names it.
-3. In its `games/<id>/ax_game.py`, `CLIENT` and `CLIENT_CRATE` (`tools/axgames.py`):
+4. In its `games/<id>/ax_game.py`, `CLIENT` and `CLIENT_CRATE` (`tools/axgames.py`):
    `ax.py table ...` then writes the program with it beside the other games found. The card
    layer (`table/kit-card`) gives it drag and drop, gliding cards, the hand's fan and the usual
    effects: the game says what each drop sends and draws its card faces.

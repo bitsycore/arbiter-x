@@ -17,8 +17,8 @@ Contents:
 The default theme is "Midnight gold" (the owner's choice of 2026-12-23): surfaces of a deep
 night blue, ivory text, one gold accent, frames of a duller gold. A game may have its own
 (`Entry::theme`): a `arbiter_x_kit::theme::Theme`, a constant of its crate that names what differs
-(`..MIDNIGHT_GOLD` for the rest), set as the game opens. Lantern Duel's is "Lantern dusk"
-(a pine-dark table, copper frames, one amber accent). The rules below hold for every theme:
+(`..MIDNIGHT_GOLD` for the rest), set as the game opens. Lantern Duel's is "Fireside"
+(planks of dark wood, copper frames, one ember accent, cards of parchment). The rules below hold for every theme:
 one accent, a duller frame, ivory ink. Panels are plaques (`ui::panel`:
 a frame and a fainter line inside it), one choice among a few is a row of segments on a sunk
 track (`ui::segment`), a page's views are tabs on a rail (`ui::tab`), filters are chips.

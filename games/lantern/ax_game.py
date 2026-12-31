@@ -1,5 +1,5 @@
 """Lantern Duel for the project's scripts (tools/axgames.py): the least a game with a table
-gives. Its cards are in packs written as the client reads them (JSON), so a zip is all a build
+gives. Its cards are in a pack written as the client reads them (JSON), so a zip is all a build
 makes of them; it has no art and no command of its own."""
 
 import zipfile
@@ -16,8 +16,8 @@ CLIENT_KINDS = ("desktop", "web")
 
 PACK = "lantern.axpak"
 PACKS = Path(__file__).resolve().parent / "data" / "packs"
-# The packs in it, in PACKS: the card list, then the deck both players play. No other file.
-BASE = ("lantern.cards", "lantern-starter.decks")
+# The packs in it, in PACKS: the card list. No other file.
+BASE = ("lantern.cards",)
 EXTRAS = {}
 
 

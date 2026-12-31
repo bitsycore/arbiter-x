@@ -150,8 +150,8 @@ the kit and the card layer:
    it has one (`Entry::theme`, a constant `arbiter_x_kit::theme::Theme`), the libraries it is
    built from for an About page (`Entry::libraries`: each crate's `version_info()`, a
    two-line function every library of the project has), and how it opens on a
-   desktop, a phone and a page. `games/lantern/client/src/lib.rs` is both in one
-   file.
+   desktop, a phone and a page. The example: `games/lantern/client`
+   (`src/client.rs` and `src/entry.rs`).
 3. `#[cfg(test)] arbiter_x_table::games!(ENTRY);` in the library, so its tests link.
 4. `CLIENT` and `CLIENT_CRATE` in `ax_game.py`.
 
@@ -171,8 +171,8 @@ rules every table follows: [../table/DESIGN.md](../table/DESIGN.md); the shell's
 the game's own (`games/<id>/play`, `arbiter-x-play-mygame`: a game in progress, its words, its
 decks, its records) on top of `arbiter-x-play` (`table/play`), which has what every game shares: the player's
 files, games kept on disk (`store::Kept` on your record), a match (`series::Series`), scores
-(`tally`), a bot's thread (`thinker`), a journal played again (`journal`). Another interface
-(a terminal, another toolkit) then takes that crate and leaves the table.
+(`tally`), a bot's thread (`thinker`), a journal played again (`journal`). `games/lantern/play` is
+one. Another interface (a terminal, another toolkit) then takes that crate and leaves the table.
 
 ## 7. Packs, art and a public page
 

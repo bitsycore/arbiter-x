@@ -64,9 +64,10 @@ the kernel by path with the version it was written for (`arbiter-x-kernel = { pa
   `relay/server/tests/relay.rs` passing and adds the hostile case of what it touches.
   `--status ADDRESS:PORT` (off by default) answers what is open now as JSON, for the
   machine's own panel and never a port players reach (`serve_with_status`).
-- `games/lantern/`: Lantern Duel (`arbiter-x-kernel-lantern`), thirteen cards in a pack: how a
-  game plugs in (`games/lantern/README.md`). Its table: `games/lantern/client/`
-  (`arbiter-x-table-lantern`, a member of the client's workspace).
+- `games/lantern/`: Lantern Duel (`arbiter-x-kernel-lantern`), 28 cards in a pack: how a
+  game plugs in (`games/lantern/README.md`). Below its screen: `games/lantern/play/`
+  (`arbiter-x-play-lantern`); its table: `games/lantern/client/` (`arbiter-x-table-lantern`); both
+  members of the client's workspace.
 - `games/<id>/` (another repository, when one is cloned there): a game in two workspaces
   of its own: its rules, bots and tools, and its table in AxTable (`client/`). Everything
   about it: `games/<id>/CLAUDE.md`. `git status` here says nothing of it: a change there
@@ -204,7 +205,7 @@ failing game prints its own seed. Both run in any terminal and from any director
 command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 - **The client**: `cd table && cargo test` (the shell, the toolkit, the card layer, the
-  gallery and Lantern Duel's table: about 250 tests) and `cargo test` in a
+  gallery and Lantern Duel's table: about 320 tests) and `cargo test` in a
   game's `client` (its table's);
   in both, `cargo fmt --all` and clippy (`--workspace --all-targets`); the program with
   every game and the wasm code, which no test links, are compiled by `ax.py table check`

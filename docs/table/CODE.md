@@ -22,7 +22,8 @@ Contents:
 
 `table/` is its own Cargo workspace, so the main workspace's commands do not build SDL and Skia
 (`ax.py verify` checks the client too; `--no-table` skips it). Its members: the shell
-(`arbiter-x-table`, a library that knows no game), `arbiter-x-play` (no window, no toolkit), `arbiter-x-kit`, `arbiter-x-kit-demo`, `arbiter-x-kit-card`, Lantern Duel's
+(`arbiter-x-table`, a library that knows no game), `arbiter-x-play` (no window, no toolkit), `arbiter-x-kit`, `arbiter-x-kit-demo`, `arbiter-x-kit-card`, Lantern Duel
+below its screen (`../games/lantern/play`, `arbiter-x-play-lantern`), its
 table (`../games/lantern/client`, `arbiter-x-table-lantern`) and one program crate per platform
 (`desktop`, `android`, `ios`, `web`), which hold Lantern Duel alone. `cargo build`, `test`
 and `run` in `table` mean the desktop program (the default members). A game with a repository
@@ -170,7 +171,8 @@ table/src/
 	               sent to that server (report.rs)
 	loading.rs     the first frame while a game loads; logfile.rs: AxTable.log
 	alert.rs       the window's call when a game waits for the player; sound.rs: its one sound
-games/lantern/client/src/lib.rs   Lantern Duel's table: a whole game's client in one file
+games/lantern/client/src/   Lantern Duel's table, the example of a game's client: its files are
+                   listed in games/lantern/README.md; what it needs below its screen: games/lantern/play
 table/assets/        our own icons, the sounds (sounds/, CC0); nothing of a publisher's (the
                    fonts: table/kit/assets/fonts, OFL)
 ```

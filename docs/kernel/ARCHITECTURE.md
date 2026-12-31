@@ -236,7 +236,7 @@ Where they are found: `docs/table/CODE.md` section 2.
 
 ## 10. How a game plugs in
 
-`games/lantern/` is the example: Lantern Duel, thirteen cards in a pack
+`games/lantern/` is the example: Lantern Duel, 28 cards in a pack
 (`games/lantern/README.md`). One type implements `Ruleset`; the kernel then gives strict
 play, the journal, replay, undo and a searching bot (the game adds an `Evaluator`).
 `docs/kernel/BUILD_YOUR_OWN_GAME.md` lists what to write.

@@ -5,8 +5,11 @@ use arbiter_x_kernel_lantern::{Choice, LanternDuel, Setup};
 use arbiter_x_scenario::{Expect, find, snapshot, unmet};
 use serde_json::json;
 
+/// A game the first player starts.
+const FIRST: u64 = 0;
+
 fn game() -> Engine<LanternDuel> {
-	Engine::new(LanternDuel::here(), Setup, 7, Policy::solo()).expect("setup cannot fail")
+	Engine::new(LanternDuel::here(), Setup, FIRST, Policy::solo()).expect("setup cannot fail")
 }
 
 fn expect(value: serde_json::Value) -> Expect {
@@ -18,10 +21,10 @@ fn what_holds_is_silent() {
 	let mut game = game();
 	game.apply(PlayerId(0), Choice::EndTurn).expect("legal");
 	let expect = expect(json!({
-		"state": { "seats.0.life": 12, "seats.1.hand.@len": 6, "over": null, "engine.journal_len": 1 },
-		"views": { "P1": { "seats.1.hand.0.kind": null }, "spectator": { "number": 2 } },
+		"state": { "seats.0.life": 12, "seats.1.hand.@len": 5, "over": null, "engine.journal_len": 1 },
+		"views": { "P1": { "seats.1.hand.0.kind": null }, "spectator": { "number": 2, "draws": 1 } },
 		"winner": "none",
-		"decision": { "player": "P2", "kind": "turn" },
+		"decision": { "player": "P2", "kind": "draw" },
 	}));
 	assert_eq!(unmet(&game, &expect, "end"), Vec::<String>::new());
 }

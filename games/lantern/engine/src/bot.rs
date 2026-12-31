@@ -6,18 +6,26 @@ use arbiter_x_kernel::search::{AsListed, Budget, Evaluator, Level, SearchBot, WI
 
 use crate::{LanternDuel, State, other};
 
-/// A state's worth: life and Shields, units on the field, cards in hand, Energy.
+/// A state's worth: life and Shields, units on the field and the Lantern, cards in hand, Energy.
 #[derive(Debug, Clone)]
 pub struct Worth(LanternDuel);
 
 impl Worth {
+	fn drawing(state: &State, player: PlayerId) -> i32 {
+		if state.turn == player {
+			i32::from(state.draws)
+		} else {
+			0
+		}
+	}
+
 	fn side(&self, state: &State, player: PlayerId) -> [i32; 4] {
 		let seat = state.seat(player);
 		let board: i32 = seat
 			.field
 			.iter()
 			.map(|unit| {
-				let strength = i32::from(self.0.card(unit.card.kind).strength);
+				let strength = i32::from(self.0.strength(unit, seat.lantern));
 				// What it deals, and what it still takes to kill it.
 				strength * 6 + (strength - i32::from(unit.damage)) * 4
 			})
@@ -25,8 +33,9 @@ impl Worth {
 		[
 			// A Shield is a turn without damage: worth about a unit's attack.
 			seat.life * 10 + i32::from(seat.shields) * 14,
-			board,
-			seat.hand.len() as i32 * 5,
+			board + seat.lantern.map_or(0, |lit| i32::from(lit.left) * 5),
+			// A card still to draw is as good as one in hand.
+			(seat.hand.len() as i32 + Self::drawing(state, player)) * 5,
 			i32::from(seat.energy_max) * 6,
 		]
 	}
