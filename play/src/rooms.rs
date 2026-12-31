@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use arbiter_x_relay_client::{Net, Room, RoomRow, Rooms, room_name};
+use arbiter_x_relay_client::{Net, Room, RoomRow, Rooms, SERVER_MAX, room_name};
 
 use crate::time::Instant;
 
@@ -265,6 +265,38 @@ impl Desk {
 			}
 		}
 	}
+}
+
+// ==================
+// MARK: Another server
+// ==================
+
+/// Another online server being named: its warning first, then its address.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ServerEdit {
+	/// The warning was read and accepted: the address can be typed.
+	pub agreed: bool,
+	pub text: String,
+}
+
+/// What is clicked on its dialog.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServerAct {
+	Agree,
+	/// The field of the address.
+	Text,
+	Paste,
+	Use,
+	Cancel,
+}
+
+/// A server's address being typed, with `more` added: plain characters only, cut at the longest.
+pub fn server_typed(text: &str, more: &str) -> String {
+	text.chars()
+		.chain(more.chars())
+		.filter(char::is_ascii_graphic)
+		.take(SERVER_MAX)
+		.collect()
 }
 
 #[cfg(test)]

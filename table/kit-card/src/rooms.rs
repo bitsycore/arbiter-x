@@ -11,8 +11,9 @@ use arbiter_x_kit::widgets::{Dialog as Panel, Ui};
 use arbiter_x_kit::{cols, theme, ui};
 use arbiter_x_play::chat::Chat;
 use arbiter_x_play::meeting::Stage;
-use arbiter_x_play::meeting::relay::Net;
-use arbiter_x_play::rooms::{Act, Desk, Dialog, ROWS};
+use arbiter_x_play::meeting::relay::{Net, server_address};
+use arbiter_x_play::rooms::{Act, Desk, Dialog, ROWS, ServerAct, ServerEdit};
+use arbiter_x_play::words::sentence;
 use skia_safe::Rect;
 
 use crate::chat;
@@ -129,12 +130,42 @@ fn list<H: Clone + PartialEq>(
 	}
 }
 
-/// A reason as a sentence of its own.
-fn sentence(reason: &str) -> String {
-	let mut letters = reason.chars();
-	letters.next().map_or_else(String::new, |first| {
-		format!("{}{}.", first.to_uppercase(), letters.as_str())
-	})
+/// The dialog that names another online server: what it means first, to accept; then the
+/// address, with Paste, Cancel and Use.
+pub fn server<H: Clone + PartialEq>(kit: &Ui<H>, edit: &ServerEdit, hit: impl Fn(ServerAct) -> H) {
+	const WARNING: &str = "Online games pass through the server named here. Whoever runs it sees \
+		your games, your deck lists and your chat, and can change what passes or stop a game.\
+		\n\nUse an address only from someone you trust. Never type one a stranger sends you.\
+		\n\nAxTable's own server is the default: one tap in Settings brings it back.";
+	let dialog = Panel::new("Another online server").width((kit.bounds.width() - 16.0).min(520.0));
+	if !edit.agreed {
+		kit.dialog(
+			dialog
+				.text(WARNING)
+				.button("I understand", Style::Normal, hit(ServerAct::Agree))
+				.button("Cancel", Style::Primary, hit(ServerAct::Cancel)),
+		);
+		return;
+	}
+	let address = server_address(&edit.text);
+	let can = address.is_ok();
+	let dialog = dialog
+		.body(theme::ROW_H + 28.0)
+		.button_if("Use this server", Style::Primary, hit(ServerAct::Use), can)
+		.button("Cancel", Style::Ghost, hit(ServerAct::Cancel))
+		.button_left("Paste", Style::Normal, hit(ServerAct::Paste));
+	let mut column = Cut::column(kit.dialog(dialog), 8.0);
+	let field = column.take(theme::ROW_H);
+	kit.field(field, &edit.text, "wss://…", hit(ServerAct::Text));
+	let note = match address {
+		_ if edit.text.trim().is_empty() => {
+			"The address its owner gave you: wss:// or https://, then its name.".to_string()
+		}
+		Ok(_) => "This address can be used.".to_string(),
+		Err(why) => sentence(why),
+	};
+	let look = Look::new(theme::TEXT_HELP, theme::ink_muted());
+	kit.text(column.take(20.0), &note, look);
 }
 
 // ==================
@@ -193,7 +224,7 @@ pub fn meet<H: Clone + PartialEq>(
 					place,
 				],
 			};
-			line(lines[0], 8.0, head);
+			line(lines[0], 2.0, head);
 			if lines[1].is_empty() {
 				// The server's open rooms, in place of the line.
 				let rooms = area.trim(0.0, 34.0, 0.0, 0.0).top_strip(26.0);
@@ -201,7 +232,11 @@ pub fn meet<H: Clone + PartialEq>(
 				kit.chip(rooms, "See open rooms", false, None, hit(Act::List));
 			}
 			line(lines[1], 40.0, note);
-			line(lines[2], 60.0, note);
+			line(
+				lines[2],
+				if lines[1].is_empty() { 66.0 } else { 60.0 },
+				note,
+			);
 			let row = boxes(98.0, &desk.code, meet.typing);
 			kit.spot_text(row, hit(Act::Code));
 			// Paste (the code as it was sent) beside Join, the two centered; then the player's

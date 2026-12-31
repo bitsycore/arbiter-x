@@ -133,7 +133,9 @@ table/src/
 	               the table; sheet: a game's end and the pause menu over it dimmed;
 	               history: the choices to go back to; timeline: a watched game's bar; records:
 	               the rows of the games kept; stats: what a page of statistics is made of;
-	               decks: a wall of cards, a deck in rows, a deck's tile, its costs
+	               decks: a wall of cards, a deck in rows, a deck's tile, its costs;
+	               rooms: where two players find each other, and what they say there;
+	               chat: the talk over a table
 	               (table/kit-card/src, named here crate::cardkit)
 	(play)         below the screen, for any client (arbiter-x-play, in the root's workspace):
 	               files.rs, host.rs, time.rs; autosave.rs: background saves; store.rs:
@@ -142,7 +144,11 @@ table/src/
 	               undo.rs: choices taken back, and played again (`Redo`); replay.rs: a game
 	               watched both ways, timeline.rs: its marks; exported.rs: a game as a file;
 	               summaries.rs: a line a game for the statistics; decks.rs: a deck's file
-	               and its costs counted; fetch.rs: images from
+	               and its costs counted; meeting.rs: two players find each other and
+	               agree on a game (`Party`), rooms.rs: what their page holds and does
+	               (`Desk`, `Act`), the dialog for another server; chat.rs: what they say;
+	               lockstep.rs: the checks on what the other one's program sends;
+	               fetch.rs: images from
 	               a game's one host; thinker.rs:
 	               a game's bot off the drawing thread: its own thread, or a browser's
 	               worker (`post`, `Brain`); a game gives its bots and how its games are
@@ -203,7 +209,9 @@ watched game's `Now` with its `Mark`s), `records` (`draw` the `Row`s of the game
 `Act`s, signs for words on a narrow screen) and `stats` (`tiles`, `last_games`, `parts` of a whole,
 `score_row`; of one game the curve of who was ahead, `lead`, and its `sides`) and `decks` (`gallery`, a
 wall of cards that draws only those in view, `deck` in rows of `Line`s, a deck's `tile`, the `curve` of its
-costs). It is written as the kit is: a hold and
+costs), `rooms` (`meet`: the code to type or to give; `dialog`: opening a room, its password, the
+open rooms; `server`: another online server, after a warning; `talk`: the room's chat) and `chat`
+(the button with what is unread, the panel, the last word in a bubble). It is written as the kit is: a hold and
 its drops are built in a chain (`Drop::on(rect, what).ghost(..)`,
 `Hold::new(..).aimed(..).refusing(..).above(..)`), its words have looks (`arbiter_x_kit_card::looks`), and
 a table draws its effects with `Stage::draw`. A game's module holds the rest: what a drop sends
@@ -258,8 +266,17 @@ A pack to install is a stranger's file: a broken one, one of a newer format, one
 leaves its folder, a link, or more files, bytes or packs than the limits is refused, and nothing
 is written. Nothing is written or removed outside `packs/`.
 
-A game's alone: how it reads its packs and art, its settings file, how its
-players meet, its folder among the player's files.
+**Games with another player** are on shared parts, each optional. `play/src/meeting.rs` holds the
+code or the room, the version check, the decks brought and the agreement; a game gives its
+messages and what it brings (`trait Party`), its ports on the local network and its server's
+address. `rooms.rs` is the page behind its drawing (`arbiter_x_kit_card::rooms`). During the game each
+program plays the choices of both, and only the choices are sent: `lockstep.rs` refuses one that
+does not fit the rules, the place it was made at or the state after it, and says what an undo asked by
+the other may do. Its limit: each program holds the whole game, so a changed one could read what is
+hidden (`relay/server/README.md`).
+
+A game's alone: how it reads its packs and art, its settings file, what its players agree on
+before a game, its folder among the player's files.
 
 ## 3. The toolkit
 

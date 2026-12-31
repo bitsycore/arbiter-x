@@ -103,6 +103,14 @@ pub fn plain(text: &str, most: usize) -> String {
 		.collect()
 }
 
+/// A short reason as a sentence: "no such room" is "No such room.".
+pub fn sentence(reason: &str) -> String {
+	let mut letters = reason.chars();
+	letters.next().map_or_else(String::new, |first| {
+		format!("{}{}.", first.to_uppercase(), letters.as_str())
+	})
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;
