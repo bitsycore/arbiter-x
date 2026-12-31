@@ -246,7 +246,7 @@ def build_version():
 # commit that touches nothing of it (the server, a document, a script) leaves the version
 # as it was. table/build.rs has the same list.
 BUILT_FROM = [
-	":/table", ":/kernel", ":/pack", ":/play", ":/relay/client", ":/games/lantern", ":/rust-toolchain.toml",
+	":/table", ":/kernel", ":/pack", ":/relay/client", ":/games/lantern", ":/rust-toolchain.toml",
 	":(top,exclude)table/scripts", *NOT_BUILT,
 ]
 

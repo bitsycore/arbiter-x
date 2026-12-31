@@ -22,7 +22,7 @@ Contents:
 
 `table/` is its own Cargo workspace, so the main workspace's commands do not build SDL and Skia
 (`ax.py verify` checks the client too; `--no-table` skips it). Its members: the shell
-(`arbiter-x-table`, a library that knows no game), `arbiter-x-kit`, `arbiter-x-kit-demo`, `arbiter-x-kit-card`, Lantern Duel's
+(`arbiter-x-table`, a library that knows no game), `arbiter-x-play` (no window, no toolkit), `arbiter-x-kit`, `arbiter-x-kit-demo`, `arbiter-x-kit-card`, Lantern Duel's
 table (`../games/lantern/client`, `arbiter-x-table-lantern`) and one program crate per platform
 (`desktop`, `android`, `ios`, `web`), which hold Lantern Duel alone. `cargo build`, `test`
 and `run` in `table` mean the desktop program (the default members). A game with a repository
@@ -137,7 +137,7 @@ table/src/
 	               rooms: where two players find each other, and what they say there;
 	               chat: the talk over a table
 	               (table/kit-card/src, named here crate::cardkit)
-	(play)         below the screen, for any client (arbiter-x-play, in the root's workspace):
+	(play)         below the screen, for any client (arbiter-x-play, `table/play`):
 	               files.rs, host.rs, time.rs; autosave.rs: background saves; store.rs:
 	               games kept on disk; series.rs: a match; tally.rs: scores; words.rs: card
 	               names in a text; journal.rs: a game played again;
@@ -266,7 +266,7 @@ A pack to install is a stranger's file: a broken one, one of a newer format, one
 leaves its folder, a link, or more files, bytes or packs than the limits is refused, and nothing
 is written. Nothing is written or removed outside `packs/`.
 
-**Games with another player** are on shared parts, each optional. `play/src/meeting.rs` holds the
+**Games with another player** are on shared parts, each optional. `table/play/src/meeting.rs` holds the
 code or the room, the version check, the decks brought and the agreement; a game gives its
 messages and what it brings (`trait Party`), its ports on the local network and its server's
 address. `rooms.rs` is the page behind its drawing (`arbiter_x_kit_card::rooms`). During the game each

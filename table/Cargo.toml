@@ -7,7 +7,8 @@ rust-version.workspace = true
 license.workspace = true
 publish = false
 
-# Its own workspace, so the main workspace's checks do not build SDL and Skia: the shell, its
+# Its own workspace, so the main workspace's checks do not build SDL and Skia: the shell, what
+# a client needs below its screen (`play`, which draws nothing and needs neither), the
 # toolkit, Lantern Duel's table (`games/lantern/client`, the example of a game's client) and
 # one thin program crate per platform, which hold Lantern Duel alone. The program with every
 # game found in `games/` is a copy of those, written by `ax.py table` into
@@ -16,14 +17,14 @@ publish = false
 # desktop program; the others are built by their scripts (ax.py table apk,
 # ax.py table ios, ax.py table web).
 [workspace]
-members = [".", "kit", "kit-card", "kit-demo", "../games/lantern/client", "desktop", "android", "ios", "web"]
-default-members = [".", "kit", "kit-card", "kit-demo", "../games/lantern/client", "desktop"]
+members = [".", "play", "kit", "kit-card", "kit-demo", "../games/lantern/client", "desktop", "android", "ios", "web"]
+default-members = [".", "play", "kit", "kit-card", "kit-demo", "../games/lantern/client", "desktop"]
 
 # Written once for every crate here. The version is the client's (tagged `table-vX.Y.Z`,
 # read here by `scripts/build.py`): the client and its four wrappers carry it; the kit, the
 # card layer and the gallery have their own.
 [workspace.package]
-version = "0.20.0"
+version = "0.21.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
@@ -35,7 +36,7 @@ arbiter-x-table = { path = "." }
 arbiter-x-table-lantern = { path = "../games/lantern/client" }
 arbiter-x-kernel = { path = "../kernel" }
 arbiter-x-pack = { path = "../pack", default-features = false }
-arbiter-x-play = { path = "../play", default-features = false }
+arbiter-x-play = { path = "play", default-features = false }
 arbiter-x-kit = { path = "kit" }
 arbiter-x-kit-card = { path = "kit-card" }
 skia-safe = { version = "0.159", features = ["textlayout"] }

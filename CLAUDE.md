@@ -26,14 +26,14 @@ a game's): there is no bug report file. A game's documents are in its folder (`g
 ## Layout
 
 Two Cargo workspaces here, each with its lock file: the kernel's at the root (`kernel`,
-`pack`, `play`, `scenario`, `relay/server`, `relay/client`, Lantern Duel's rules) and the client's shell (`table`). A game with a
+`pack`, `scenario`, `relay/server`, `relay/client`, Lantern Duel's rules) and the client's shell (`table`). A game with a
 repository of its own adds two: its rules, bots and tools (`games/<id>`) and its table
 (`games/<id>/client`). The root names no game and builds without any. The kernel's and a
 game's rules build into `target`, the clients into `target/gui` (`.cargo/config.toml` at
 the root, in `table` and in a table's folder). A cargo command for a game's crates runs in
 `games/<id>`, or from the root with `--manifest-path games/<id>/Cargo.toml`. A game names
 the kernel by path with the version it was written for (`arbiter-x-kernel = { path =
-"../../kernel", version = "0.9" }`): Cargo refuses another.
+"../../kernel", version = "0.10" }`): Cargo refuses another.
 
 - `kernel/`: the generic kernel (`arbiter-x-kernel`: `Engine`, `Ruleset`, `Pending`, journal,
   undo, policies, table edits, `Sim`, `search`, the state revisions, a kept hash: `Hashed`) and the card vocabulary
@@ -50,12 +50,6 @@ the kernel by path with the version it was written for (`arbiter-x-kernel = { pa
 - `scenario/` (`arbiter-x-scenario`): what rules tests written as data share: expectations on a
   game's views, the snapshot of an outcome, which rule keys have a test. For tests and tools
   only; the steps and the file format are each game's.
-- `play/` (`arbiter-x-play`): what any game's client needs below its screen, for any client
-  (no window, no toolkit): the player's files, a clock and randomness on every system,
-  background saves, games kept on disk (`store`), a match of several games (`series`), scores
-  (`tally`), card names in a text (`words`), a bot's thread (`thinker`), a journal played
-  again (`journal`), images fetched from one host (feature `fetch`). What draws nothing goes
-  there, or in the game's own crate of the kind; a client holds only what it draws.
 - `relay/client/` (`arbiter-x-relay-client`): the client's side of games with another
   player, for any client (no window, no toolkit): a code on the local network, or the relay
   from anywhere, with a link that outlives a cut connection. It carries a game's messages
@@ -81,7 +75,13 @@ the kernel by path with the version it was written for (`arbiter-x-kernel = { pa
   knows no game (the window hosts, the screen that chooses a game and installs their packs, the
   player's files, the
   one sound, what a program is built from for an About page:
-  `about.rs`, a bug report as text: `report.rs`), with `kit/` (`arbiter-x-kit`: the Skia toolkit,
+  `about.rs`, a bug report as text: `report.rs`), with `play/` (`arbiter-x-play`: what any game's client
+  needs below its screen, for any client: no window, no toolkit, no SDL or Skia behind it; the player's files,
+  a clock and randomness on every system, background saves, games kept on disk (`store`), a match of several
+  games (`series`), scores (`tally`), card names in a text (`words`), a bot's thread (`thinker`), a journal
+  played again (`journal`), games with another player (`meeting`, `rooms`, `chat`, `lockstep`; feature
+  `online`), images fetched from one host (feature `fetch`); what draws nothing goes there, or in the game's own
+  crate of the kind, and a client holds only what it draws), `kit/` (`arbiter-x-kit`: the Skia toolkit,
   no game code), `kit-card/` (`arbiter-x-kit-card`: what card games share on a table, no game
   code), `kit-demo/`
   (program `AxKitDemo`, the toolkit's gallery), `scripts/` (`ax.py table`) and the page of the
@@ -214,7 +214,7 @@ command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 ## Status (numbers of 2026-12-28)
 
-- Latest tags: `table-v0.20.0`, `kernel-v0.9.0`, `relay-v0.9.0` (a game's: its notes). Up to
+- Latest tags: `table-v0.21.0`, `kernel-v0.10.0`, `relay-v0.10.0` (a game's: its notes). Up to
   0.18.1 and 0.8.0 they were named `gui-v`, `core-v` and `server-relay-v`.
 - **Games**: Lantern Duel, the example, and the games cloned into `games/`. AxTable holds
   every game found and asks which at its start when there are several; `--game ID` opens

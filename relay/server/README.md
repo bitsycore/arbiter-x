@@ -72,7 +72,7 @@ delete what is dealt with (a full folder refuses the next ones).
 open at that moment, as JSON:
 
 ```
-{"server":"0.9.0","protocol":6,"up":86400,"connections":4,"addresses":3,
+{"server":"0.10.0","protocol":6,"up":86400,"connections":4,"addresses":3,
  "open":1,"games":1,
  "rooms":[{"name":"Friends only","locked":true,"age":42}],
  "playing":[{"here":2,"age":613}]}

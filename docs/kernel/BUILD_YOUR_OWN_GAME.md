@@ -43,7 +43,7 @@ games/mygame/
 ```
 
 - Its workspace names the kernel by path, with the version it was written for:
-  `arbiter-x-kernel = { path = "../../kernel", version = "0.9" }` (and `arbiter-x-pack` when it
+  `arbiter-x-kernel = { path = "../../kernel", version = "0.10" }` (and `arbiter-x-pack` when it
   has packs). Cargo refuses another version, so a kernel that moved on says so at once.
 - Its client is another workspace (`client/Cargo.toml`), which names the shell, the kit and
   the card layer the same way (`arbiter-x-table = { path = "../../../table", version = "0.19" }`).
@@ -169,7 +169,7 @@ rules every table follows: [../table/DESIGN.md](../table/DESIGN.md); the shell's
 
 **Keep the client to what it draws.** What draws nothing goes in a crate with no toolkit:
 the game's own (`games/<id>/play`, `arbiter-x-play-mygame`: a game in progress, its words, its
-decks, its records) on top of `arbiter-x-play`, which has what every game shares: the player's
+decks, its records) on top of `arbiter-x-play` (`table/play`), which has what every game shares: the player's
 files, games kept on disk (`store::Kept` on your record), a match (`series::Series`), scores
 (`tally`), a bot's thread (`thinker`), a journal played again (`journal`). Another interface
 (a terminal, another toolkit) then takes that crate and leaves the table.

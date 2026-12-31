@@ -1,6 +1,5 @@
-# The kernel's workspace: the engine every game runs on, the pack container, what a
-# client needs below its screen (`play`), the relay (its
-# server, and the client's side of it), and
+# The kernel's workspace: the engine every game runs on, the pack container, the
+# relay (its server, and the client's side of it), and
 # Lantern Duel, the example of a game. A game with a workspace of its own lives in its
 # folder of `games/` (`games/<id>`, a repository of its own) and is not named here, so this
 # workspace builds without it. The client is another one (`table/`). Every crate here has
@@ -10,7 +9,6 @@ resolver = "3"
 members = [
 	"kernel",
 	"pack",
-	"play",
 	"scenario",
 	"games/lantern/engine",
 	"relay/server",
