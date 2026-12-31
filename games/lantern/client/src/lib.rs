@@ -15,7 +15,9 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::Path;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use arbiter_x_kernel::{Decider, Engine, ObjectId, Pending, PlayerId, Policy, Viewer};

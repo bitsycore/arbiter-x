@@ -35,6 +35,21 @@ impl Score {
 	}
 }
 
+/// The victories in a row now, and the most there were.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Streak {
+	pub now: u32,
+	pub best: u32,
+}
+
+impl Streak {
+	/// A game, after the ones before it.
+	pub fn add(&mut self, won: bool) {
+		self.now = if won { self.now + 1 } else { 0 };
+		self.best = self.best.max(self.now);
+	}
+}
+
 /// Groups games by what `key` gives, the most played first; games stay oldest first.
 pub fn by<'a, G, K: PartialEq>(games: &[&'a G], key: impl Fn(&'a G) -> K) -> Vec<(K, Vec<&'a G>)> {
 	let mut groups: Vec<(K, Vec<&G>)> = Vec::new();

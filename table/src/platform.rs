@@ -186,6 +186,28 @@ pub fn download(name: &str, text: &str) -> Result<(), String> {
 	Ok(())
 }
 
+/// Gives the player `text` as the file `name`, and says what became of it: a browser downloads it,
+/// a computer writes it in `folder` and shows it there (`show`: not in a test), and where neither
+/// can be done the text goes to the clipboard.
+pub fn hand_over(folder: Option<&std::path::Path>, name: &str, text: &str, show: bool) -> String {
+	#[cfg(target_arch = "wasm32")]
+	let given = {
+		let _ = (folder, show);
+		download(name, text)
+			.is_ok()
+			.then(|| format!("Downloaded: {name}"))
+	};
+	#[cfg(not(target_arch = "wasm32"))]
+	let given = folder
+		.filter(|folder| files::write(&folder.join(name), text).is_ok())
+		.filter(|folder| !show || open_folder(folder).is_ok())
+		.map(|_| format!("Exported: {name}"));
+	given.unwrap_or_else(|| match clipboard::set(text) {
+		Ok(()) => "Copied: paste it in a message or a file".to_string(),
+		Err(error) => format!("Not exported: {error}"),
+	})
+}
+
 /// Shows `dir` in the system's file manager (created first if it is not there yet).
 pub fn open_folder(dir: &std::path::Path) -> Result<(), String> {
 	#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
