@@ -88,7 +88,7 @@ copies the last build. Keep the folder on this computer: never put it online.
 `python3 ax.py table release-web [FOLDER]` (default `~/Desktop/AxTable/AxTable-web-release`)
 builds the page for a public site, in a folder to put on a server as it is:
 
-- **One game**: the one whose `ax_game.py` says `HOSTED`. No other is in the module.
+- **One game**: the one whose `ax_game.py` says `HOSTED` (of several, the one `AX_GAME` names, else the first). No other is in the module.
 - **No card image.** `GAME-arts.axpak` is there the game's pack of addresses (`ART_LINKS`):
   where each card's image is, plus what has no address. The page streams each image as it
   is drawn. The command refuses to finish with an art pack larger than 2 MB.

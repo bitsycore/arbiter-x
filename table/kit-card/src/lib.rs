@@ -25,6 +25,8 @@
 //!   opened to be read, where the large card goes beside the one pointed at.
 //! - [`pictures`]: card pictures decoded off the frame, at the size they are drawn, by threads or a
 //!   browser's page, and kept within a budget.
+//! - [`art`]: a game's art packs, and the pictures fetched one by one for the cards that have only
+//!   an address, over [`pictures`].
 //! - [`rules`]: a card's rules text, its keywords as small colored tags, and the line the
 //!   wheel brought it to.
 //! - [`log`]: what happened, as lines with turns, marks and small cards before the names to
@@ -41,6 +43,7 @@
 //! move, `Hold::move_to`; on a release, `Hold::target_at` and send what that drop holds.
 //! After every change, `stage::Stage::change` with the cards' places before and after.
 
+pub mod art;
 pub mod ask;
 pub mod banner;
 pub mod chat;

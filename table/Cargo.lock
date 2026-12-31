@@ -64,6 +64,7 @@ name = "arbiter-x-kit-card"
 version = "0.1.0"
 dependencies = [
  "arbiter-x-kit",
+ "arbiter-x-pack",
  "arbiter-x-play",
  "skia-safe",
 ]
@@ -123,7 +124,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "arbiter-x-kernel",
  "arbiter-x-kit",
@@ -148,7 +149,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table-android"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "arbiter-x-table",
  "arbiter-x-table-lantern",
@@ -156,7 +157,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table-desktop"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "arbiter-x-table",
  "arbiter-x-table-lantern",
@@ -165,7 +166,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table-ios"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "arbiter-x-table",
  "arbiter-x-table-lantern",
@@ -186,7 +187,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table-web"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "arbiter-x-table",
  "arbiter-x-table-lantern",

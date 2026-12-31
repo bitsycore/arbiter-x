@@ -7,6 +7,7 @@
 //! - [`store`]: games kept on disk, the finished ones and those to take up again.
 //! - [`series`]: a match of several games.
 //! - `fetch` (feature `fetch`): images from the one host a game allows, kept once fetched.
+//! - [`remote`]: the images that are somewhere else: which are asked, in what order, what came.
 //! - [`exported`]: a game as a file to send, and one read back as a stranger's.
 //! - [`tally`]: games won of games played, over some games.
 //! - [`summaries`]: what is kept of every game for the statistics of all of them.
@@ -40,6 +41,7 @@ pub mod journal;
 pub mod lockstep;
 #[cfg(feature = "online")]
 pub mod meeting;
+pub mod remote;
 #[cfg(feature = "kernel")]
 pub mod replay;
 #[cfg(feature = "online")]

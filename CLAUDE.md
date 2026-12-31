@@ -80,7 +80,7 @@ the kernel by path with the version it was written for (`arbiter-x-kernel = { pa
   a clock and randomness on every system, background saves, games kept on disk (`store`), a match of several
   games (`series`), scores (`tally`), card names in a text (`words`), a bot's thread (`thinker`), a journal
   played again (`journal`), games with another player (`meeting`, `rooms`, `chat`, `lockstep`; feature
-  `online`), images fetched from one host (feature `fetch`); what draws nothing goes there, or in the game's own
+  `online`), images that are somewhere else (`remote`) and fetched from one host (feature `fetch`); what draws nothing goes there, or in the game's own
   crate of the kind, and a client holds only what it draws), `kit/` (`arbiter-x-kit`: the Skia toolkit,
   no game code), `kit-card/` (`arbiter-x-kit-card`: what card games share on a table, no game
   code), `kit-demo/`
@@ -204,7 +204,7 @@ failing game prints its own seed. Both run in any terminal and from any director
 command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 - **The client**: `cd table && cargo test` (the shell, the toolkit, the card layer, the
-  gallery and Lantern Duel's table: 174 tests and two doc tests) and `cargo test` in a
+  gallery and Lantern Duel's table: 217 tests and two doc tests) and `cargo test` in a
   game's `client` (its table's);
   in both, `cargo fmt --all` and clippy (`--workspace --all-targets`); the program with
   every game and the wasm code, which no test links, are compiled by `ax.py table check`
@@ -214,7 +214,7 @@ command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 ## Status (numbers of 2026-12-28)
 
-- Latest tags: `table-v0.21.0`, `kernel-v0.10.0`, `relay-v0.10.0` (a game's: its notes). Up to
+- Latest tags: `table-v0.22.0`, `kernel-v0.10.0`, `relay-v0.10.0` (a game's: its notes). Up to
   0.18.1 and 0.8.0 they were named `gui-v`, `core-v` and `server-relay-v`.
 - **Games**: Lantern Duel, the example, and the games cloned into `games/`. AxTable holds
   every game found and asks which at its start when there are several; `--game ID` opens

@@ -14,7 +14,8 @@
 //! (`Decider::stop_when`). A bot that stays silent is first told to answer with what it has,
 //! then replaced by one that answers where it is asked.
 
-use arbiter_x_kernel::{Decider, Engine, PlayerId, Ruleset, Sim, Viewer};
+use arbiter_x_kernel::search::{Evaluator, Level, Prior, SearchBot};
+use arbiter_x_kernel::{Decider, Engine, JournalEntry, PlayerId, Ruleset, Sim, Viewer};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -541,6 +542,158 @@ impl<R: Ruleset, P: Replay<R>> Brain<R, P> {
 }
 
 // ==================
+// MARK: A game as it travels
+// ==================
+
+/// A game as what it was dealt from (`setup`) and every input so far, and the seat that must
+/// answer: played again, it is the game the question is about (`hash` tells that it is).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Script<S, C> {
+	pub player: PlayerId,
+	pub setup: S,
+	pub seed: u64,
+	pub journal: Vec<JournalEntry<C>>,
+	pub hash: u64,
+}
+
+impl<S, C> Script<S, C> {
+	/// `game`, dealt from `setup` with `seed`, as `player` is asked in it now.
+	pub fn of<R: Ruleset<Choice = C>>(
+		game: &Engine<R>,
+		player: PlayerId,
+		setup: S,
+		seed: u64,
+	) -> Script<S, C>
+	where
+		C: Clone,
+	{
+		Script {
+			player,
+			setup,
+			seed,
+			journal: game.journal().to_vec(),
+			hash: game.state_hash(),
+		}
+	}
+}
+
+/// Deals a game from what its script says.
+pub type Deals<R, S> = Box<dyn Fn(&S, u64) -> Option<Engine<R>>>;
+
+/// Makes the bot a thinker named (`Thinker::apart`), with its seed.
+pub type Bots<R> = Box<dyn Fn(&str, u64) -> Option<Box<dyn Decider<R>>>>;
+
+/// Games played again from their scripts: each question's goes on from the one before when that
+/// one is its start.
+pub struct Replayed<R: Ruleset, S> {
+	deals: Deals<R, S>,
+	bots: Bots<R>,
+	/// The game of the last question, with what made it.
+	game: Option<(S, u64, Engine<R>)>,
+}
+
+impl<R: Ruleset, S> Replayed<R, S> {
+	pub fn new(deals: Deals<R, S>, bots: Bots<R>) -> Replayed<R, S> {
+		Replayed {
+			deals,
+			bots,
+			game: None,
+		}
+	}
+}
+
+impl<R, S> Replayed<R, S>
+where
+	R: Ruleset,
+	S: Clone + PartialEq,
+{
+	/// The game the script tells, played to its end: the one kept when the script goes on
+	/// from it, else a new one. None when it cannot be played here, or ends elsewhere.
+	fn caught_up(&mut self, script: &Script<S, R::Choice>) -> Option<&Engine<R>> {
+		let goes_on = self.game.as_ref().is_some_and(|(setup, seed, game)| {
+			*setup == script.setup
+				&& *seed == script.seed
+				&& script.journal.starts_with(game.journal())
+		});
+		if !goes_on {
+			let game = (self.deals)(&script.setup, script.seed)?;
+			self.game = Some((script.setup.clone(), script.seed, game));
+		}
+		let (_, _, game) = self.game.as_mut()?;
+		let done = game.journal().len();
+		for entry in &script.journal[done..] {
+			crate::journal::apply(game, entry).ok()?;
+		}
+		(game.state_hash() == script.hash).then_some(&*game)
+	}
+}
+
+impl<R, S> Replay<R> for Replayed<R, S>
+where
+	R: Ruleset + Send + Sync,
+	R::State: Send,
+	R::Decision: Send,
+	R::Choice: DeserializeOwned,
+	S: Clone + PartialEq + DeserializeOwned,
+{
+	type Script = Script<S, R::Choice>;
+
+	fn position(&mut self, script: &Self::Script) -> Option<Position<R>> {
+		let Some(game) = self.caught_up(script) else {
+			self.game = None;
+			return None;
+		};
+		Some((
+			game.view(Viewer::Player(script.player)),
+			game.legal_choices(script.player),
+			Box::new(game.imaginer(script.player)),
+		))
+	}
+
+	fn bot(&self, label: &str, seed: u64) -> Option<Box<dyn Decider<R>>> {
+		(self.bots)(label, seed)
+	}
+}
+
+// ==================
+// MARK: How much it thinks
+// ==================
+
+/// The most a phone's bot thinks about one answer.
+const PHONE_TIME: std::time::Duration = std::time::Duration::from_millis(150);
+/// The most positions a browser's bot looks at for one answer, and the most time it takes
+/// (on the page's thread it holds the page meanwhile).
+const WEB_NODES: u32 = 1_000;
+const WEB_TIME: std::time::Duration = std::time::Duration::from_millis(150);
+
+/// `level` as this device plays it where the table is. A browser's worker plays the level itself:
+/// it holds nothing up.
+pub fn fitted(mut level: Level) -> Level {
+	if crate::host::PHONE {
+		level.budget.time = Some(PHONE_TIME);
+	}
+	if cfg!(target_arch = "wasm32") {
+		level.budget.nodes = level.budget.nodes.min(WEB_NODES);
+		level.budget.time = Some(WEB_TIME);
+	}
+	level
+}
+
+/// A searching bot that reads its time on this device: a browser has no clock of its own, the
+/// page's is given.
+pub fn timed<R, E, P>(bot: SearchBot<R, E, P>) -> SearchBot<R, E, P>
+where
+	R: Ruleset,
+	E: Evaluator<R>,
+	P: Prior<R>,
+{
+	bot.timed_by(|| {
+		static START: std::sync::OnceLock<crate::time::Instant> = std::sync::OnceLock::new();
+		START.get_or_init(crate::time::Instant::now).elapsed()
+	})
+}
+
+// ==================
 // MARK: The page's worker
 // ==================
 
@@ -684,6 +837,41 @@ mod tests {
 			.rules()
 			.view(world.state(), world.pending(), Viewer::Player(player));
 		assert_eq!(seen(there), view);
+	}
+
+	/// A bot elsewhere plays the game again from its script, going on from the one it has. A
+	/// script that ends elsewhere than it says gets no answer, and the next one is answered.
+	#[test]
+	fn a_bot_elsewhere_plays_the_game_again_and_answers() {
+		let deals =
+			|_: &(), seed: u64| Engine::new(LanternDuel::here(), Setup, seed, Policy::solo()).ok();
+		let bots = |label: &str, _: u64| {
+			(label == "last").then(|| Box::new(Last) as Box<dyn Decider<LanternDuel>>)
+		};
+		let mut brain = Brain::new(Replayed::new(Box::new(deals), Box::new(bots)));
+		let mut game = deals(&(), 7).expect("a game");
+		let asked = |game: &Engine<LanternDuel>| {
+			let Pending::Awaiting { player, .. } = *game.pending() else {
+				panic!("the game goes on");
+			};
+			(player, Script::of(game, player, (), 7))
+		};
+		for _ in 0..3 {
+			let (player, script) = asked(&game);
+			let legal = game.legal_choices(player);
+			let text = question_text(1, "last", 9, script.journal.len(), script);
+			assert_eq!(verdict_index(&brain.think(&text)), Some(legal.len() - 1));
+			game.apply(player, legal[0]).expect("legal");
+		}
+		let (_, script) = asked(&game);
+		let apart = Script {
+			hash: script.hash ^ 1,
+			..script.clone()
+		};
+		let mut think = |bot, script| brain.think(&question_text(1, bot, 9, 3, script));
+		assert_eq!(verdict_index(&think("last", apart)), None);
+		assert!(verdict_index(&think("last", script)).is_some());
+		assert_eq!(brain.think("not a question"), "");
 	}
 
 	#[test]

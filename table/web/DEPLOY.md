@@ -15,7 +15,7 @@ With the tools of `python3 ax.py setup --web`, from the root of the repository:
 python3 ax.py table release-web FOLDER    # default: ~/Desktop/AxTable/AxTable-web-release
 ```
 
-The page holds one game: the one whose `ax_game.py` says `HOSTED`. The folder holds:
+The page holds one game: the one whose `ax_game.py` says `HOSTED` (of several, the one `AX_GAME` names, else the first). The folder holds:
 
 | File | What it is |
 |---|---|

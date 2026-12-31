@@ -544,10 +544,12 @@ def mark_page(out, games, hosted):
 
 
 def hosted_game():
-	"""The game a public page holds."""
-	vHosted = [g for g in GAMES if getattr(g, "HOSTED", False)]
-	if len(vHosted) != 1:
-		fail(f"a public page holds one game, and {len(vHosted)} here can be hosted")
+	"""The game a public page holds: the one AX_GAME names, else the first that can be hosted
+	(HOSTED), in the order the first screen shows them (RANK)."""
+	vHosted = [g for g in held("web") if getattr(g, "HOSTED", False)]
+	if not vHosted:
+		fail("a public page holds one game that can be hosted (HOSTED in its ax_game.py): none here"
+			+ (" is named by AX_GAME" if os.environ.get("AX_GAME") else ""))
 	return vHosted[0]
 
 

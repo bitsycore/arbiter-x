@@ -265,6 +265,18 @@ pub fn read_zip_from(
 	Ok(files)
 }
 
+/// The packs of the game `ruleset` in a zip in memory (a browser has no files); `label` says what
+/// it is.
+pub fn read_bytes(label: &str, bytes: Vec<u8>, ruleset: &str) -> Result<Vec<PackSource>, String> {
+	let files = read_zip_from(label, std::io::Cursor::new(bytes))?;
+	let mut packs = split_packs(label, files, |_| Origin::Memory);
+	packs.retain(|pack| {
+		pack.manifest::<Unread>()
+			.is_ok_and(|manifest| manifest.ruleset == ruleset)
+	});
+	Ok(packs)
+}
+
 /// The packs in a file set: one per folder holding a manifest (the root included).
 /// `origin` gives where a pack in a folder (by its prefix) is.
 pub fn split_packs(label: &str, files: Files, origin: impl Fn(&str) -> Origin) -> Vec<PackSource> {

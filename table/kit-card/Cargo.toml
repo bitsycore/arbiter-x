@@ -13,6 +13,7 @@ online = ["arbiter-x-play/online"]
 
 [dependencies]
 arbiter-x-kit.workspace = true
+arbiter-x-pack.workspace = true
 arbiter-x-play.workspace = true
 skia-safe.workspace = true
 

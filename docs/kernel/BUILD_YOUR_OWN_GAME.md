@@ -210,10 +210,11 @@ zipped into one `*.axpak`; what the files mean is the game's).
   {"file": "art/<id>.jpg", "url": "https://...", "artist": "..."}}}`: a file, an address or
   both). Several add up, a later one first. The game says which addresses it accepts, and
   reads its own keys of the index (`Part::extra`). `tools/artpack.py` writes such a pack for
-  the game's art script. `arbiter_x_kit_card::pictures` keeps the pictures decoded and draws
-  them.
+  the game's art script. `arbiter_x_kit_card::art::CardArt` holds them with their pictures kept
+  decoded, and has those with only an address fetched one by one.
 - `HOSTED = True` with `art_links`, `art_static` and `art_embedded`: `ax.py table release-web`
-  builds the page for a public site with this one game and its pack of addresses. `NOTICE`
+  builds the page for a public site with this one game and its pack of addresses (with several
+  such games, `AX_GAME=ID` names it, else the first by `RANK`). `NOTICE`
   is the sentence the page shows under its own (whose the game and its cards are), `ABOUT`
   what the page's manifest says. What the server needs: `table/web/DEPLOY.md`.
 

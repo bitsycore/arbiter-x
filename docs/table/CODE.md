@@ -127,7 +127,9 @@ table/src/
 	               banner: a word across the table as a turn begins; spent: cards on
 	               their side; shown: a strip of revealed cards, a pile opened to be read,
 	               where the large card goes; pictures: card pictures
-	               decoded off the frame at the size drawn, within a budget; rules: a card's text
+	               decoded off the frame at the size drawn, within a budget; art: a game's
+	               art packs, and the pictures fetched one by one for the cards that have
+	               only an address; rules: a card's text
 	               with its keywords as tags, and the wheel on it; log: what happened,
 	               line by line, with card names to point at; ask: a question's panel over
 	               the table; sheet: a game's end and the pause menu over it dimmed;
@@ -148,11 +150,12 @@ table/src/
 	               agree on a game (`Party`), rooms.rs: what their page holds and does
 	               (`Desk`, `Act`), the dialog for another server; chat.rs: what they say;
 	               lockstep.rs: the checks on what the other one's program sends;
-	               fetch.rs: images from
+	               remote.rs: images that are somewhere else, which are asked first and
+	               what is kept of them; fetch.rs: those fetched by a thread from
 	               a game's one host; thinker.rs:
 	               a game's bot off the drawing thread: its own thread, or a browser's
 	               worker (`post`, `Brain`); a game gives its bots and how its games are
-	               played again (`Replay`); a question taken back (`cancel`, a new `ask`,
+	               dealt again (`Replayed`, from a `Script`); a question taken back (`cancel`, a new `ask`,
 	               the thinker dropped) ends its search, and a bot silent for 20 seconds
 	               is hurried, then replaced by one that answers here
 	(relay/client) how two players reach each other (arbiter-x-relay-client, in the root's
@@ -196,7 +199,9 @@ picture by its key, decoded in eighths of its file's size by worker threads or b
 page, then a GPU texture, the least recently used dropped past a budget; each call is given a
 function that says where the file is, `Found`; what is not there yet is asked for and `poll`
 says when it came; a face kept as an image is made again while `waited` changes under it, once
-per `arrived`), `rules` (a rules text in `Piece`s, its keywords as colored tags; `Flow` lays it in
+per `arrived`), `art::CardArt` (the art packs of a game, `Pictures`, and what is fetched for a
+card that has only an address: a game gives a `Source`, the page or a thread takes `wanted` and
+gives back `deliver`), `rules` (a rules text in `Piece`s, its keywords as colored tags; `Flow` lays it in
 a card's room, around the mark in its corner, cut between lines and read from a later one; `Scrolled` keeps the line the wheel brought a card
 to), `log` (a `Line` with its kind, its mark in the gutter and the cards
 it names, a small card before each name, drawn in a `Ui::scroll_log`; `Heights` keeps each line's
