@@ -137,7 +137,7 @@ pub struct Found<R: Ruleset> {
 	pub scores: Vec<Option<i32>>,
 	/// By answer at the root: that line, the answer first.
 	pub lines: Vec<Option<Vec<Step<R>>>>,
-	/// When asked for (`turn_search_ends`): the different states lines ended in, the best
+	/// When a bot weighs them again (`SearchBot`): the different states lines ended in, the best
 	/// score first, each with the first line that reached it.
 	pub ends: Vec<(i32, Vec<Step<R>>)>,
 	pub nodes: u32,
@@ -427,25 +427,6 @@ pub fn turn_search<R: Ruleset>(
 		prior,
 		budget,
 		false,
-		&[],
-		&mut HashMap::new(),
-		Watch::timed(),
-	)
-}
-
-/// The same, keeping every different state a line ended in (`Found::ends`).
-pub fn turn_search_ends<R: Ruleset>(
-	root: &Sim<R>,
-	evaluator: &dyn Evaluator<R>,
-	prior: &dyn Prior<R>,
-	budget: Budget,
-) -> Option<Found<R>> {
-	search_turn(
-		root,
-		evaluator,
-		prior,
-		budget,
-		true,
 		&[],
 		&mut HashMap::new(),
 		Watch::timed(),

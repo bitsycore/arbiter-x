@@ -46,7 +46,7 @@ games/mygame/
   `arbiter-x-kernel = { path = "../../kernel", version = "0.10" }` (and `arbiter-x-pack` when it
   has packs). Cargo refuses another version, so a kernel that moved on says so at once.
 - Its client is another workspace (`client/Cargo.toml`), which names the shell, the kit and
-  the card layer the same way (`arbiter-x-table = { path = "../../../table", version = "0.19" }`).
+  the card layer the same way (`arbiter-x-table = { path = "../../../table", version = "0.22" }`).
   The rules' workspace lists it in `exclude = ["client"]`: reading a crate asked for by
   path, Cargo takes the first workspace root it already read above it, before the nearest.
 - It takes its edition, lints and profiles from this repository's (`Cargo.toml`,
@@ -134,7 +134,7 @@ No script names a game. `ax.py`, `verify`, `selfplay` and the client's build rea
 | `BACKUP_SKIP` | the parts of the player's folder an Android backup leaves out (what the game downloads again by itself) |
 | `selfplay(runs)` | its long runs in `ax.py selfplay` |
 | `CLIENT`, `CLIENT_CRATE`, `CLIENT_KINDS`, `RANK` | its table (section 6) |
-| `PACK`, `build_tools(run)`, `zip_packs(run, out)` | its packs in a build (section 7) |
+| `PACK`, `build_tools(run)`, `zip_packs(run, folders, out)` | its packs in a build (section 7) |
 | `ART`, `ART_BUILT`, `ART_LINKS`, `ART_HOST`, `HOSTED`, `NOTICE`, `ABOUT` | its art and its public page (section 7) |
 
 `ax.py verify` also checks the Python scripts of a game cloned into `games/`.
@@ -183,7 +183,7 @@ zipped into one `*.axpak`; what the files mean is the game's).
   the game is offered only where that pack is, beside the program or installed by the player.
   The base pack is the card list; deck lists may be beside it, and a base without any must still
   open the game. Every other pack (more decks, pictures) is an extra that needs it. `shipped` is
-  where the packs are beside the program (left out: `PACK`), `reads` whether the game can read
+  where the packs are beside the program (left out: every pack beside it), `reads` whether the game can read
   a pack before it is installed.
 - `arbiter_x_pack::installed::Shelf::read(places, user_dir, ruleset)` gives the game its packs,
   those of the program and those installed, and never another game's. A game may keep keys of

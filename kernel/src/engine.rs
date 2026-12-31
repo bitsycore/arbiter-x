@@ -370,12 +370,6 @@ impl<R: Ruleset> Engine<R> {
 		hasher.finish()
 	}
 
-	/// The host may change the policy (e.g. a lobby setting).
-	pub fn set_policy(&mut self, policy: Policy) {
-		self.policy = policy;
-		self.trim_history();
-	}
-
 	// ------------------------------------------------------------------ playing
 
 	/// This game as it is now, to search on ([`crate::Sim`]). It knows every hidden card: for

@@ -58,14 +58,6 @@ impl<R: Ruleset> Sim<R> {
 		}
 	}
 
-	/// The same game with another generator: what is random from here differs.
-	#[must_use]
-	pub fn fork_reseeded(&self, seed: u64) -> Self {
-		let mut sim = self.fork();
-		sim.rng = GameRng::from_seed(seed);
-		sim
-	}
-
 	pub fn rules(&self) -> &R {
 		&self.rules
 	}
