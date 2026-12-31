@@ -36,6 +36,7 @@
 //! - [`sheet`]: the panels over the dimmed table: a game's end, the pause menu.
 //! - [`timeline`]: a watched game's bar over the table: play, a track with its marks, the speed.
 //! - [`records`]: the rows of the games kept, to take up or to watch.
+//! - `report` (feature `online`): the page of a bug report.
 //! - [`stats`]: what a page of statistics is made of.
 //! - [`decks`]: cards outside a game: a grid of them, a deck as rows, its curve of costs.
 //!
@@ -59,6 +60,8 @@ pub mod moves;
 pub mod pictures;
 pub mod piles;
 pub mod records;
+#[cfg(feature = "online")]
+pub mod report;
 #[cfg(feature = "online")]
 pub mod rooms;
 pub mod rules;

@@ -16,6 +16,7 @@
 //! - [`chat`]: what two players say to each other.
 //! - `meeting` (feature `online`): the other player of a game, found and agreed with.
 //! - `rooms` (feature `online`): the pages where they are found, below their drawing.
+//! - `report` (feature `online`): the bug report a player writes, and its way to the server.
 //! - [`thinker`]: a bot that thinks beside the program.
 //! - [`journal`]: a game's inputs played again.
 //! - [`undo`]: a game's choices taken back, and kept to be played again.
@@ -44,6 +45,8 @@ pub mod meeting;
 pub mod remote;
 #[cfg(feature = "kernel")]
 pub mod replay;
+#[cfg(feature = "online")]
+pub mod report;
 #[cfg(feature = "online")]
 pub mod rooms;
 #[cfg(feature = "kernel")]

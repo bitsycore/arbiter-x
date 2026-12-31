@@ -139,6 +139,7 @@ table/src/
 	               the rows of the games kept; stats: what a page of statistics is made of;
 	               decks: a wall of cards, a deck in rows, a deck's tile, its costs;
 	               rooms: where two players find each other, and what they say there;
+	               report: the page of a bug report;
 	               chat: the talk over a table
 	               (table/kit-card/src, named here crate::cardkit)
 	(play)         below the screen, for any client (arbiter-x-play, `table/play`):
@@ -151,6 +152,7 @@ table/src/
 	               and its costs counted; meeting.rs: two players find each other and
 	               agree on a game (`Party`), rooms.rs: what their page holds and does
 	               (`Desk`, `Act`), the dialog for another server; chat.rs: what they say;
+	               report.rs: the bug report being written, and its way to the server;
 	               lockstep.rs: the checks on what the other one's program sends;
 	               remote.rs: images that are somewhere else, which are asked first and
 	               what is kept of them; fetch.rs: those fetched by a thread from
