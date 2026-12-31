@@ -7,10 +7,12 @@
 
 import importlib.util
 import io
+import json
 import contextlib
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -29,6 +31,7 @@ BUILD = load("ax_build", "table/scripts/build.py")
 AUDIT = load("ax_audit", "tools/audit.py")
 VERIFY = load("ax_verify", "tools/verify.py")
 AXGAMES = load("ax_games", "tools/axgames.py")
+ARTPACK = load("artpack", "tools/artpack.py")
 
 
 class BuildVersion(unittest.TestCase):
@@ -55,6 +58,30 @@ class BuildVersion(unittest.TestCase):
 	def test_names_sort_by_their_numbers(self):
 		vNames = ["ndk/28.2", "ndk/9.1", "ndk/27.0"]
 		self.assertEqual(sorted(vNames, key=BUILD.version_key), ["ndk/9.1", "ndk/27.0", "ndk/28.2"])
+
+
+class ArtPacks(unittest.TestCase):
+	def test_packs_are_zipped_each_in_its_folder(self):
+		with tempfile.TemporaryDirectory() as vTemp:
+			vPicture = Path(vTemp) / "ann.jpg"
+			vPicture.write_bytes(b"picture")
+			vOut = Path(vTemp) / "out" / "mygame.art.axpak"
+			vCards = {"b": {"url": "https://art.example/b.png", "artist": None}, "a": {"file": "art/a.jpg", "artist": "Mira"}}
+			ARTPACK.write(vOut, [
+				(ARTPACK.manifest("one", "One", "mygame", "Private.", ["mygame"]), ARTPACK.index(vCards, missing=["c"]), {"art/a.jpg": vPicture}),
+				(ARTPACK.manifest("two", "Two", "mygame", "Private."), ARTPACK.index({}), {"icons/x.svg": "<svg/>"}),
+			])
+			self.assertEqual([vFile.name for vFile in vOut.parent.iterdir()], ["mygame.art.axpak"])
+			with zipfile.ZipFile(vOut) as vZip:
+				self.assertEqual(vZip.namelist(), ["one.arts/manifest.json", "one.arts/index.json", "one.arts/art/a.jpg",
+					"two.arts/manifest.json", "two.arts/index.json", "two.arts/icons/x.svg"])
+				vManifest = json.loads(vZip.read("one.arts/manifest.json"))
+				self.assertEqual((vManifest["kind"], vManifest["id"], vManifest["ruleset"]), ("arts", "one", "mygame"))
+				vIndex = json.loads(vZip.read("one.arts/index.json"))
+				self.assertEqual(vIndex["cards"], {"a": {"file": "art/a.jpg", "artist": "Mira"}, "b": {"url": "https://art.example/b.png"}})
+				self.assertEqual(vIndex["missing"], ["c"])
+				self.assertEqual(vZip.getinfo("one.arts/art/a.jpg").compress_type, zipfile.ZIP_STORED)
+				self.assertEqual(vZip.read("one.arts/art/a.jpg"), b"picture")
 
 
 class BuildParts(unittest.TestCase):

@@ -10,6 +10,9 @@ Everything outside cargo starts at one entry, `ax.py` at the repository's root
 - in a game's folder, when it has a command of its own: `ax.py COMMAND ...` runs the script
   its `ax_game.py` names (`COMMAND`, `SCRIPT`), and `ax.py -h` shows its help.
 
+`artpack.py` is not a command: a game's art script takes it to write its art pack, in the
+format `arbiter_x_pack::art` reads.
+
 A part's own entry also runs by itself (`python3 table/scripts/build.py desktop` is `python3
 ax.py table desktop`); the docs name `ax.py` only.
 
@@ -43,5 +46,5 @@ LF only.
 **Tests of the scripts**: `python3 -m unittest discover -s tools/tests` (`test_*.py`, the
 standard library alone). They check what the scripts work out and build nothing: the build
 version with a game's commit, the Android backup lines, the one place for the games in each
-program, the workspaces `audit` finds, what every `ax_game.py` owes. A game keeps its own
-beside its scripts.
+program, the workspaces `audit` finds, what every `ax_game.py` owes, an art pack's
+files. A game keeps its own beside its scripts.

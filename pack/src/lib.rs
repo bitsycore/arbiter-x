@@ -335,8 +335,8 @@ pub fn manifest_text<B: Default + PartialEq + Serialize>(
 }
 
 /// Zips every pack at `from` (a pack folder, a folder of them, or zips) into one `*.axpak`: a
-/// single pack at the root, several in a folder each, every YAML file built (`built`). Returns
-/// how many packs it holds.
+/// single pack at the root, several in a folder each, its manifest and every text file of its
+/// folders, YAML built (`built`). Returns how many packs it holds.
 #[cfg(feature = "yaml")]
 pub fn zip_packs(from: &Path, out: &Path) -> Result<usize, String> {
 	use std::io::Write;
@@ -380,11 +380,8 @@ pub fn zip_packs(from: &Path, out: &Path) -> Result<usize, String> {
 			continue;
 		}
 		for (name, text) in &pack.files {
-			let wanted = name == MANIFEST_FILE
-				|| name == MANIFEST_BUILT
-				|| ["cards/", "decks/", "usage/"]
-					.iter()
-					.any(|part| name.starts_with(part));
+			// Beside its manifest, what is in a folder: other files there are notes.
+			let wanted = name == MANIFEST_FILE || name == MANIFEST_BUILT || name.contains('/');
 			if !wanted {
 				continue;
 			}
@@ -495,6 +492,41 @@ mod tests {
 		assert_eq!(again.uses, source.uses);
 		assert!(built("BANLIST.md", "- a").is_err());
 		assert_eq!(data_stem("cards/base.json"), data_stem("cards/base.yaml"));
+	}
+
+	/// A zipped pack holds what is in its folders, whatever a game names them, and no note.
+	#[test]
+	fn a_zipped_pack_keeps_every_folder() {
+		let place = std::env::temp_dir().join(format!("pack-folders-{}", std::process::id()));
+		let from = place.join("source");
+		let files: Files = [
+			(
+				MANIFEST_FILE,
+				"format: 3\nkind: cards\nid: test\nname: Test\nversion: 1.0.0\nruleset: test\n",
+			),
+			("cards/base.yaml", "[]"),
+			("effects/base.yaml", "[]"),
+			("decks/scouts/main.txt", "1 a"),
+			("effects/notes.md", "a note"),
+			("todo.txt", "a note"),
+		]
+		.map(|(name, text)| (name.to_string(), text.to_string()))
+		.into();
+		write_folder(&from, &files).unwrap();
+		let out = place.join("test.axpak");
+		assert_eq!(zip_packs(&from, &out), Ok(1));
+		let built = read_zip(&out).unwrap();
+		std::fs::remove_dir_all(&place).unwrap();
+		let names: Vec<&str> = built.keys().map(String::as_str).collect();
+		assert_eq!(
+			names,
+			[
+				"cards/base.json",
+				"decks/scouts/main.txt",
+				"effects/base.json",
+				MANIFEST_BUILT
+			]
+		);
 	}
 }
 

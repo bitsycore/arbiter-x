@@ -186,9 +186,13 @@ zipped into one `*.axpak`; what the files mean is the game's).
   `ART_LINKS` (a pack of image addresses, no image): a local build takes the art pack, and
   **a build that is given away never holds one**. `ART_HOST` is the one host a browser's
   page may fetch those addresses from.
-- `arbiter_x_pack::art::Art` reads a zipped art pack whose one folder has an `index.json`
-  (`{"cards": {"<id>": "<file>"}}`), a picture at a time; `arbiter_x_kit_card::pictures` keeps
-  them decoded and draws them.
+- `arbiter_x_pack::art::Arts` reads art packs, a picture at a time: folders or zips of
+  `kind: arts` for the game's `ruleset`, each with an `index.json` (`{"cards": {"<id>":
+  {"file": "art/<id>.jpg", "url": "https://...", "artist": "..."}}}`: a file, an address or
+  both). Several add up, a later one first. The game says which addresses it accepts, and
+  reads its own keys of the index (`Part::extra`). `tools/artpack.py` writes such a pack for
+  the game's art script. `arbiter_x_kit_card::pictures` keeps the pictures decoded and draws
+  them.
 - `HOSTED = True` with `art_links`, `art_static` and `art_embedded`: `ax.py table release-web`
   builds the page for a public site with this one game and its pack of addresses. `NOTICE`
   is the sentence the page shows under its own (whose the game and its cards are), `ABOUT`
