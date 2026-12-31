@@ -10,12 +10,15 @@ publish = false
 [features]
 # Where two players find each other (`src/rooms.rs`): for a game played online.
 online = ["arbiter-x-play/online"]
+# WebP pictures (`src/pictures/webp.rs`): for a game whose art is in that format.
+webp = ["dep:image-webp"]
 
 [dependencies]
 arbiter-x-kit.workspace = true
 arbiter-x-pack.workspace = true
 arbiter-x-play.workspace = true
 skia-safe.workspace = true
+image-webp = { version = "0.2", optional = true }
 
 # Decoded pictures are kept as textures of the GPU the shell draws on (`pictures.rs`).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -23,6 +26,10 @@ skia-safe = { workspace = true, features = ["gl"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 skia-safe = { workspace = true, features = ["wgpu"] }
+
+# The tests run with WebP read too.
+[dev-dependencies]
+arbiter-x-kit-card = { path = ".", features = ["webp"] }
 
 [lints]
 workspace = true

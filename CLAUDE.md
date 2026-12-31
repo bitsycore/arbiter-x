@@ -204,7 +204,7 @@ failing game prints its own seed. Both run in any terminal and from any director
 command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 - **The client**: `cd table && cargo test` (the shell, the toolkit, the card layer, the
-  gallery and Lantern Duel's table: 217 tests and two doc tests) and `cargo test` in a
+  gallery and Lantern Duel's table: 220 tests and two doc tests) and `cargo test` in a
   game's `client` (its table's);
   in both, `cargo fmt --all` and clippy (`--workspace --all-targets`); the program with
   every game and the wasm code, which no test links, are compiled by `ax.py table check`
@@ -214,7 +214,7 @@ command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
 ## Status (numbers of 2026-12-28)
 
-- Latest tags: `table-v0.22.0`, `kernel-v0.10.0`, `relay-v0.10.0` (a game's: its notes). Up to
+- Latest tags: `table-v0.22.1`, `kernel-v0.10.0`, `relay-v0.10.0` (a game's: its notes). Up to
   0.18.1 and 0.8.0 they were named `gui-v`, `core-v` and `server-relay-v`.
 - **Games**: Lantern Duel, the example, and the games cloned into `games/`. AxTable holds
   every game found and asks which at its start when there are several; `--game ID` opens

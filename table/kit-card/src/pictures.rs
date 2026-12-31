@@ -28,11 +28,15 @@ mod line;
 mod page;
 #[cfg(test)]
 mod tests;
+#[cfg(feature = "webp")]
+mod webp;
 
 pub use decode::{SMALLEST, eighths, from_rgba, whole};
 use decode::{decoded, needed};
 #[cfg(any(target_arch = "wasm32", test))]
 pub use page::page_decodes;
+#[cfg(feature = "webp")]
+pub use webp::decode_webp;
 
 /// Reads a picture's file, on the thread that decodes it.
 pub type Load = Box<dyn FnOnce() -> Option<Vec<u8>> + Send>;

@@ -57,6 +57,7 @@ What it is built on (`table/Cargo.toml`):
 | `sdl3` | 0.23 | the window, events, touch, text input, audio, file dialogs; built from source (`build-from-source`; static on iOS) |
 | `skia-safe` | 0.159 | drawing, text (`textlayout`), image decoding, PNG encoding; `gl` off the browser, `metal` on Apple systems, `wgpu` in the browser |
 | `objc2-metal`, `objc2-quartz-core` | 0.3 | the Metal device, queue and drawable on Apple systems |
+| `image-webp` | 0.2 | WebP card art, for the games that ask for it (`arbiter-x-kit-card`, feature `webp`) |
 | `wgpu`, `wasm-bindgen`, `web-sys` | 31, 0.2, 0.3 | the browser host |
 
 Working on it:

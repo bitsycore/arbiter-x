@@ -211,7 +211,8 @@ zipped into one `*.axpak`; what the files mean is the game's).
   both). Several add up, a later one first. The game says which addresses it accepts, and
   reads its own keys of the index (`Part::extra`). `tools/artpack.py` writes such a pack for
   the game's art script. `arbiter_x_kit_card::art::CardArt` holds them with their pictures kept
-  decoded, and has those with only an address fetched one by one.
+  decoded, and has those with only an address fetched one by one. WebP is read with that crate's feature
+  `webp` (`pictures::decode_webp`).
 - `HOSTED = True` with `art_links`, `art_static` and `art_embedded`: `ax.py table release-web`
   builds the page for a public site with this one game and its pack of addresses (with several
   such games, `AX_GAME=ID` names it, else the first by `RANK`). `NOTICE`

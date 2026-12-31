@@ -64,8 +64,10 @@ name = "arbiter-x-kit-card"
 version = "0.1.0"
 dependencies = [
  "arbiter-x-kit",
+ "arbiter-x-kit-card",
  "arbiter-x-pack",
  "arbiter-x-play",
+ "image-webp",
  "skia-safe",
 ]
 
@@ -124,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "arbiter-x-kernel",
  "arbiter-x-kit",
@@ -149,7 +151,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table-android"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "arbiter-x-table",
  "arbiter-x-table-lantern",
@@ -157,7 +159,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table-desktop"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "arbiter-x-table",
  "arbiter-x-table-lantern",
@@ -166,7 +168,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table-ios"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "arbiter-x-table",
  "arbiter-x-table-lantern",
@@ -187,7 +189,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table-web"
-version = "0.22.0"
+version = "0.22.1"
 dependencies = [
  "arbiter-x-table",
  "arbiter-x-table-lantern",
@@ -302,6 +304,12 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
+
+[[package]]
+name = "byteorder-lite"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8f1fe948ff07f4bd06c30984e69f5b4899c516a3ef74f34df92a2df2ab535495"
 
 [[package]]
 name = "bytes"
@@ -715,6 +723,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
 dependencies = [
  "typenum",
+]
+
+[[package]]
+name = "image-webp"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
+dependencies = [
+ "byteorder-lite",
+ "quick-error",
 ]
 
 [[package]]
@@ -1147,6 +1165,12 @@ name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
+
+[[package]]
+name = "quick-error"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
 
 [[package]]
 name = "quote"
