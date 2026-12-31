@@ -134,11 +134,21 @@ def client():
 	print("\n".join(vLine for vLine in vShips.splitlines() if "compiles" in vLine or "not checked" in vLine))
 
 
+def every_game_loads():
+	"""A game left out is a game not checked: that is a failure here."""
+	axgames.found()
+	if axgames.BROKEN:
+		print("\n".join(f"{vPath}: {vWhy}" for vPath, vWhy in axgames.BROKEN.items()))
+		print("FAILED: a game's ax_game.py does not load")
+		sys.exit(1)
+
+
 def main():
 	vParser = argparse.ArgumentParser(description="Every check a commit needs, except the long runs.")
 	vParser.add_argument("--no-table", action="store_true", help="skip the graphical client (table/)")
 	vParser.add_argument("--slow", action="store_true", help="only the slow tests (#[ignore]) of this repository and of each game")
 	vArgs = vParser.parse_args()
+	every_game_loads()
 	if vArgs.slow:
 		slow()
 		return

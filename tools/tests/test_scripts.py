@@ -9,6 +9,8 @@ import importlib.util
 import io
 import json
 import contextlib
+import os
+import re
 import sys
 import tempfile
 import unittest
@@ -264,6 +266,76 @@ class Games(unittest.TestCase):
 		for vGame in AXGAMES.having("CLIENT"):
 			vManifest = (Path(vGame.CLIENT) / "Cargo.toml").read_text(encoding="utf-8")
 			self.assertIn(f'name = "{vGame.CLIENT_CRATE}"', vManifest, vGame.ID)
+
+	def games(self, temp, files):
+		"""A folder of games: by name, what the ax_game.py of each says."""
+		for vName, vText in files.items():
+			(Path(temp) / vName).mkdir()
+			(Path(temp) / vName / "ax_game.py").write_text(vText, encoding="utf-8")
+		return Path(temp)
+
+	def test_a_game_that_does_not_load_is_named_and_left_out(self):
+		with tempfile.TemporaryDirectory() as vTemp:
+			vFolder = self.games(vTemp, {"bad": "import no_such_module\n", "good": 'ID, NAME = "good", "Good"\n',
+				"nameless": 'ID = "nameless"\n', "wrong": "ID = \n"})
+			# The module the scripts share.
+			vShared = VERIFY.axgames
+			vKept, vShared.GAMES = vShared.GAMES, vFolder
+			try:
+				with contextlib.redirect_stderr(io.StringIO()) as vSaid:
+					self.assertEqual([g.ID for g in vShared.found()], ["good"])
+					vShared.found()
+				vLines = vSaid.getvalue().splitlines()
+				self.assertEqual(len(vLines), 3, vLines)
+				for vLine, vName in zip(vLines, ("bad", "nameless", "wrong")):
+					self.assertIn(f"{vName}/ax_game.py", vLine)
+				# What is left out is not checked: verify says so.
+				with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
+					VERIFY.every_game_loads()
+			finally:
+				vShared.GAMES = vKept
+				vShared.BROKEN.clear()
+
+	def test_a_client_that_is_not_there_is_left_out(self):
+		with tempfile.TemporaryDirectory() as vTemp:
+			vHere = Path(vTemp) / "here"
+			vHere.mkdir()
+			(vHere / "Cargo.toml").write_text("[package]\n", encoding="utf-8")
+			vGame = lambda name, client: type("Game", (), {"ID": name, "NAME": name, "CLIENT": client, "CLIENT_CRATE": name})()
+			vKept, BUILD.GAMES = BUILD.GAMES, [vGame("here", vHere), vGame("gone", Path(vTemp) / "gone")]
+			vAsked = os.environ.pop("AX_GAME", None)
+			try:
+				with contextlib.redirect_stderr(io.StringIO()) as vSaid:
+					self.assertEqual([g.ID for g in BUILD.held("desktop")], ["here"])
+					self.assertIn("gone", vSaid.getvalue())
+					os.environ["AX_GAME"] = "gone"
+					with self.assertRaises(SystemExit):
+						BUILD.held("desktop")
+			finally:
+				BUILD.GAMES = vKept
+				os.environ.pop("AX_GAME", None)
+				if vAsked is not None:
+					os.environ["AX_GAME"] = vAsked
+
+
+class Guide(unittest.TestCase):
+	"""docs/kernel/BUILD_YOUR_OWN_GAME.md says what a new game copies."""
+
+	PAGE = (ROOT / "docs" / "kernel" / "BUILD_YOUR_OWN_GAME.md").read_text(encoding="utf-8")
+
+	def test_the_versions_it_names_are_the_ones_here(self):
+		vNamed = re.findall(r'`arbiter-x-[a-z-]+ = \{ path = "(?:\.\./)+([a-z/-]+)", version = "([0-9.]+)" \}', self.PAGE)
+		self.assertEqual([vFolder for vFolder, _ in vNamed], ["kernel", "table"])
+		for vFolder, vVersion in vNamed:
+			vManifest = (ROOT / vFolder / "Cargo.toml").read_text(encoding="utf-8")
+			vHere = re.search(r'^version = "([0-9.]+)"', vManifest, re.M).group(1)
+			self.assertTrue(f"{vHere}.".startswith(f"{vVersion}."), f"{vFolder}: {vVersion}, here {vHere}")
+
+	def test_what_zips_the_packs_is_told_as_it_is_called(self):
+		vTold = re.findall(r"zip_packs\(([^)]*)\)", self.PAGE)
+		self.assertTrue(vTold)
+		for vWords in vTold:
+			self.assertEqual(vWords, "run, folders, out")
 
 
 if __name__ == "__main__":

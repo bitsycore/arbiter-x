@@ -389,8 +389,15 @@ KINDS = ("desktop", "web", "android", "ios")
 def held(kind, only=None):
 	"""The games a program of `kind` holds, in the order its first screen shows them: every
 	game here with a client (CLIENT), but those that leave this kind out (CLIENT_KINDS).
-	AX_GAME=ID[,ID] names them instead; `only` is the one game of a public page."""
-	vAll = [g for g in GAMES if hasattr(g, "CLIENT")]
+	AX_GAME=ID[,ID] names them instead; `only` is the one game of a public page. A client that
+	is not there is named and left out."""
+	vAll = []
+	for vGame in GAMES:
+		if hasattr(vGame, "CLIENT"):
+			if (Path(vGame.CLIENT) / "Cargo.toml").is_file():
+				vAll.append(vGame)
+			else:
+				print(f"left out: {vGame.NAME} has no Cargo.toml in {vGame.CLIENT} (CLIENT)", file=sys.stderr)
 	vAsked = os.environ.get("AX_GAME")
 	if only:
 		vGames = [only]

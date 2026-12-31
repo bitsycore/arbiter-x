@@ -56,15 +56,29 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+GAMES = ROOT / "games"
+# The games left out because their ax_game.py does not load: its path -> why.
+BROKEN = {}
 
 
 def found():
-	"""Every game here, by its folder's name."""
+	"""Every game here, by its folder's name. One whose ax_game.py does not load is named, once,
+	and left out (BROKEN): the commands go on with the others."""
 	vGames = []
-	for vFile in sorted((ROOT / "games").glob("*/ax_game.py")):
+	for vFile in sorted(GAMES.glob("*/ax_game.py")):
 		vSpec = importlib.util.spec_from_file_location(f"ax_game_{vFile.parent.name}", vFile)
 		vGame = importlib.util.module_from_spec(vSpec)
-		vSpec.loader.exec_module(vGame)
+		try:
+			vSpec.loader.exec_module(vGame)
+			for vName in ("ID", "NAME"):
+				if not hasattr(vGame, vName):
+					raise AttributeError(f"it has no {vName}")
+		except Exception as vError:
+			vPath = vFile.as_posix()
+			if vPath not in BROKEN:
+				BROKEN[vPath] = f"{type(vError).__name__}: {vError}"
+				print(f"left out: {vPath} does not load ({BROKEN[vPath]})", file=sys.stderr)
+			continue
 		vGames.append(vGame)
 	return vGames
 
