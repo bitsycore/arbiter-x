@@ -62,8 +62,5 @@ pub fn read<K: Kept>(text: &str) -> Result<(K, bool), String> {
 
 /// A name as an imported game may carry one: its letters, cut short.
 pub fn name(name: &str) -> String {
-	name.chars()
-		.filter(|letter| !letter.is_control())
-		.take(NAME)
-		.collect()
+	crate::words::plain(name, NAME)
 }

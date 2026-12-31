@@ -19,9 +19,12 @@ default = ["kernel"]
 kernel = ["dep:arbiter-x-kernel"]
 # Images fetched from a game's one host (`src/fetch.rs`).
 fetch = ["dep:rustls", "dep:ureq"]
+# A game with another player, found on the network or through the relay (`src/meeting.rs`).
+online = ["dep:arbiter-x-relay-client"]
 
 [dependencies]
 arbiter-x-kernel = { workspace = true, optional = true }
+arbiter-x-relay-client = { path = "../relay/client", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 
@@ -38,7 +41,7 @@ js-sys = "0.3.107"
 web-sys = { version = "0.3.107", features = ["Window", "Performance", "Storage", "Crypto"] }
 
 [dev-dependencies]
-arbiter-x-play = { path = ".", features = ["fetch"] }
+arbiter-x-play = { path = ".", features = ["fetch", "online"] }
 # The thinker's tests ask Lantern Duel's rules.
 arbiter-x-kernel-lantern = { path = "../games/lantern/engine" }
 

@@ -11,9 +11,9 @@ publish.workspace = true
 doctest = false
 
 [features]
-# What a game's tests do to a link that no client does: cut it as a network would, send text
-# as it is (`Link::cut`, `Link::send_raw`).
-testing = []
+# What a game's tests ask and no client does: a server on this machine (`test_server`), a link
+# cut as a network would, text sent as it is (`Link::cut`, `Link::send_raw`).
+testing = ["dep:arbiter-x-relay-server", "dep:tokio"]
 
 [dependencies]
 serde = { workspace = true }
@@ -27,6 +27,9 @@ rustls = { version = "0.23", default-features = false, features = ["std", "ring"
 webpki-roots = "1"
 # The player's id (`player_id`): the system's random source.
 getrandom = "0.4"
+# The common server itself (feature `testing`).
+arbiter-x-relay-server = { path = "../server", optional = true }
+tokio = { version = "1.55", features = ["rt", "net", "time"], optional = true }
 
 # Games online in a browser (`src/web.rs`): the page's own WebSocket.
 [target.'cfg(target_arch = "wasm32")'.dependencies]

@@ -308,6 +308,8 @@ struct Waiting {
 	came: oneshot::Sender<()>,
 	id: String,
 	to: mpsc::Sender<Out>,
+	/// Where it connected (`place_of`): its guest comes to the same place.
+	place: String,
 	/// The room's name, if it is in the list.
 	name: Option<String>,
 	/// What a guest must give, if anything.
@@ -381,11 +383,12 @@ impl State {
 		true
 	}
 
-	/// The open rooms that have a name, by name: `most` at most.
-	fn open_rooms(&self, most: usize) -> Vec<serde_json::Value> {
+	/// The open rooms of `place` that have a name, by name: `most` at most.
+	fn open_rooms(&self, place: &str, most: usize) -> Vec<serde_json::Value> {
 		let mut rooms: Vec<(&str, &str, bool)> = self
 			.waiting
 			.iter()
+			.filter(|(_, waiting)| waiting.place == place)
 			.filter_map(|(code, waiting)| {
 				let name = waiting.name.as_deref()?;
 				Some((name, code.as_str(), waiting.pass.is_some()))
@@ -726,6 +729,21 @@ fn forwarded(request: &Request) -> Option<IpAddr> {
 		.ok()
 }
 
+/// The longest path that is a place of its own, in bytes.
+const PLACE_MAX: usize = 64;
+
+/// The place a client connected to: the path of the address, without the slashes around it. A
+/// game has its own on one host, and its rooms are apart from the other games'. One that is
+/// too long, or is no plain path, is the place with no name.
+fn place_of(request: &Request) -> String {
+	let path = request.uri().path().trim_matches('/');
+	let plain = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'-' | b'_');
+	if path.len() > PLACE_MAX || !path.bytes().all(plain) {
+		return String::new();
+	}
+	path.to_string()
+}
+
 async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 	let limits = shared.limits.clone();
 	let Some(mut slot) = Slot::take(&shared) else {
@@ -734,7 +752,7 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 	let _ = stream.set_nodelay(true);
 	let hello_by = Instant::now() + limits.hello_time;
 	let mut address = peer.ip();
-	let seen = Arc::new(Mutex::new(None));
+	let seen = Arc::new(Mutex::new((None, String::new())));
 	let config = WebSocketConfig::default()
 		.max_message_size(Some(limits.frame_bytes))
 		.max_frame_size(Some(limits.frame_bytes))
@@ -744,8 +762,9 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 		tokio_tungstenite::accept_hdr_async_with_config(
 			stream,
 			move |request: &Request, response: Response| -> Result<Response, ErrorResponse> {
-				if trust && let Ok(mut seen) = seen.lock() {
-					*seen = forwarded(request);
+				if let Ok(mut seen) = seen.lock() {
+					let address = trust.then(|| forwarded(request)).flatten();
+					*seen = (address, place_of(request));
 				}
 				Ok(response)
 			},
@@ -755,12 +774,8 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 	let Ok(Ok(mut socket)) = tokio::time::timeout_at(hello_by, handshake).await else {
 		return;
 	};
-	if limits.trust_proxy
-		&& let Ok(seen) = seen.lock()
-		&& let Some(seen) = *seen
-	{
-		address = seen;
-	}
+	let (seen, at) = seen.lock().map(|seen| seen.clone()).unwrap_or_default();
+	address = seen.unwrap_or(address);
 	if !slot.of(address) {
 		return refuse(&mut socket, "too many connections from your address").await;
 	}
@@ -820,7 +835,7 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 			let mut state = shared.state();
 			state
 				.may_list(address, &limits)
-				.then(|| state.open_rooms(limits.list_rooms))
+				.then(|| state.open_rooms(&at, limits.list_rooms))
 		};
 		return match rooms {
 			Some(rooms) => {
@@ -849,13 +864,13 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 	}
 	let id = hello.id;
 	let place = match (hello.host, hello.join, hello.back) {
-		(true, None, None) => host(&shared, &mut socket, id, hello.name, hello.pass).await,
+		(true, None, None) => host(&shared, &mut socket, id, at, (hello.name, hello.pass)).await,
 		(false, Some(code), None) if hello.name.is_none() => {
 			join(
 				&shared,
 				&mut socket,
 				address,
-				(&code, hello.pass.as_deref()),
+				(&at, &code, hello.pass.as_deref()),
 				id,
 			)
 			.await
@@ -979,8 +994,8 @@ async fn host(
 	shared: &Arc<Shared>,
 	socket: &mut Socket,
 	id: String,
-	name: Option<String>,
-	pass: Option<String>,
+	place: String,
+	(name, pass): (Option<String>, Option<String>),
 ) -> Option<Place> {
 	let (came, mut guest) = oneshot::channel();
 	let (to, from) = mpsc::channel(QUEUE);
@@ -988,6 +1003,7 @@ async fn host(
 		came,
 		id,
 		to,
+		place,
 		name,
 		pass,
 		since: Instant::now(),
@@ -1059,14 +1075,14 @@ fn well_formed(code: &str, length: usize) -> bool {
 	code.len() == length && code.bytes().all(|byte| LETTERS.contains(&byte))
 }
 
-/// Joins the host waiting with `code`, with the password given: the two are a room from
+/// Joins the host waiting at `place` with `code`, with the password given: the two are a room from
 /// here. `None`: refused. A wrong password is a code tried, and leaves the host waiting; a
 /// join that made the game is no try.
 async fn join(
 	shared: &Arc<Shared>,
 	socket: &mut Socket,
 	address: IpAddr,
-	(code, pass): (&str, Option<&str>),
+	(place, code, pass): (&str, &str, Option<&str>),
 	id: String,
 ) -> Option<Place> {
 	let limits = &shared.limits;
@@ -1077,7 +1093,9 @@ async fn join(
 	};
 	let found = {
 		let mut state = shared.state();
-		let known = well_formed(code, limits.code_len);
+		// A game waiting at another place is none here.
+		let here = |waiting: &Waiting| waiting.place == place;
+		let known = well_formed(code, limits.code_len) && state.waiting.get(code).is_some_and(here);
 		let locked = known
 			&& state
 				.waiting

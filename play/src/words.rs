@@ -90,6 +90,19 @@ pub fn link_names(text: &str, names: &[&str]) -> String {
 	out
 }
 
+/// A text as a stranger gave it: its letters only, at most `most` of them. Nothing that is not
+/// drawn, nothing that turns or hides the text around it.
+pub fn plain(text: &str, most: usize) -> String {
+	let hidden = |letter: &char| {
+		letter.is_control()
+			|| matches!(letter, '\u{200B}'..='\u{200F}' | '\u{2028}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}')
+	};
+	text.chars()
+		.filter(|letter| !hidden(letter))
+		.take(most)
+		.collect()
+}
+
 #[cfg(test)]
 mod tests {
 	use super::*;

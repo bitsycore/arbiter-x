@@ -972,6 +972,47 @@ async fn named_rooms_are_listed_until_their_guest_comes() {
 	assert!(rooms(address).await.is_empty());
 }
 
+/// Games share a server, each at its own path: a list and a code know those of their path
+/// alone, however the path is written.
+#[tokio::test]
+async fn the_rooms_of_a_path_are_apart() {
+	let address = server(roomy()).await;
+	let at = |path: &str| {
+		let url = format!("ws://{address}{path}");
+		async move { connect_async(url).await.unwrap().0 }
+	};
+	let listed = async |path: &str| {
+		let mut client = at(path).await;
+		say(&mut client, r#"{"v":6,"list":true}"#).await;
+		let rooms = json(&mut client).await["rooms"].as_array().unwrap().clone();
+		let names = rooms.iter().map(|room| room["name"].as_str().unwrap());
+		names.map(String::from).collect::<Vec<_>>()
+	};
+	let mut hosts = Vec::new();
+	for (path, name) in [("/play/one/", "One"), ("/play/two/", "Two"), ("", "None")] {
+		let mut host = at(path).await;
+		let hello = serde_json::json!({ "v": 6, "host": true, "id": HOST_ID, "name": name });
+		say(&mut host, &hello.to_string()).await;
+		let code = json(&mut host).await["code"].as_str().unwrap().to_string();
+		hosts.push((host, code));
+	}
+	assert_eq!(listed("/play/one").await, ["One"]);
+	assert_eq!(listed("//play/two/").await, ["Two"]);
+	assert_eq!(listed("/").await, ["None"]);
+	assert!(listed("/play").await.is_empty());
+	// A path out of shape is the place with no name, not one a client makes up.
+	assert_eq!(listed(&format!("/{}", "x".repeat(5000))).await, ["None"]);
+	assert_eq!(listed("/a%20b").await, ["None"]);
+	let code = hosts[0].1.clone();
+	let mut lost = at("/play/two").await;
+	say(&mut lost, &joining(&code)).await;
+	assert_eq!(refused(&mut lost).await, "no game with this code");
+	let mut guest = at("/play/one?x=1").await;
+	say(&mut guest, &joining(&code)).await;
+	assert_eq!(json(&mut guest).await["connected"], true);
+	assert_eq!(json(&mut hosts[0].0).await["connected"], true);
+}
+
 #[tokio::test]
 async fn a_locked_room_opens_only_with_its_password() {
 	let address = server(roomy()).await;

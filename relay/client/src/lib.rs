@@ -385,14 +385,18 @@ pub fn clean_code(text: &str, length: usize) -> String {
 }
 
 /// Runs the common server on this machine, on a thread of its own; its address.
-#[cfg(all(test, not(target_arch = "wasm32")))]
-pub(crate) fn test_server() -> String {
-	test_server_with(arbiter_x_relay_server::Limits::default())
+#[cfg(all(any(test, feature = "testing"), not(target_arch = "wasm32")))]
+pub fn test_server() -> String {
+	test_server_with(Limits::default())
 }
 
+/// What that server allows.
+#[cfg(all(any(test, feature = "testing"), not(target_arch = "wasm32")))]
+pub use arbiter_x_relay_server::Limits;
+
 /// The same, with the server's limits given.
-#[cfg(all(test, not(target_arch = "wasm32")))]
-pub(crate) fn test_server_with(limits: arbiter_x_relay_server::Limits) -> String {
+#[cfg(all(any(test, feature = "testing"), not(target_arch = "wasm32")))]
+pub fn test_server_with(limits: Limits) -> String {
 	let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
 	listener.set_nonblocking(true).unwrap();
 	let port = listener.local_addr().unwrap().port();

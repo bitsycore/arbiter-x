@@ -30,8 +30,9 @@ ax.bitsycore.com {
 }
 ```
 
-The server does not look at the path: the proxy chooses what goes where, so each game can
-have its own path on one host (and later its own server behind it).
+Each game has its own path on one host (`/endpoints/mygame/`). The rooms of a path are apart:
+the list holds those of the path it was asked at, and a code opens a game only where its host
+connected. Several games can share one server; the proxy may give one its own.
 
 Behind a proxy, start it with `--trust-proxy`: the limits per address then use the address
 the proxy saw (the last entry of `X-Forwarded-For`). Never use that flag when clients reach
@@ -214,7 +215,7 @@ well: 128 random bits, under the same limit on tries.
 - **It logs one line at its start and nothing after**: no address, no code, no message.
 - **Errors are fixed sentences**, so a client can't make the server say something to the
   other player.
-- Tests (`tests/relay.rs`, 42; rooms: a list holds names and never a password, a locked room opens only with its password, passwords and lists are not tried at will, names and passwords out of shape are refused): two players meet and talk both ways; wrong, malformed and
+- Tests (`tests/relay.rs`, 43; rooms: those of a path are apart, a list holds names and never a password, a locked room opens only with its password, passwords and lists are not tried at will, names and passwords out of shape are refused): two players meet and talk both ways; wrong, malformed and
   used codes; an unreadable first frame in eleven shapes; another version told which of the two is older, with the server's version and nothing of what the hello held, a version that is no number refused as unreadable; frames too large and binary frames;
   a flood; silence at each stage, and a quiet connection that answers pings kept; the limit
   on tries, per address and in all; random bytes in place of the handshake, of the first

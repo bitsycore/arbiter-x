@@ -11,18 +11,23 @@
 //! - [`tally`]: games won of games played, over some games.
 //! - [`summaries`]: what is kept of every game for the statistics of all of them.
 //! - [`timeline`]: what a watched game's timeline marks.
-//! - [`words`]: card names in a text.
+//! - [`words`]: card names in a text, and a stranger's text made plain.
+//! - [`chat`]: what two players say to each other.
+//! - `meeting` (feature `online`): the other player of a game, found and agreed with.
+//! - `rooms` (feature `online`): the pages where they are found, below their drawing.
 //! - [`thinker`]: a bot that thinks beside the program.
 //! - [`journal`]: a game's inputs played again.
 //! - [`undo`]: a game's choices taken back, and kept to be played again.
 //! - [`replay`]: a finished game watched again, both ways and by itself.
+//! - [`lockstep`]: the game of two clients, kept the same on both.
 //!
-//! The last four and [`series`] speak of a game of the kernel (feature `kernel`, on unless
+//! The last five and [`series`] speak of a game of the kernel (feature `kernel`, on unless
 //! turned off).
 //!
 //! No game is named here, and nothing is drawn.
 
 pub mod autosave;
+pub mod chat;
 pub mod decks;
 pub mod exported;
 #[cfg(all(feature = "fetch", not(target_arch = "wasm32")))]
@@ -32,7 +37,13 @@ pub mod host;
 #[cfg(feature = "kernel")]
 pub mod journal;
 #[cfg(feature = "kernel")]
+pub mod lockstep;
+#[cfg(feature = "online")]
+pub mod meeting;
+#[cfg(feature = "kernel")]
 pub mod replay;
+#[cfg(feature = "online")]
+pub mod rooms;
 #[cfg(feature = "kernel")]
 pub mod series;
 pub mod store;

@@ -43,6 +43,7 @@
 
 pub mod ask;
 pub mod banner;
+pub mod chat;
 pub mod decks;
 pub mod fx;
 pub mod hand;
@@ -55,6 +56,8 @@ pub mod moves;
 pub mod pictures;
 pub mod piles;
 pub mod records;
+#[cfg(feature = "online")]
+pub mod rooms;
 pub mod rules;
 pub mod sheet;
 pub mod shown;
