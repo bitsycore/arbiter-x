@@ -14,7 +14,7 @@
 //! (`Decider::stop_when`). A bot that stays silent is first told to answer with what it has,
 //! then replaced by one that answers where it is asked.
 
-use arbiter_x_kernel::{Decider, Ruleset, Sim};
+use arbiter_x_kernel::{Decider, Engine, PlayerId, Ruleset, Sim, Viewer};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
@@ -48,6 +48,25 @@ pub struct Ask<R: Ruleset, S> {
 	/// The same question for a bot that shares no memory with the table, when the thinker
 	/// wants it (`Thinker::wants_script`).
 	pub script: Option<S>,
+}
+
+impl<R, S> Ask<R, S>
+where
+	R: Ruleset + Send + Sync + 'static,
+	R::State: Send,
+	R::Decision: Send,
+{
+	/// What `player` is asked now in `game`: what that seat sees and may answer, and worlds
+	/// it cannot tell from this one.
+	pub fn of(game: &Engine<R>, player: PlayerId, script: Option<S>) -> Ask<R, S> {
+		Ask {
+			at: game.journal().len(),
+			view: game.view(Viewer::Player(player)),
+			legal: game.legal_choices(player),
+			worlds: Box::new(game.imaginer(player)),
+			script,
+		}
+	}
 }
 
 /// Why a bot gave its answer: what the table says of it.
@@ -612,7 +631,7 @@ pub mod post {
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use arbiter_x_kernel::{Engine, Pending, Policy, RandomBot, Viewer};
+	use arbiter_x_kernel::{Pending, Policy, RandomBot};
 	use arbiter_x_kernel_lantern::{LanternDuel, Setup};
 
 	/// A bot that always gives the last legal answer.
@@ -628,19 +647,40 @@ mod tests {
 		}
 	}
 
-	fn ask(at: usize) -> Ask<LanternDuel, ()> {
+	fn game() -> (Engine<LanternDuel>, PlayerId) {
 		let game = Engine::new(LanternDuel, Setup, 7, Policy::competitive()).expect("a game");
 		let Pending::Awaiting { player, .. } = game.pending() else {
 			panic!("a new game asks its first player");
 		};
 		let player = *player;
+		(game, player)
+	}
+
+	fn ask(at: usize) -> Ask<LanternDuel, ()> {
+		let (game, player) = game();
 		Ask {
 			at,
-			view: game.view(Viewer::Player(player)),
-			legal: game.legal_choices(player),
-			worlds: Box::new(|_| None),
-			script: None,
+			..Ask::of(&game, player, None)
 		}
+	}
+
+	#[test]
+	fn a_question_is_asked_from_one_seat() {
+		let (mut game, first) = game();
+		let choice = game.legal_choices(first).remove(0);
+		game.apply(first, choice).expect("legal");
+		let Pending::Awaiting { player, .. } = *game.pending() else {
+			panic!("the game goes on");
+		};
+		let asked = Ask::of(&game, player, Some(3));
+		assert_eq!((asked.at, asked.script), (1, Some(3)));
+		assert_eq!(asked.legal, game.legal_choices(player));
+		let seen = |view| serde_json::to_string(&view).expect("a view in words");
+		let view = seen(game.view(Viewer::Player(player)));
+		assert_eq!(seen(asked.view), view);
+		let world = (asked.worlds)(5).expect("a world");
+		let there = LanternDuel.view(world.state(), world.pending(), Viewer::Player(player));
+		assert_eq!(seen(there), view);
 	}
 
 	#[test]
