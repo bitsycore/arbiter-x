@@ -41,6 +41,7 @@ pub mod loading;
 pub mod logfile;
 #[cfg(any(target_os = "macos", target_os = "ios"))]
 mod metal;
+mod pace;
 pub mod packs;
 pub mod platform;
 pub mod report;

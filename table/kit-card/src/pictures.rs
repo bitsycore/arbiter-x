@@ -97,6 +97,8 @@ struct Kept {
 	image: Option<Image>,
 	/// The size it was decoded at.
 	eighths: u8,
+	/// The largest size asked for that could not be had: this one serves it.
+	refused: u8,
 	/// When it was last used (the store's own counter).
 	used: u64,
 }
@@ -123,7 +125,8 @@ impl Store {
 	/// none to have.
 	fn serving(&self, key: &str, eighths: u8) -> Option<&Kept> {
 		let kept = self.kept.get(key)?;
-		(kept.image.is_none() || kept.eighths >= eighths).then_some(kept)
+		let most = kept.eighths.max(kept.refused);
+		(kept.image.is_none() || most >= eighths).then_some(kept)
 	}
 
 	/// The picture serving `eighths`, marked as just used.
@@ -148,9 +151,15 @@ impl Store {
 	}
 
 	/// Keeps `image` unless one that serves its size is there, in place of a smaller one, then
-	/// drops the least recently used past the budget.
+	/// drops the least recently used past the budget. None leaves a smaller one where it is.
 	fn insert(&mut self, key: &str, eighths: u8, image: Option<Image>) {
 		if self.serving(key, eighths).is_some() {
+			return;
+		}
+		if image.is_none()
+			&& let Some(smaller) = self.kept.get_mut(key)
+		{
+			smaller.refused = eighths;
 			return;
 		}
 		self.clock += 1;
@@ -159,6 +168,7 @@ impl Store {
 		let new = Kept {
 			image,
 			eighths,
+			refused: 0,
 			used,
 		};
 		if let Some(old) = self.kept.insert(key.to_string(), new) {
@@ -295,8 +305,17 @@ impl Pictures {
 	pub fn came(&self, key: &str) {
 		if self.missing(key) {
 			self.store.borrow_mut().kept.remove(key);
+		} else if let Some(smaller) = self.store.borrow_mut().kept.get_mut(key) {
+			smaller.refused = 0;
 		}
 		self.arrive();
+	}
+
+	/// The picture `key`, which could not be had, may be now: it is looked for again, and the
+	/// table is drawn again ([`Pictures::poll`]).
+	pub fn again(&self, key: &str) {
+		self.came(key);
+		self.deferred.set(true);
 	}
 
 	/// Takes what was decoded. True when something came, or one that waited has its turn: the
@@ -509,8 +528,9 @@ impl Pictures {
 			Found::Load(load) => File::Load(load),
 			Found::Awaited => return self.later(key),
 			Found::None => {
-				self.store.borrow_mut().insert(key, eighths, None);
-				return None;
+				let mut store = self.store.borrow_mut();
+				store.insert(key, eighths, None);
+				return store.any(key);
 			}
 		};
 		if off {
@@ -531,8 +551,9 @@ impl Pictures {
 		if fetched {
 			self.paced.borrow_mut().spent += start.elapsed();
 		}
-		(self.store.borrow_mut()).insert(key, eighths, image.clone());
-		image
+		let mut store = self.store.borrow_mut();
+		store.insert(key, eighths, image);
+		store.any(key)
 	}
 
 	/// What is drawn while the picture wanted is on its way: a smaller one (a window that grew),

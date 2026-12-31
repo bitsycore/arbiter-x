@@ -256,8 +256,10 @@ impl Chooser {
 		self.changed();
 	}
 
-	/// Reads again which games can be played and which packs are here.
+	/// Reads again which games can be played and which packs are here. A question about one of
+	/// them ends: it names a row of the list that was.
 	fn changed(&mut self) {
+		self.removing = None;
 		if let Some(games) = crate::games::again() {
 			self.games = games;
 			self.keyed = None;
@@ -976,6 +978,23 @@ mod tests {
 				.all(|row| row.trouble && row.remove.is_some())
 		);
 		assert_eq!(chooser.rows().count(), 1);
+		std::fs::remove_dir_all(&folder).expect("the test's own folder");
+	}
+
+	/// A pack that comes while a removal is asked about: the question goes, for its row may be
+	/// another pack's now.
+	#[test]
+	fn a_pack_that_comes_ends_the_question_of_a_removal() {
+		let _alone = crate::sound::tests::alone();
+		let folder = player("asked");
+		let mut chooser = first_screen().on_packs();
+		chooser.files_opened(vec![pack(&folder, ("extra", "decks", "packed"))]);
+		click(&mut chooser, Hit::Remove(0));
+		chooser.files_opened(vec![pack(&folder, ("base", "cards", "packed"))]);
+		let first = chooser.rows().next().expect("the base");
+		assert!(first.name.contains("base"), "{}", first.name);
+		chooser.act(Hit::Removed);
+		assert_eq!(chooser.rows().count(), 2, "nothing was removed");
 		std::fs::remove_dir_all(&folder).expect("the test's own folder");
 	}
 

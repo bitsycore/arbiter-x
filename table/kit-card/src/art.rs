@@ -11,6 +11,7 @@ use std::cell::{Ref, RefCell};
 
 use arbiter_x_pack::art::{Arts, Listed};
 use arbiter_x_play::remote::{Held, Limits, Remote};
+use arbiter_x_play::time::Instant;
 
 use skia_safe::Rect;
 
@@ -147,6 +148,7 @@ impl CardArt {
 	/// Up to `most` pictures for the host to fetch, each key with its address: those drawn last
 	/// first ([`Remote::wanted`]).
 	pub fn wanted(&self, most: usize) -> Vec<(String, String)> {
+		self.retry(Instant::now());
 		let address = |key: &str| {
 			let url = self.listed(key)?.url.as_deref()?;
 			if key.ends_with(SMALL) {
@@ -158,8 +160,16 @@ impl CardArt {
 		self.remote.borrow_mut().wanted(most, address)
 	}
 
+	/// Has the pictures that could not be had looked for again, those whose time has come at
+	/// `now` ([`Remote::due`]).
+	fn retry(&self, now: Instant) {
+		for key in self.remote.borrow_mut().due(now) {
+			self.pictures.again(&key);
+		}
+	}
+
 	/// The host's answer for `key`: the picture's file, or none when it could not be had (it is
-	/// then drawn without and not asked again). True when it changes what is drawn.
+	/// then drawn without, and asked again later). True when it changes what is drawn.
 	pub fn deliver(&self, key: &str, bytes: Option<Vec<u8>>) -> bool {
 		let came = self.remote.borrow_mut().deliver(key, bytes);
 		if came.is_some() {
@@ -249,6 +259,29 @@ mod tests {
 		assert!(matches!(art.find("two"), Found::Awaited));
 		assert!(!art.deliver("two", None) && !art.deliver("here", Some(vec![1])));
 		assert!(matches!(art.find("two"), Found::None));
+	}
+
+	/// Cards drawn without their picture while the network was cut have it once it is back,
+	/// with nothing but time passing.
+	#[test]
+	fn a_picture_a_cut_network_lost_is_looked_for_again() {
+		let art = art("retried");
+		art.set_fetching(true);
+		let mut surface = skia_safe::surfaces::raster_n32_premul((100, 140)).unwrap();
+		let mut draw = || {
+			let rect = Rect::from_wh(100.0, 140.0);
+			(art.pictures).draw(surface.canvas(), rect, "one", || art.find("one"));
+		};
+		draw();
+		assert_eq!(art.page_wanted().len(), 2);
+		assert!(!art.deliver("one", None));
+		draw();
+		assert!(art.pictures.missing("one") && art.page_wanted().is_empty());
+		art.pictures.poll();
+		art.retry(Instant::now() + std::time::Duration::from_secs(31));
+		assert!(art.pictures.poll(), "worth drawing again");
+		draw();
+		assert_eq!(art.page_wanted(), ["one".into(), format!("{HOST}1.jpg")]);
 	}
 
 	#[test]

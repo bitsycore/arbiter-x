@@ -147,10 +147,6 @@ fn set_icon(window: &mut sdl3::video::Window) {
 	}
 }
 
-/// The time between frames while something moves, in milliseconds.
-const FRAME: u32 = 16;
-/// The time between frames when only ambient motion is left, in milliseconds (15 a second).
-const AMBIENT_FRAME: u32 = 66;
 /// The most pixels per design unit a frame is drawn with (`run_window`): a desktop window
 /// stays under it; a phone's frame is drawn smaller and stretched by the GPU.
 const MAX_RENDER_SCALE: f32 = 2.0;
@@ -545,22 +541,14 @@ pub fn run_window(
 					video.text_input().stop(screen.window());
 				}
 			}
-			// While something moves, a frame every 16 ms: wait only for what is left of it (a
-			// fixed wait on top of the drawing time makes the pace uneven).
 			let settling = std::time::Instant::now() < settle_until;
-			// Ambient motion alone (the menus' drifting wall) is drawn at a lower rate: it
-			// follows no finger, and every frame costs a phone's CPU.
-			let pace = if app.ambient_only() && !settling {
-				AMBIENT_FRAME
-			} else {
-				FRAME
+			let motion = crate::pace::Motion {
+				animating: app.animating(),
+				ambient: app.ambient_only(),
+				settling,
+				hidden: background || unseen,
 			};
-			let wait = if app.animating() || settling {
-				pace.saturating_sub(last_frame.elapsed().as_millis() as u32)
-			} else {
-				30
-			};
-			(wait, settling)
+			(crate::pace::wait(motion, last_frame.elapsed()), settling)
 		};
 		let mut events: Vec<Event> = if wait > 0 {
 			pump.wait_event_timeout_ms(wait).into_iter().collect()

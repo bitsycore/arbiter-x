@@ -41,15 +41,15 @@ impl<K, F> Default for Stage<K, F> {
 }
 
 impl<K: Copy + Eq + Hash, F> Stage<K, F> {
-	/// Where each card is drawn now, from where it stands: what [`Stage::change`] takes as
-	/// the table before a change.
+	/// Where each card is drawn now, from where it stands, a strike left out (it is an offset
+	/// that ends by itself): what [`Stage::change`] takes as the table before a change.
 	pub fn drawn<C>(
 		&self,
 		places: impl IntoIterator<Item = (K, Rect, Option<C>)>,
 	) -> HashMap<K, (Rect, Option<C>)> {
 		places
 			.into_iter()
-			.map(|(key, rect, card)| (key, (self.rect(key, rect), card)))
+			.map(|(key, rect, card)| (key, (self.moves.rect(key, rect), card)))
 			.collect()
 	}
 
@@ -252,6 +252,21 @@ mod tests {
 		assert!(!stage.animating());
 		stage.tick();
 		assert!(stage.strikes.is_empty());
+	}
+
+	/// A card that stays where it is while another change comes goes on with its strike: it
+	/// neither jumps nor glides.
+	#[test]
+	fn a_change_in_the_middle_of_a_strike_moves_nothing() {
+		let mut stage: Stage<u8, ()> = Stage::default();
+		let places = [(1, at(0.0), Some("scout"))];
+		stage.strike(1, at(100.0));
+		stage.age(STRIKE_TIME.mul_f32(0.35));
+		let before = stage.drawn(places);
+		stage.change(&before, &places, None);
+		assert!(!stage.moves.animating(), "it has nowhere to go");
+		let now = stage.rect(1, at(0.0)).left;
+		assert!((40.0..56.0).contains(&now), "where the strike is: {now}");
 	}
 
 	#[test]

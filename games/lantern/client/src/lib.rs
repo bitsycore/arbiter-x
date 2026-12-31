@@ -1823,6 +1823,10 @@ impl Client for Table {
 		self.held = None;
 	}
 
+	fn at_home(&self) -> bool {
+		self.held.is_none()
+	}
+
 	fn key(&mut self, key: Key) -> bool {
 		match key {
 			Key::Confirm if self.over().is_some() => self.again(),
@@ -1895,6 +1899,33 @@ mod tests {
 			arbiter_x_table::shot_png(self, 1600, 900, (0.0, 0.0));
 			self.released(to.x, to.y);
 		}
+	}
+
+	/// A browser's Back leaves the page from the table, the only screen, and first lets go of
+	/// a card that is held.
+	#[test]
+	fn a_browsers_back_leaves_unless_a_card_is_held() {
+		let mut table = Table::new(LanternDuel::here(), 3);
+		table.still = true;
+		assert!(table.at_home());
+		while !table.my_turn() {
+			table.tick();
+		}
+		let hand: Vec<ObjectId> = (table.engine.state().seat(ME).hand.iter())
+			.map(|card| card.id)
+			.collect();
+		for card in hand {
+			let from = table.spot(Hit::Card(card));
+			table.pressed(from.x, from.y);
+			if table.held.is_some() {
+				break;
+			}
+			table.released(from.x, from.y);
+		}
+		assert!(table.held.is_some(), "a card can be played");
+		assert!(!table.at_home());
+		table.escape();
+		assert!(table.at_home());
 	}
 
 	/// Whole games by the pointer only: every answer the rules list can be given on the

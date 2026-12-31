@@ -239,16 +239,17 @@ impl Gpu {
 		}
 	}
 
-	/// Draws one frame with `draw` and presents it.
-	pub fn frame(&mut self, draw: impl FnOnce(&Canvas)) -> Result<(), String> {
+	/// Draws one frame with `draw` and presents it. False when the canvas had no texture to draw
+	/// in: it is set up again, and the frame is still to be drawn.
+	pub fn frame(&mut self, draw: impl FnOnce(&Canvas)) -> Result<bool, String> {
 		// A page cannot wait for the GPU: the context learns here which work has finished.
 		self.context.check_async_work_completion();
 		let (wgpu::CurrentSurfaceTexture::Success(frame)
 		| wgpu::CurrentSurfaceTexture::Suboptimal(frame)) = self.surface.get_current_texture()
 		else {
-			// Lost or outdated (a resize): configure again and draw on the next frame.
+			// Lost or outdated (a resize, a `configure` the browser refused).
 			self.surface.configure(&self.device, &self.config);
-			return Ok(());
+			return Ok(false);
 		};
 		let mut target = graphite::wgpu::surfaces::wrap_texture(
 			&mut self.recorder,
@@ -274,6 +275,6 @@ impl Gpu {
 		self.context.submit(None);
 		drop(target);
 		self.queue.present(frame);
-		Ok(())
+		Ok(true)
 	}
 }

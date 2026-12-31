@@ -284,12 +284,12 @@ What differs from the desktop, all below the host:
   (`run_window`, the SDL loop). Both use `fit` and `App` unchanged. Typing goes through a hidden
   text field while a field of the game has the keyboard (IMEs, phones, pasted text).
 - **`src/platform.rs`**: the clock (`Instant` from `performance.now()`; `std::time::Instant`
-  panics on this target), a random seed (no process id), the fonts and the player's files.
+  panics on this target), a random seed (no process id) and the player's files.
 - **Fonts**: every build embeds the theme's faces, Inter and Fraunces (`table/kit/assets/fonts/`,
-  `platform::bundled`). The web has no system fonts, so it also embeds Noto Sans (regular and
-  bold), Noto Sans Symbols 2 and Noto Sans Math (SIL Open Font License, `table/kit/assets/fonts/`,
-  about 2.9 MB) as the fallback in a `TypefaceFontProvider` ("✝" and "🌈" from the log have
-  no glyph yet). Text is unhinted with exact advances: hinted, FreeType snapped each advance
+  `fonts::bundled` of the kit). The web has no system fonts: Inter stands for the system's, and
+  the build also embeds the parts of Noto Sans Symbols 2 and Noto Sans Math the page needs (SIL
+  Open Font License, the same folder, about 0.4 MB, cut by `ax.py table fonts`) for the signs
+  the theme's faces lack (`fonts::fallback`). Text is unhinted with exact advances: hinted, FreeType snapped each advance
   before the canvas scale and words showed gaps.
 - **Packs**: fetched by the page from the local server, or picked from the player's files:
   the packs of the game the build wrote on the page (`ID.axpak`; art packs in it are used
@@ -300,8 +300,9 @@ What differs from the desktop, all below the host:
   listed and deleted like the desktop's files.
 - **Quit** shows a note (a tab is closed by hand).
 
-The module is about 21 MB before compression with Graphite and `wgpu` (ICU data and fonts
-are a large part; `wasm-opt` is not run).
+The module is about 16 MB as compiled, with Graphite and `wgpu`, and about 13 MB once the
+build has run `wasm-opt -Oz` on it, both before the server's compression. Without `wasm-opt`
+(Binaryen) installed the build says so and leaves the module as compiled.
 
 ## 8. No CI
 

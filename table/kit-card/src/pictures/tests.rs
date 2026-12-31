@@ -177,6 +177,30 @@ fn a_larger_picture_takes_the_place_of_a_smaller_one() {
 	assert_eq!(wide(400.0), Some(400));
 }
 
+/// A larger picture that can't be had leaves the smaller one, which serves until a file comes.
+#[test]
+fn a_larger_picture_that_cannot_be_had_leaves_the_smaller_one() {
+	let pictures = pictures(64 << 20);
+	pictures.set_at_once(true);
+	let mut surface = surfaces::raster_n32_premul((800, 800)).unwrap();
+	let canvas = surface.canvas();
+	let all = Rect::from_wh(1.0, 1.0);
+	let wide = |width: f32, found: &dyn Fn() -> Found| {
+		let dest = Rect::from_wh(width, width * 1.4);
+		let image = pictures.image(canvas, "a", dest, all, found);
+		image.map(|image| image.width())
+	};
+	assert_eq!(wide(100.0, &|| find("a")), Some(100));
+	assert_eq!(wide(400.0, &|| Found::None), Some(100));
+	assert!(!pictures.missing("a"));
+	let looked = || panic!("looked for once");
+	assert_eq!(wide(400.0, &looked), Some(100));
+	assert_eq!(wide(100.0, &looked), Some(100));
+	// Its file came: looked for again.
+	pictures.came("a");
+	assert_eq!(wide(400.0, &|| find("a")), Some(400));
+}
+
 /// What a drawing shows now goes first, in its order; what earlier drawings asked for falls off
 /// the end of the line; what was asked ahead to stay does, after the rest.
 #[test]

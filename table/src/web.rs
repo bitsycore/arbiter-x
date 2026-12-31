@@ -24,6 +24,8 @@ pub struct WebApp {
 	/// Device pixels per page (CSS) pixel.
 	density: f32,
 	dirty: bool,
+	/// The canvas was given a new size, which empties it, and not drawn since.
+	cleared: bool,
 	/// When the last frame was drawn.
 	drawn: arbiter_x_kit::time::Instant,
 	/// When the page's size last changed, until the game was told it settled.
@@ -33,12 +35,6 @@ pub struct WebApp {
 /// How long after the page's last change of size the game still draws without its kept
 /// images (`Client::set_resizing`).
 const RESIZING: std::time::Duration = std::time::Duration::from_millis(200);
-
-/// The time between frames when only ambient motion is left (15 a second, as on the desktop).
-const AMBIENT_FRAME: std::time::Duration = std::time::Duration::from_millis(66);
-/// The least time between two frames: under a 60 Hz screen's 16.7 ms, so every frame of one
-/// is drawn, and over a 120 Hz screen's 8.3 ms, so every other frame of that one is.
-const FASTEST_FRAME: std::time::Duration = std::time::Duration::from_millis(10);
 
 /// The bots' side of the page's worker: a second copy of this module, on its own thread,
 /// that answers the questions the page posts (`WebApp::bot_asks`) while the page draws.
@@ -97,6 +93,7 @@ impl WebApp {
 			size: (0, 0),
 			density: 1.0,
 			dirty: true,
+			cleared: false,
 			drawn: arbiter_x_kit::time::Instant::now(),
 			resized: None,
 		})
@@ -211,6 +208,7 @@ impl WebApp {
 	/// The canvas size in device pixels and the device pixel ratio.
 	pub fn resize(&mut self, width: u32, height: u32, density: f32) {
 		let size = (width.max(1) as i32, height.max(1) as i32);
+		self.cleared |= size != self.size;
 		self.density = density.max(0.1);
 		// A new size (not the first): pictures kept by size wait until it settles.
 		if size != self.size && self.size != (0, 0) {
@@ -458,20 +456,17 @@ impl WebApp {
 			self.app = next;
 			self.dirty = true;
 		}
-		if !(self.dirty || self.app.animating()) {
-			return false;
-		}
-		// A screen that asks for 120 frames a second gets 60: half the heat for motion no
-		// one tells apart on a card table. What changed stays to draw at the next frame.
-		if self.drawn.elapsed() < FASTEST_FRAME {
-			return false;
-		}
-		// Ambient motion alone (a menu's drifting wall, its embers) is drawn at a lower rate.
-		if !self.dirty && self.app.ambient_only() && self.drawn.elapsed() < AMBIENT_FRAME {
+		let motion = crate::pace::Motion {
+			animating: self.app.animating(),
+			ambient: self.app.ambient_only(),
+			..Default::default()
+		};
+		let changed = (self.dirty, self.cleared);
+		if !crate::pace::draws(motion, changed, self.drawn.elapsed()) {
 			return false;
 		}
 		self.drawn = arbiter_x_kit::time::Instant::now();
-		self.dirty = false;
+		(self.dirty, self.cleared) = (false, false);
 		self.settle();
 		let arbiter_x_kit::place::Placement {
 			scale,
@@ -489,10 +484,12 @@ impl WebApp {
 			canvas.restore();
 		};
 		if let Some(gpu) = self.gpu.as_mut() {
-			if let Err(error) = gpu.frame(draw) {
+			let drew = gpu.frame(draw).unwrap_or_else(|error| {
 				web_sys::console::error_1(&error.into());
-			}
-			return true;
+				true
+			});
+			self.dirty |= !drew;
+			return drew;
 		}
 		let Some(surface) = self.surface.as_mut() else {
 			return false;

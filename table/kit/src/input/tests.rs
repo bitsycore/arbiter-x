@@ -130,6 +130,28 @@ fn a_dialog_answers_return_and_escape() {
 	assert!(matches!(input.key(Key::Confirm), Act::Click(11)));
 }
 
+/// A field under a dialog is not typed in, and has the keyboard again once the dialog is gone.
+#[test]
+fn a_field_under_a_dialog_takes_no_text() {
+	let mut input: Input<u32> = Input::default();
+	input.set_focus(1, Kind::Field);
+	assert!(input.wants_text(), "before its first drawing too");
+	dialog_frame(&input, false);
+	assert!(input.wants_text());
+	dialog_frame(&input, true);
+	let mut text = String::from("Name");
+	assert!(!input.wants_text() && !input.typed(&mut text, "x"));
+	assert_eq!(text, "Name");
+	assert_eq!(input.key(Key::Confirm), Act::Click(10));
+	dialog_frame(&input, false);
+	assert!(input.wants_text() && input.typed(&mut text, "x"));
+	// The dialog's own field is typed in.
+	dialog_frame(&input, true);
+	Host::add(&input, ROW, Some(12), Kind::Field, true);
+	input.set_focus(12, Kind::Field);
+	assert!(input.wants_text());
+}
+
 #[test]
 fn a_ring_shows_for_the_keyboard_and_a_long_press_is_no_click() {
 	let mut input: Input<u32> = Input::default();

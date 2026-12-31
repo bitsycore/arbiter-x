@@ -258,6 +258,8 @@ impl Scroll {
 			Motion::Ease { to, .. } => to,
 			_ => current,
 		};
+		// The content may be shorter than when that goal was set.
+		let goal = goal.clamp(0.0, self.max.get());
 		let to = (goal - self.sign() * notches * step).clamp(0.0, self.max.get());
 		if to == goal {
 			return false;
@@ -618,6 +620,20 @@ mod tests {
 		log.set_extent(Rect::from_xywh(0.0, 0.0, 300.0, 400.0), 1400.0);
 		assert!(!log.jump(true) && !log.page(1.0));
 		assert!(log.page(-1.0));
+	}
+
+	/// Content that got shorter under a scroll at its end: the first notch moves it.
+	#[test]
+	fn a_notch_moves_from_the_end_of_what_is_there_now() {
+		let mut scroll = Scroll::default();
+		let view = Rect::from_xywh(0.0, 0.0, 100.0, 100.0);
+		scroll.set_extent(view, 1000.0);
+		assert!(scroll.wheel(-100.0, 50.0));
+		scroll.set_extent(view, 600.0);
+		assert!(!scroll.wheel(-1.0, 50.0), "it is at the end");
+		assert!(scroll.wheel(1.0, 50.0));
+		scroll.settle();
+		assert_eq!(scroll.offset(), 450.0);
 	}
 
 	#[test]

@@ -20,9 +20,21 @@ impl<H: Clone + PartialEq> Input<H> {
 		self.focus() == Some(hit)
 	}
 
-	/// True while a text that is typed in has the keyboard.
+	/// True while a text that is typed in has the keyboard: not one under a dialog, whose keys
+	/// are its own.
 	pub fn wants_text(&self) -> bool {
-		matches!(self.focus_kind(), Some(Kind::Field | Kind::Area))
+		(self.focus.as_ref()).is_some_and(|(hit, kind)| {
+			matches!(kind, Kind::Field | Kind::Area) && !self.covered(hit)
+		})
+	}
+
+	/// Whether `hit` is drawn under a dialog and nowhere else.
+	fn covered(&self, hit: &H) -> bool {
+		let drawn = self.drawn.borrow();
+		let mut places = (drawn.seen.iter()).filter(|seen| self.is_at(seen.at, hit));
+		drawn.floor > 0
+			&& (places.next()).is_some_and(|first| first.at < drawn.floor)
+			&& places.all(|seen| seen.at < drawn.floor)
 	}
 
 	pub(super) fn focus_on(&mut self, hit: H, kind: Kind, fresh: Fresh) {
