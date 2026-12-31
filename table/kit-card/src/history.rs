@@ -341,11 +341,10 @@ mod tests {
 		assert_eq!(click(&mut input, theirs), None);
 		assert_eq!(click(&mut input, Point::new(4.0, 4.0)), Some(100));
 		assert!(input.wheel_by(second, -1.0, |_| NOTCH));
-		for _ in 0..100 {
-			input.tick();
+		while input.animating() {
 			std::thread::sleep(std::time::Duration::from_millis(2));
-			frame(&input);
 		}
+		frame(&input);
 		let moved = input.rect_of(&2).unwrap().center();
 		assert!((second.y - moved.y - NOTCH).abs() < 1.0, "{moved:?}");
 		assert_eq!(click(&mut input, moved), Some(2));

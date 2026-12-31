@@ -322,6 +322,15 @@ impl<'a, H: Clone + PartialEq> Ui<'a, H> {
 		}
 	}
 
+	/// The part of the content being drawn that is in view: of a page that does not scroll, all
+	/// of it.
+	pub fn view(&self) -> Rect {
+		match self.shift.get() {
+			Some(shift) => shift.view.with_offset((0.0, shift.by)),
+			None => self.bounds,
+		}
+	}
+
 	/// Whether a rect of the content being drawn is in view (a row out of view is skipped).
 	pub fn visible(&self, rect: Rect) -> bool {
 		self.on_screen(rect).is_some()

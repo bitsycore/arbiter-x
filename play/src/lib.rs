@@ -23,6 +23,7 @@
 //! No game is named here, and nothing is drawn.
 
 pub mod autosave;
+pub mod decks;
 pub mod exported;
 #[cfg(all(feature = "fetch", not(target_arch = "wasm32")))]
 pub mod fetch;

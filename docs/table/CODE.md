@@ -132,7 +132,8 @@ table/src/
 	               line by line, with card names to point at; ask: a question's panel over
 	               the table; sheet: a game's end and the pause menu over it dimmed;
 	               history: the choices to go back to; timeline: a watched game's bar; records:
-	               the rows of the games kept; stats: what a page of statistics is made of
+	               the rows of the games kept; stats: what a page of statistics is made of;
+	               decks: a wall of cards, a deck in rows, a deck's tile, its costs
 	               (table/kit-card/src, named here crate::cardkit)
 	(play)         below the screen, for any client (arbiter-x-play, in the root's workspace):
 	               files.rs, host.rs, time.rs; autosave.rs: background saves; store.rs:
@@ -140,7 +141,8 @@ table/src/
 	               names in a text; journal.rs: a game played again;
 	               undo.rs: choices taken back, and played again (`Redo`); replay.rs: a game
 	               watched both ways, timeline.rs: its marks; exported.rs: a game as a file;
-	               summaries.rs: a line a game for the statistics; fetch.rs: images from
+	               summaries.rs: a line a game for the statistics; decks.rs: a deck's file
+	               and its costs counted; fetch.rs: images from
 	               a game's one host; thinker.rs:
 	               a game's bot off the drawing thread: its own thread, or a browser's
 	               worker (`post`, `Brain`); a game gives its bots and how its games are
@@ -199,7 +201,9 @@ height, so a long log is laid out once),
 its turns, those undo took back above; `question` lists some alone), `timeline` (`lay`, then `draw` a
 watched game's `Now` with its `Mark`s), `records` (`draw` the `Row`s of the games kept, each with its
 `Act`s, signs for words on a narrow screen) and `stats` (`tiles`, `last_games`, `parts` of a whole,
-`score_row`; of one game the curve of who was ahead, `lead`, and its `sides`). It is written as the kit is: a hold and
+`score_row`; of one game the curve of who was ahead, `lead`, and its `sides`) and `decks` (`gallery`, a
+wall of cards that draws only those in view, `deck` in rows of `Line`s, a deck's `tile`, the `curve` of its
+costs). It is written as the kit is: a hold and
 its drops are built in a chain (`Drop::on(rect, what).ghost(..)`,
 `Hold::new(..).aimed(..).refusing(..).above(..)`), its words have looks (`arbiter_x_kit_card::looks`), and
 a table draws its effects with `Stage::draw`. A game's module holds the rest: what a drop sends

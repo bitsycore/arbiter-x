@@ -35,6 +35,7 @@
 //! - [`timeline`]: a watched game's bar over the table: play, a track with its marks, the speed.
 //! - [`records`]: the rows of the games kept, to take up or to watch.
 //! - [`stats`]: what a page of statistics is made of.
+//! - [`decks`]: cards outside a game: a grid of them, a deck as rows, its curve of costs.
 //!
 //! A table uses it as: on a press, make a [`hold::Hold`] with the drops the rules allow; on a
 //! move, `Hold::move_to`; on a release, `Hold::target_at` and send what that drop holds.
@@ -42,6 +43,7 @@
 
 pub mod ask;
 pub mod banner;
+pub mod decks;
 pub mod fx;
 pub mod hand;
 pub mod history;
