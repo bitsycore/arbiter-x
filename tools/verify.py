@@ -67,10 +67,10 @@ def python_floor():
 	"""Every tracked Python script parses and calls only what Python PYTHON_MIN has."""
 	print(f"== python {PYTHON_MIN[0]}.{PYTHON_MIN[1]}", flush=True)
 	vFiles = subprocess.run(["git", "ls-files", "*.py"], cwd=ROOT, capture_output=True, text=True).stdout.split()
-	# A game cloned into games/ is a repository of its own: its scripts too.
+	# A game cloned into games/ is a repository of its own: its scripts too, and its submodules'.
 	for vGame in sorted((ROOT / "games").iterdir()):
 		if (vGame / ".git").exists():
-			vOwn = subprocess.run(["git", "ls-files", "*.py"], cwd=vGame, capture_output=True, text=True).stdout.split()
+			vOwn = subprocess.run(["git", "ls-files", "--recurse-submodules", "*.py"], cwd=vGame, capture_output=True, text=True).stdout.split()
 			vFiles += [f"games/{vGame.name}/{vName}" for vName in vOwn]
 	vProblems = []
 	for vName in vFiles:
