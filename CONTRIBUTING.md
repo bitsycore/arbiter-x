@@ -52,7 +52,7 @@ Each platform's tools: [tools/README.md](tools/README.md) and
 | The kernel | `kernel/` | [docs/kernel/ARCHITECTURE.md](docs/kernel/ARCHITECTURE.md) |
 | A game on the kernel | `games/lantern/` | [games/lantern/README.md](games/lantern/README.md), [docs/kernel/BUILD_YOUR_OWN_GAME.md](docs/kernel/BUILD_YOUR_OWN_GAME.md) |
 | A game with a repository of its own | `games/<id>/` (cloned there) | its `README.md`, then its working notes (`games/<id>/CLAUDE.md`) |
-| The graphical client | `table/` | [docs/table/TABLE.md](docs/table/TABLE.md), then [DESIGN](docs/table/DESIGN.md) before a change |
+| The graphical client | `table/` | [docs/table/CODE.md](docs/table/CODE.md), and [DESIGN](docs/table/DESIGN.md) before a change |
 | The relay server | `relay/server/` | [relay/server/README.md](relay/server/README.md) |
 
 ## Conventions
@@ -80,15 +80,7 @@ Each platform's tools: [tools/README.md](tools/README.md) and
 
 ## How a feature is built
 
-- **The kernel** (`kernel/`, `pack/`): what is generic goes there; a game keeps its own
-  checks, targets, effects and keywords.
-- **A game** follows its own notes (`games/<id>/CLAUDE.md`, in its repository). A change
-  that needs the kernel, the shell or the scripts is this repository's commit first, then
-  the game's.
-- **The client** follows [docs/table/DESIGN.md](docs/table/DESIGN.md).
-- **The server** keeps `relay/server/tests/relay.rs` passing and adds the hostile case of what it
-  touches.
-- **Documents** describe what exists; an item is removed from its to-do list once done.
+[CLAUDE.md](CLAUDE.md), "How a change is built": the kernel, a game, the client, the server.
 
 ## Verify
 
@@ -111,8 +103,8 @@ Open an issue on <https://github.com/bitsycore/arbiter-x/issues>. Say:
 - what you did, what you expected, what happened;
 - for a rules bug: the cards, and the rule or ruling you read; the game's seed if you have
   it, or the saved game (History, in the client);
-- for the client: a screenshot, and `AxTable.log` from the player's folder (Settings, "Open
-  folder").
+- for the client: a screenshot, and `AxTable.log` from the player's folder (where it is:
+  [PLATFORMS](docs/table/PLATFORMS.md), section 4).
 
 A report about a game's rules, cards or table is an issue of that game's repository. A rules
 bug becomes a test of the game first, then a fix.

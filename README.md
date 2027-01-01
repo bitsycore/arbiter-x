@@ -41,7 +41,7 @@ arbiter-x/
 ├─ relay/
 │  ├─ server/               arbiter-x-relay-server    AxRelay: the relay two players meet on by a code (README inside)
 │  └─ client/               arbiter-x-relay-client    a client's side of it, for any client: host, join, a link that outlives a cut
-├─ tools/                   ax.py setup, verify, selfplay (README inside)
+├─ tools/                   ax.py setup, verify, selfplay, audit (README inside)
 ├─ ax.py                    the one entry for every script (python3 ax.py -h)
 └─ docs/                    kernel/, table/ (index inside)
 ```
@@ -80,8 +80,8 @@ Every document, by part: [docs/README.md](docs/README.md). To start:
 - [ARCHITECTURE](docs/kernel/ARCHITECTURE.md): the engine's design
 - [BUILD_YOUR_OWN_GAME](docs/kernel/BUILD_YOUR_OWN_GAME.md): adding a game: its rules, its
   repository, its table, its packs
-- [GUI](docs/table/TABLE.md): the graphical client ([DESIGN](docs/table/DESIGN.md),
-  [CODE](docs/table/CODE.md), [PLATFORMS](docs/table/PLATFORMS.md))
+- [CODE](docs/table/CODE.md): the graphical client ([DESIGN](docs/table/DESIGN.md),
+  [PLATFORMS](docs/table/PLATFORMS.md))
 
 To contribute: [CONTRIBUTING.md](CONTRIBUTING.md) (setup, conventions, how a feature is built
 and verified, how to report a bug); the full working notes are [CLAUDE.md](CLAUDE.md). A

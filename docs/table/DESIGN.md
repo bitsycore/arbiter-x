@@ -46,7 +46,7 @@ track (`ui::segment`), a page's views are tabs on a rail (`ui::tab`), filters ar
   (`ui::act_ring`: a gold line on the card's edge and a tight halo outside it), a legal drop
   (dashed, solid under the pointer), the one primary button. What is picked takes the same
   line in ivory (`ui::pick_ring`); a hovered card that can't be acted on gets a faint ivory
-  halo (`ui::hover_glow`). Selection is ivory; hover is `HOVER_FILL`.
+  halo (`ui::hover_glow`). Selection is ivory; hover is `theme::hover_fill()`.
 - Cards carry the color; the screens around them do not. Every card's edge is the same faint
   ivory line.
 - No player colors: a filled dot is yours, an outline theirs or open.

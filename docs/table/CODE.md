@@ -80,14 +80,10 @@ code either). A game's client is a crate in its game's folder that depends on th
 gives one `Entry` (`games.rs`): `games/lantern/client` is one (`arbiter-x-table-lantern`, with
 `arbiter-x-kernel-lantern`). A program crate per platform links the shell with its games and
 lists them once, `arbiter_x_table::games!(...)`. The shell's own (`table/desktop`, `android`, `ios`,
-`web`) hold Lantern Duel alone. The one people get is written by the build: `ax.py table ...`
-(`scripts/build.py`, `program`) copies the shell's program of that platform into
-`target/gui-programs/<kind>` with every game found in `games/` (those whose `ax_game.py`
-gives `CLIENT` and `CLIENT_CRATE`; `AX_GAME=ID[,ID]` names them instead) in its manifest and
-its list, in a workspace that takes the shell's version, lints and profiles, each game's
-profile entries, and the lock file that pins the most. A game's client is linked without
+`web`) hold Lantern Duel alone. The one people get is written by the build with every game found
+(`table/scripts/README.md`, "Which games a build holds"). A game's client is linked without
 its default features (they are for its own tests). The list is a function the program defines
-and the shell declares; no manifest in git can name a game that may be missing, since
+and the shell declares; no manifest in git names a game that may be missing, since
 Cargo reads every dependency's manifest, an optional one too. Each file's header says what
 it does:
 
@@ -115,35 +111,17 @@ table/src/
 	platform.rs    links, the clipboard (`Wait`: its text, when it comes, for what asked
 	               for it), the player's time zone: what differs between desktop and browser;
 	               the clock, randomness and files of `play`, named here too
+	pace.rs        how long a host waits between two frames
 	design.rs      the canvases: a table's (900 units high, scaled to fit, or bent where a
 	               bar would stand) and a page's (it follows the window at the player's
 	               UI size, down to 560 units of height)
 	(arbiter-x-kit)       theme: colors, sizes, type scale; text: the fonts and plain text; ui: the
 	               shared widgets; scroll: scroll areas (table/kit/src, named here crate::theme,
 	               crate::text, crate::ui)
-	(arbiter-x-kit-card) hold: a held card, its drops, the aiming arrow; moves: cards gliding to
-	               their places; fx: damage, a kill, a flight, an arrow to a target, a
-	               stamp, a gain, flights in turn and what waits for them; stage: the
-	               three together, a change, a flight, a strike and back, a tick; hand: the fan, the lifted
-	               card, a centered row; menu: the answers of one place; piles: a deck
-	               as backs, a pile's empty place, a hand seen from the other side;
-	               banner: a word across the table as a turn begins; spent: cards on
-	               their side; shown: a popup of revealed cards and when it is put
-	               away (`Peek`), a pile opened to be read,
-	               where the large card goes; pictures: card pictures
-	               decoded off the frame at the size drawn, within a budget; art: a game's
-	               art packs, and the pictures fetched one by one for the cards that have
-	               only an address; rules: a card's text
-	               with its keywords as tags, and the wheel on it; log: what happened,
-	               line by line, with card names to point at; ask: a question's panel over
-	               the table; sheet: a game's end and the pause menu over it dimmed;
-	               history: the choices to go back to; timeline: a watched game's bar; records:
-	               the rows of the games kept; stats: what a page of statistics is made of;
-	               decks: a wall of cards, a deck in rows, a deck's tile, its costs;
-	               rooms: where two players find each other, and what they say there;
-	               report: the page of a bug report;
-	               chat: the talk over a table
-	               (table/kit-card/src, named here crate::cardkit)
+	(arbiter-x-kit-card) what card games share on a table: "Three layers" below; also banner (a
+	               word across the table as a turn begins), piles (a deck as backs), report (the
+	               page of a bug report), marks, sizes, theme (table/kit-card/src, named here
+	               crate::cardkit)
 	(play)         below the screen, for any client (arbiter-x-play, `table/play`):
 	               files.rs, host.rs, time.rs; autosave.rs: background saves; store.rs:
 	               games kept on disk; series.rs: a match; tally.rs: scores,
@@ -187,7 +165,7 @@ table/assets/        our own icons, the sounds (sounds/, CC0); nothing of a publ
 `Text` (fonts, one line in a box, labels, a cache of drawn layers) is what `ui.rs` takes; a
 game with more to draw (rules text with icons, card art, card faces) wraps it in a painter
 of its own. A game is a crate with its own `Client`: `games/lantern/client` is one (Lantern
-Duel, `games/lantern/README.md`), and the steps for another are at the end of that README.
+Duel); the steps for another: `docs/kernel/BUILD_YOUR_OWN_GAME.md`.
 
 **Three layers**. The kit is the base: Skia, the theme, text, widgets, hit areas, easing;
 nothing of cards. The card layer (`arbiter-x-kit-card`) is what any card game wants on a table and no
@@ -306,7 +284,7 @@ Three crates, from the most general: `arbiter-x-kit` (any Skia client), `arbiter
 (any card table), and a game's client (section 2, "Three layers").
 
 **`arbiter-x-kit`** (`table/kit`, a crate of its own with no game code; only `skia-safe`, and
-`js-sys` / `web-sys` on wasm). What any Skia client needs:
+`arbiter-x-play` for the clock). What any Skia client needs:
 
 - `place`: the canvas a screen asks for (`Canvas`: its least and most size, an upright
   layout under a width, a low one under a height in density-independent pixels, the
@@ -415,7 +393,7 @@ a wall behind its pages) is its own.
 ## 5. The icon
 
 `table/assets/icon/` holds the icon (two fanned cards on the table, the front one with a
-diamond), drawn by `ax.py table icon` (Pillow) as `icon.png` and `icon.ico`.
+diamond), drawn by `ax.py table icon` (Pillow) as `icon.png`, `icon-192.png`, `icon.ico` and `logo.png` (the hub's).
 `build.rs` puts the `.ico` in the Windows executable (`embed-resource`, `assets/icon/axtable.rc`);
 the desktop window sets `icon.png` (`desktop.rs` `set_icon`); the web build copies it as the
 page's icon.

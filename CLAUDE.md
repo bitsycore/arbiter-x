@@ -20,7 +20,7 @@ This repository names no game but the example. How a game is added:
 
 What each change did is its commit's message (`git log`): there is no changelog file. Setup
 on a new machine: `CONTRIBUTING.md` ("Setup"). Details live in `docs/` (index:
-`docs/README.md`): `kernel/ARCHITECTURE.md` (design), `table/TABLE.md` (the client's index). What players report is a GitHub issue of the repository it is about (this one, or
+`docs/README.md`): `kernel/ARCHITECTURE.md` (design), `table/CODE.md` (the client). What players report is a GitHub issue of the repository it is about (this one, or
 a game's): there is no bug report file. A game's documents are in its folder (`games/<id>/docs/`).
 
 ## Layout
@@ -204,8 +204,8 @@ Each selfplay run takes a random seed (printed first; `ax.py selfplay 17` replay
 failing game prints its own seed. Both run in any terminal and from any directory. Each
 command of `ax.py verify` can also be run alone (`tools/verify.py`).
 
-- **The client**: `cd table && cargo test` (the shell, the toolkit, the card layer, the
-  gallery and Lantern Duel's table: about 320 tests) and `cargo test` in a
+- **The client**: `cd table && cargo test` (the shell, `arbiter-x-play`, the toolkit, the card
+  layer, the gallery, Lantern Duel's play crate and table) and `cargo test` in a
   game's `client` (its table's);
   in both, `cargo fmt --all` and clippy (`--workspace --all-targets`); the program with
   every game and the wasm code, which no test links, are compiled by `ax.py table check`
@@ -224,7 +224,7 @@ command of `ax.py verify` can also be run alone (`tools/verify.py`).
   builds without the script).
 - **Graphical client**: read `docs/table/DESIGN.md` before a GUI change (section 1 the look's
   rules, section 2 what every table keeps, section 3 the code decisions, section 4 sound;
-  a game's table has its own design page beside its notes) and `docs/table/TABLE.md` ("Not built") for what comes next. In
+  a game's table has its own design page beside its notes) and `docs/table/PLATFORMS.md` ("Not built") for what comes next. In
   short: colors and sizes only from a theme (the kit's `theme.rs` for what any screen uses:
   a `Theme` each game may replace with its own constant, `Entry::theme`;
   `arbiter_x_kit_card::sizes` and `arbiter_x_kit_card::theme` for a card table's, a game's own `theme.rs` and

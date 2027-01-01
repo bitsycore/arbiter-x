@@ -99,7 +99,7 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 objc2-metal = { version = "0.3", default-features = false, features = ["std", "MTLDevice", "MTLCommandBuffer", "MTLCommandQueue", "MTLDrawable", "MTLPixelFormat", "MTLAllocation", "MTLResource", "MTLTexture"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-metal", "CALayer", "CAMetalLayer"] }
 
-# The browser host (`ax.py table web`): a canvas driven from `web/main.js`.
+# The browser host (`ax.py table web`): a canvas driven from `web/page/main.js`.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2.130"
 wasm-bindgen-futures = "0.4"

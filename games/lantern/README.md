@@ -169,7 +169,8 @@ One type implements `arbiter_x_kernel::Ruleset` (`LanternDuel`):
   a card the other player drew has none either.
 - `imagine` deals again what a viewer does not see. The kernel's search plays on such states,
   never on the real one, so a bot cannot cheat.
-- `validate` checks the state: each player still has its 40 cards, no more than two of one.
+- `validate` checks the state: each player still has their 40 cards, never more than three of a
+  common one nor two of a rare one.
 
 `LanternDuel` holds the card list; the state names a card by its place in it (`Kind`), so a state
 stays small to copy and to hash.
@@ -184,31 +185,17 @@ state (life and Shields, units, cards in hand, Energy). Its two levels are data 
 cargo test -p arbiter-x-kernel-lantern                    # the rules
 cd table && cargo test -p arbiter-x-play-lantern -p arbiter-x-table-lantern   # the game below its screen, the table
 python3 ax.py table desktop                          # AxTable, which asks for a game at its start
-target/gui/release/AxTable --game lantern          # straight to it
 cd table && cargo run --release -p arbiter-x-table-desktop   # AxTable with Lantern Duel alone
+target/gui/release/AxTable --game lantern          # the same program, once built
 ```
 
 A program run from this folder reads the packs in `data/packs`; anywhere else it needs
 `packs/lantern/lantern.axpak` beside it, which a build writes.
 
-`ax.py table desktop` writes the program with every game found in `games/`; the programs in
-`table/` (`desktop`, `web`, `android`, `ios`) are what it starts from, and hold Lantern Duel
-alone: they build with no other game's folder near. `AX_GAME=lantern python3 ax.py table
-desktop` packages Lantern Duel alone. In a browser with several games: `?game=lantern`.
+`AX_GAME=lantern python3 ax.py table desktop` packages Lantern Duel alone. In a browser with
+several games: `?game=lantern`.
 
 ## A game of your own
 
-1. A crate with a `Ruleset` (copy `games/lantern/engine`), and its tests.
-2. What its client needs and does not draw, in a crate with no toolkit (`games/<id>/play`): the
-   game in progress, its words, its records, on `arbiter-x-play`.
-3. Its client, a crate in its folder (`games/<id>/client`) that depends on the shell
-   (`arbiter-x-table`): a type that implements `arbiter_x_table::client::Client` (draw, pointer, keys,
-   time) and one `arbiter_x_table::games::Entry` that opens it, as `games/lantern/client` does.
-   The shell's manifest never names it.
-4. In its `games/<id>/ax_game.py`, `CLIENT` and `CLIENT_CRATE` (`tools/axgames.py`):
-   `ax.py table ...` then writes the program with it beside the other games found. The card
-   layer (`table/kit-card`) gives it drag and drop, gliding cards, the hand's fan and the usual
-   effects: the game says what each drop sends and draws its card faces.
-
-Where such a game lives (a repository of its own, cloned into `games/<id>`), its packs, its
-art and its public page: `docs/kernel/BUILD_YOUR_OWN_GAME.md`.
+Step by step: [BUILD_YOUR_OWN_GAME](../../docs/kernel/BUILD_YOUR_OWN_GAME.md). Copy `engine`,
+`play` and `client` from here.

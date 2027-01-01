@@ -14,28 +14,13 @@ What exists, and where it is. A4, American English. Every name here is a name in
 - **Hidden information by construction.** State leaves the engine only as a view made for
   one viewer; events are redacted for a viewer too.
 - **No I/O in the rules.** The kernel and the rulesets read no file, no clock and no network.
-  Hosts do that. `kernel` and `server` forbid `unsafe` code.
+  Hosts do that. `kernel` and `relay/server` forbid `unsafe` code.
 - **Data apart from rules.** A game's cards and decks are loaded at runtime from packs; the
   engine compiles none of a publisher's data in.
 
 ## 2. Workspace
 
-```
-arbiter-x/
-├─ kernel/              arbiter-x-kernel          the kernel: Ruleset, Engine, Sim, search, generic bots
-├─ pack/                arbiter-x-pack            the pack container: manifest, folders, zipped *.axpak
-├─ scenario/            arbiter-x-scenario        rules tests written as data: expectations, snapshots, coverage
-├─ games/
-│  ├─ lantern/engine/   arbiter-x-kernel-lantern  Lantern Duel: a small game, its cards in a pack
-│  └─ <id>/             a game with a repository of its own, cloned here (ignored by this
-│                       one): its workspaces (rules, bots, tools; its table) and its data
-├─ relay/server/        arbiter-x-relay-server    AxRelay (`axrelay`): the relay
-├─ relay/client/        arbiter-x-relay-client    a client's side of the relay, for any client
-├─ table/               arbiter-x-table           the graphical client (its own workspace)
-│  └─ play/             arbiter-x-play            what any client needs below its screen: files, saves, a bot's thread
-├─ tools/               ax.py setup, verify, selfplay
-└─ ax.py                the one entry for every script
-```
+The folders and their crates: [README](../../README.md), "Layout".
 
 The root workspace is the kernel's: `kernel`, `pack`, `scenario`, `relay` and Lantern Duel's rules.
 A game with a repository of its own is cloned into `games/<id>` and has a workspace of its
@@ -267,12 +252,6 @@ Only a game's client crate names its engine. How the client is built: `docs/tabl
 `arbiter-x-relay-server` is a relay: two clients meet by a code and it passes each one's frames
 to the other, unread. The clients run the game in lockstep and compare state hashes. Its
 protocol, limits and what it does not protect: `relay/server/README.md`.
-
-## 13. License
-
-The code is under the MIT license (`LICENSE`). This repository holds no publisher's
-material. A game's repository says whose its game, card names and card text are, and what
-of it the license does not cover (its `data/` folder).
 
 ## Not built
 

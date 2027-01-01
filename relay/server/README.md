@@ -14,21 +14,13 @@ the game and being its authority, is not built.
 cargo run --release -p arbiter-x-relay-server             # listens on 127.0.0.1:8765
 ./target/release/axrelay --listen 127.0.0.1:8765 --trust-proxy
 ./target/release/axrelay --help
-./target/release/axrelay --version                       # axrelay X.Y.Z
+./target/release/axrelay --version                       # axrelay X.Y.Z (arbiter-x-relay-server)
 ```
 
 It speaks plain WebSocket and listens on this machine only by default. **Put a reverse
 proxy with TLS in front of it**: clients refuse a server without encryption (`wss://`; plain
-`ws://` is accepted for `localhost` only, to try a server). With Caddy, which gets and renews
-the certificate itself:
-
-```
-ax.bitsycore.com {
-	handle /endpoints/GAME/* {
-		reverse_proxy 127.0.0.1:8765
-	}
-}
-```
+`ws://` is accepted for `localhost` only, to try a server). Examples: [DEPLOY.md](DEPLOY.md),
+section 3.
 
 Each game has its own path on one host (`/endpoints/mygame/`). The rooms of a path are apart:
 the list holds those of the path it was asked at, and a code opens a game only where its host
@@ -220,35 +212,18 @@ well: 128 random bits, under the same limit on tries.
   network code. Memory safety is the compiler's.
 - **Every size, time, rate and count has a limit** (above), so a client can't fill the
   memory, hold connections open or flood the other player.
-- **It logs one line at its start and nothing after**: no address, no code, no message.
+- **It logs its start and nothing after** (where it listens, the status address, the reports'
+  folder): no client's address, no code, no message.
 - **Errors are fixed sentences**, so a client can't make the server say something to the
   other player.
-- Tests (`tests/relay.rs`, 54; rooms: those of a path are apart, a list holds names and never a password, a locked room opens only with its password, passwords and lists are not tried at will, names and passwords out of shape are refused): two players meet and talk both ways; wrong, malformed and
-  used codes; an unreadable first frame in eleven shapes; another version told which of the two is older, with the server's version and nothing of what the hello held, a version that is no number refused as unreadable; frames too large and binary frames;
-  a flood, of frames or of pings, at each stage; large frames for a player who reads nothing, and a slow one sent everything; connections that never finish their handshake, which take nobody's place; games hosted without end; a header of the proxy's that names no address; silence at each stage, and a quiet connection that answers pings kept; the limit
-  on tries, per address and in all; random bytes in place of the handshake, of the first
-  frame and of the game. Coming back: a player who dropped takes their seat again, more
-  than once, and both may drop, and the game is no longer for it; another id, another code, an id of another shape, a game's
-  code joined again are all refused and the other player hears nothing of it; a seat taken
-  again closes the connection that held it; a seat is not kept past its time, and each
-  drop is waited for from its own time; ids cannot be
-  guessed at will while coming back for real is never counted. After a restart: a game is
-  opened again by its two players and goes on as any other; it is entered only with its
-  key, by two players and no more, and the one waiting hears nothing of who is refused;
-  no game is opened long after the start, for a code out of shape, on a code a host waits
-  on or over a game going on; opening counts as a code tried; a game opened again that
-  nobody joins is forgotten at its time. A bug report: kept zipped and
-  whole, as text only, never under a name a client chose, its files apart; refused with a
-  file named as a path, a program or a device; refused out of shape, too large,
-  longer than said, in too many pieces, binary (said to be or not), too slow, too many (from one address, from
-  everyone, at once), with the folder full or none given. The server goes on serving after
-  each.
+- Tests (`tests/relay.rs`): two players meet and talk, every limit above, and the hostile case
+  of each feature; the server goes on serving after each.
 
 ## What a relay does not protect
 
 - **A changed client can send the other player anything a client may say.** It cannot
   word a frame the other takes for the server's (that a player is away, an error, "the
-  other player left"): since protocol 5 every frame passed from a player starts with a
+  other player left"): every frame passed from a player starts with a
   mark the server's own words never have (`SAID`). It can still stop the game, as it
   could by leaving.
 - **A game opened again after a restart is taken on its player's word.** The server kept

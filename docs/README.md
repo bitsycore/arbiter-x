@@ -1,8 +1,7 @@
 # Arbiter X documents
 
 The project's notes for whoever works on it next (start with `CONTRIBUTING.md` and
-`CLAUDE.md` at the top of the repository). One folder per part; the project's plans at this
-level. History is `git log`.
+`CLAUDE.md` at the top of the repository). One folder per part. History is `git log`.
 
 ## At the root
 
@@ -40,13 +39,12 @@ A game has its own to-do and issues, in its repository.
 
 ## AxTable (`table/`, the graphical client)
 
-- [table/TABLE.md](table/TABLE.md): the index of the client's documents, and what is not built.
 - [table/DESIGN.md](table/DESIGN.md): the rules every table follows: the look, how a table lets
   a player act, the code decisions, sound.
 - [table/CODE.md](table/CODE.md): how the shell is built: workspace, files and layers, the
   toolkit, drawing, the icon, tests.
 - [table/PLATFORMS.md](table/PLATFORMS.md): building, packaging and shipping: desktop, Android,
-  iOS, the browser.
+  iOS, the browser, and what is not built.
 - [table/web/README.md](../table/web/README.md): the client in a browser, and
   [table/web/DEPLOY.md](../table/web/DEPLOY.md): its page on a public site.
 - [table/scripts/README.md](../table/scripts/README.md): `ax.py table`, building, packaging and
@@ -55,13 +53,11 @@ A game has its own to-do and issues, in its repository.
 ## Tools
 
 - [tools/README.md](../tools/README.md): `ax.py` and the project's own commands (setup,
-  verify, selfplay).
+  verify, selfplay, audit).
 
 ## Games (`games/`)
 
 Each game keeps its documents in its folder.
 
-- [games/lantern/README.md](../games/lantern/README.md): Lantern Duel, the example game,
-  which stays in this repository.
 - A game with a repository of its own is cloned into `games/<id>`: its `README.md` there
   is the index of its documents (its working notes, its formats, its to-do). How one is added: [kernel/BUILD_YOUR_OWN_GAME.md](kernel/BUILD_YOUR_OWN_GAME.md).

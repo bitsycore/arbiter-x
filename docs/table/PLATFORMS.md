@@ -13,18 +13,16 @@ Contents:
 5. [Android](#5-android)
 6. [iOS](#6-ios)
 7. [Browser](#7-browser)
-8. [No CI](#8-no-ci)
+8. [Not built](#8-not-built)
 
 ## 1. Crates
 
 The client's shell is a library (`table`, `arbiter-x-table`: the SDL window loop, the hosts, the
 screen that chooses a game) and each platform a thin program crate that lists its games
 (`arbiter_x_table::games!(...)`), starts the shell and is packaged. The ones beside the shell hold
-Lantern Duel alone. `ax.py table` builds a copy of them, written into
-`target/gui-programs/<kind>` with every game found in `games/` (`AX_GAME=ID[,ID]` names
-the games instead; a phone's program holds Lantern Duel only when it is the one game
-there; a public page holds one game). What a platform's package takes (the manifest, the
-Java activity, the page, the icons) is in `table/`:
+Lantern Duel alone; `ax.py table` builds a copy of them with every game found in `games/`
+(`table/scripts/README.md`, "Which games a build holds"). What a platform's package takes (the
+manifest, the Java activity, the page, the icons) is in `table/`:
 
 | Wrapper | Crate | What it holds | Built by |
 | --- | --- | --- | --- |
@@ -56,20 +54,8 @@ in that game's documents.
 
 ## 3. Ship
 
-`python3 ax.py table version` gives the build version: `X.Y.Z+COMMITS-BRANCH-HASH[-dirty]`
-from the last `table-v*` tag, shown on the hub too. Only the commits that touch what a program
-is built from are counted (`table`, `kernel`, `pack`, `relay/client`, `games/lantern`, without the
-scripts and the documents): a commit to the server, a document or a script leaves the version
-as it was. A game that is a repository of its own follows, by its own tags and its own list
-(`TAG` and `BUILT_FROM` in its `ax_game.py`): `0.16.2+mygame-0.4.1` on both tags.
-
-| Command | What it makes |
-| --- | --- |
-| `ax.py table desktop` | The play folder of this system: `~/Desktop/AxTable/AxTable-VERSION-windows` (or `-linux`, `-macos`), with the program, each game's packs in `packs/ID/` (`ID.axpak`, which it needs, the files that add to it, and its art pack when it is built). The build before it is renamed and built over. `--universal` on a Mac: both architectures. |
-| `ax.py table ship [--install]` | On a Mac, every local build in `~/Desktop/AxTable`: `AxTable-X.Y.Z-macos/AxTable.app` (universal, ad hoc signature), `AxTable-X.Y.Z-web/`, `AxTable-X.Y.Z.apk`, `AxTable-X.Y.Z-ios.app`. Older builds of those names go to the Trash. `--install` puts the APK on the phone `AX_PHONE` names, or the only one connected. |
-| `ax.py table export-web` | A self-contained web folder with `serve.py`. |
-| `ax.py table release-web` | The page for a public site (`table/web/README.md`, `table/web/DEPLOY.md`). |
-| `ax.py table apk`, `ax.py table ios` | Sections 5 and 6. |
+The commands, the folders they write and the build version:
+[table/scripts/README.md](../../table/scripts/README.md).
 
 ## 4. Desktop
 
@@ -87,7 +73,7 @@ in the system's folder for the user's app data on a desktop (`SDL_GetPrefPath("b
 "AxTable")`: `%APPDATA%\bitsycore\AxTable` on Windows, `~/Library/Application
 Support/bitsycore/AxTable` on macOS, `~/.local/share/bitsycore/AxTable` on Linux;
 `--decks DIR` to choose another), in the app's own storage on Android and in its Documents on
-iOS. "Open folder" opens it. Builds hold none of them.
+iOS. Builds hold none of them.
 
 Errors, `note` lines and panics also go to `AxTable.log` in that folder
 ([DESIGN.md](DESIGN.md), section 3).
@@ -155,33 +141,24 @@ Phone behavior (Android and iOS):
   (`Window::safe_area`, in pixels there; density 1), whose top and bottom insets are the status
   and gesture bars; upright, its side insets are only the screen's rounded corners and are
   ignored. A game fills the whole screen: `place` (in `lib.rs`, shared with screenshots and
-  tests) fits the design area to the window and gives the app the insets in design units
-  (`App::set_frame`), and the phone layout (`board::layout(width, safe)`) moves its bands
-  clear of them while its two bar rows run on under the system bars. Menus stay inside the
-  safe area. Every background fills the whole window.
+  tests) fits the design area to the window and gives the client the insets in design units
+  (`Client::set_frame`); menus stay inside the safe area. Every background fills the whole window.
 - **Redraws**: every window event draws, and frames go on for 0.6 s after one
   (`desktop::SETTLE`), as a phone back from the background may take its first frame late; a
   renderer reset makes the texture again. A pointer move that changes nothing never cancels
   a frame another event of the same batch asked for.
 - **Presses**: a finger lights only what it pressed, and only while it is on it; slid onto
-  something else, nothing lights and lifting does nothing (`App::finger_down`,
-  `Front::finger_down`), as phones do.
+  something else, nothing lights and lifting does nothing, as phones do.
 - **Touch**: SDL turns touches into mouse events. A finger lifted clears the hover
-  (`App::pointer_gone`, on `SDL_TOUCH_MOUSEID`), so nothing stays lit or zoomed. A fling's
+  (`Client::pointer_gone`, on `SDL_TOUCH_MOUSEID`), so nothing stays lit or zoomed. A fling's
   speed is measured over at least 12 ms between samples renewed every 0.1 s and capped at 3,500
   units per second (`table/kit/src/scroll.rs`): several touch moves arrive per frame, nearly at the same
   instant, and two of them made every flick a full-speed fling.
-- **End turn** sits at the right end of the buttons row as "Hold to end turn": held, it fills
-  and ends the turn once full (`app::END_HOLD`, 1 s); let go or slid off, nothing happens. The
-  main answer stands in the middle of the row.
-- **Question window**: in the middle of the board first, then at the top, then above the hand
-  (whichever covers the fewest answers); hidden, its pill sits at the top of the board.
-- **Decks**: the deck boxes keep their smallest size and the size slider is not shown.
 - **Typing**: tapping a field that has the focus brings back a keyboard put away
   (`desktop::run_window` restarts text input). While the screen keyboard is up, the table
-  slides up until the field typed in (`App::text_focus_rect`: a front field or the chat field)
+  slides up until the field typed in (`Client::text_focus_rect`)
   ends above 55% of the screen height (`KEYBOARD_LINE`; SDL does not give the keyboard's
-  height). The mulligan question says "Pick … then confirm" (no side named).
+  height).
 
 Set up a machine once: `python3 ax.py setup --android` checks and installs all of it
 (Homebrew, apt or scoop; `sdkmanager` asks you to accept the SDK licenses), then plug in a
@@ -193,7 +170,7 @@ tools elsewhere):
    build-tools 36).
 2. The NDK: `scoop install android-clt` gives `sdkmanager`, then
    `sdkmanager --sdk_root=<the SDK> "ndk;28.2.13676358"` (`ANDROID_NDK_HOME` picks another).
-3. `rustup target add aarch64-linux-android x86_64-linux-android`, `cargo install cargo-ndk`,
+3. `rustup target add aarch64-linux-android`, `cargo install cargo-ndk`,
    `scoop install cmake ninja`; a JDK (`javac`, `keytool`; OpenJDK 25 used) and Python 3.
 4. A phone with USB debugging on; accept the computer's key on the phone once
    (`adb devices` shows `device`, not `unauthorized`). Logs: `adb logcat -s SDL/APP`.
@@ -265,7 +242,7 @@ How it is built:
   surface on the canvas, the canvas texture wrapped as a Skia surface each frame, the recording
   submitted, the texture presented. On WebGL2, whose canvas texture cannot be read, Skia draws
   into an offscreen target and copies it. Graphite draws no raster image without an image
-  provider: `Uploads` uploads the card art with mipmaps and keeps the 160 last used. The page
+  provider: `Uploads` uploads the card art with mipmaps and keeps the last used, within 96 MiB. The page
   tries WebGPU, then WebGL2 (a fresh canvas after a failure: a canvas keeps its first context),
   then the CPU; `?gpu=webgpu|webgl|off` forces one. The first frame compiles shaders (0.1 s on
   WebGPU, 1.1 s on WebGL2).
@@ -281,7 +258,7 @@ What differs from the desktop, all below the host:
 
 - **Host**: `src/web.rs` (`WebApp`: `resize`, `pointer_move` / `down` / `up`, `right_click`,
   `wheel`, `key` by `KeyboardEvent.key`, `text`, `frame`, `pixels`) instead of `desktop.rs`
-  (`run_window`, the SDL loop). Both use `fit` and `App` unchanged. Typing goes through a hidden
+  (`run_window`, the SDL loop). Both use `fit` and the game's `Client` unchanged. Typing goes through a hidden
   text field while a field of the game has the keyboard (IMEs, phones, pasted text).
 - **`src/platform.rs`**: the clock (`Instant` from `performance.now()`; `std::time::Instant`
   panics on this target), a random seed (no process id) and the player's files.
@@ -304,7 +281,12 @@ The module is about 16 MB as compiled, with Graphite and `wgpu`, and about 13 MB
 build has run `wasm-opt -Oz` on it, both before the server's compression. Without `wasm-opt`
 (Binaryen) installed the build says so and leaves the module as compiled.
 
-## 8. No CI
+## 8. Not built
 
-There is no CI (off since 2026-12-17, its workflow removed 2026-12-26). A release is
-checked locally: `ax.py verify`, `ax.py selfplay`, `ax.py table ship`.
+- Android: a pack picker (the packs come in the APK), the x86_64 emulator build, a release
+  key, the screen keyboard's real height, the start color of the theme (`styles.xml` has
+  `#15110D`, the table is `#0C0F18`).
+- iOS: the simulator build, a launch screen in the table's color.
+- macOS: a signature with a developer identity (the app has an ad hoc one).
+- Desktop: Graphite, or Vulkan and Direct3D (it draws with Ganesh on OpenGL and Metal).
+- The sound heard on a phone and in Safari.

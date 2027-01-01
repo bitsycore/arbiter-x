@@ -12,4 +12,4 @@ to use, credit not required and given here with thanks.
 The file is cut to what is heard and written small by `table/scripts/sounds.py` (one channel,
 24,000 samples a second, IMA ADPCM at 4 bits a sample; the script's first lines give the
 form). The pack itself is not kept here. To change the sound: unpack the pack, change its
-line in the script's `SOUNDS`, then `python table/scripts/sounds.py FOLDER`.
+line in the script's `SOUNDS`, then `python3 ax.py table sounds FOLDER` (needs ffmpeg).

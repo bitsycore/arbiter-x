@@ -27,10 +27,9 @@ the least there is (`games/lantern/ax_game.py`). How a game is added:
 
 Every script runs on Python 3.9 or later (`python3 ax.py verify`; `python` on Windows if
 `python3` is missing), in any terminal, PowerShell included. Every command runs from any
-directory: each part finds the repository from its own place. Python is the one tool to
-install by hand: macOS has it after `xcode-select --install` (3.9.6), Debian and Ubuntu have
-it, Windows: `scoop install python`.
-`ax.py table icon` also needs Pillow; a game's scripts say what they need.
+directory: each part finds the repository from its own place. Installing it: `CONTRIBUTING.md`,
+"Setup". `ax.py table icon` also needs Pillow, `fonts` fontTools and `sounds` ffmpeg; a game's
+scripts say what they need.
 
 | Command | What it does |
 |---|---|

@@ -70,6 +70,8 @@ this site (keys `axtable:…`).
   questions of `WebApp::bot_asks`, and hands the answers to `WebApp::bot_answered`;
   `BotWorker` in `src/web.rs` answers them). Pointer, wheel and keys go to `WebApp` (`src/web.rs`);
   a hidden text field takes typing while a field of the game has the keyboard.
+  `sw.js`, `manifest.webmanifest`: what installs the page as an app; `serve.py`: the local server
+  `export-web` copies, which also relays games on the local network.
 - Fonts (in `table/kit/assets/fonts/`): parts of Noto Sans Symbols 2 and Noto Sans
   Math (cut by `ax.py table fonts`), under the SIL Open Font License (`OFL-Noto.txt`), built into
   the web build as its fallback for glyphs the theme's faces lack. The theme's faces themselves, Inter and Fraunces,

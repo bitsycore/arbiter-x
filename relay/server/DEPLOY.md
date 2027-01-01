@@ -96,7 +96,7 @@ The server does not look at the path: each game can have its own.
 
 ## 4. Check
 
-- The log has one line, "listening on …" (a second one with `--reports`, naming its folder),
+- The log has one line, "listening on …", one more with `--status` and one with `--reports`,
   and nothing after.
 - From outside, the server's own port does not answer, and the domain answers 404 with a
   valid certificate.
@@ -106,13 +106,13 @@ The server does not look at the path: each game can have its own.
 
 ## Updating
 
-Build, test, replace the program, restart it. The games in progress go on (since 0.7.0,
-protocol 6): each client comes back by itself and the two open their game again by its
+Build, test, replace the program, restart it. The games in progress go on: each client comes
+back by itself and the two open their game again by its
 key, for 10 minutes after the start. A game whose two players were both away at that
 time, and a host still waiting for its guest, are lost.
 
-When the protocol's version grows (`PROTOCOL` in `src/lib.rs`; 2 since AxRelay 0.2.0: a
-player's id, coming back after a cut; 3 since 0.3.0: the server answers "are you there"; 6 since 0.7.0: a game has a key, and is opened again after a restart), the server, the clients and the web page change
-together: a server serves its own version only, and tells any other client which of the two is older, with its own version (since 0.4.0; the client shows it: "This server is older than the game: it speaks relay protocol 1 and the game needs 3").
-Deploy the server, then the page, one after the other. Nothing changes in the proxy: the server pings every connection every 40 seconds, so
+When the protocol's version grows (`PROTOCOL` in `src/lib.rs`), the server, the clients and the
+web page change together: a server serves its own version only, and tells any other client
+which of the two is older. Deploy the server, then the page, one after the other. Nothing
+changes in the proxy: the server pings every connection every 40 seconds, so
 a proxy that closes idle WebSockets after a minute or more leaves the games alone.

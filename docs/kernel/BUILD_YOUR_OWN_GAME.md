@@ -121,7 +121,7 @@ The design behind them: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 No script names a game. `ax.py`, `verify`, `selfplay` and the client's build read
 `games/<id>/ax_game.py` of every game found, a plain Python file of names. Only `ID` and
-`NAME` are owed; `tools/axgames.py` lists them all. Lantern Duel's is ten lines
+`NAME` are owed; `tools/axgames.py` lists them all. Lantern Duel's is short
 (`games/lantern/ax_game.py`).
 
 | Names | What they add |
@@ -134,6 +134,8 @@ No script names a game. `ax.py`, `verify`, `selfplay` and the client's build rea
 | `BACKUP_SKIP` | the parts of the player's folder an Android backup leaves out (what the game downloads again by itself) |
 | `selfplay(runs)` | its long runs in `ax.py selfplay` |
 | `CLIENT`, `CLIENT_CRATE`, `CLIENT_KINDS`, `RANK` | its table (section 6) |
+| `TAG`, `BUILT_FROM` | its part of a build's version |
+| `SETUP_NOTE` | a line `ax.py setup` ends with |
 | `PACK`, `build_tools(run)`, `zip_packs(run, folders, out)` | its packs in a build (section 7) |
 | `ART`, `ART_BUILT`, `ART_LINKS`, `ART_HOST`, `HOSTED`, `NOTICE`, `ABOUT` | its art and its public page (section 7) |
 
