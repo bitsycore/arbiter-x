@@ -155,7 +155,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "arbiter-x-kernel",
  "arbiter-x-kit",
@@ -180,7 +180,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table-android"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "arbiter-x-table",
  "arbiter-x-table-lantern",
@@ -188,7 +188,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table-desktop"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "arbiter-x-table",
  "arbiter-x-table-lantern",
@@ -197,7 +197,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table-ios"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "arbiter-x-table",
  "arbiter-x-table-lantern",
@@ -222,7 +222,7 @@ dependencies = [
 
 [[package]]
 name = "arbiter-x-table-web"
-version = "0.23.0"
+version = "0.24.0"
 dependencies = [
  "arbiter-x-table",
  "arbiter-x-table-lantern",

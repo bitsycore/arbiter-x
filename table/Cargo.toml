@@ -24,7 +24,7 @@ default-members = [".", "play", "kit", "kit-card", "kit-demo", "../games/lantern
 # read here by `scripts/build.py`): the client and its four wrappers carry it; the kit, the
 # card layer and the gallery have their own.
 [workspace.package]
-version = "0.23.0"
+version = "0.24.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
