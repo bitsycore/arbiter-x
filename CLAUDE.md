@@ -65,7 +65,7 @@ the kernel by path with the version it was written for (`arbiter-x-kernel = { pa
   `--status ADDRESS:PORT` (off by default) answers what is open now as JSON, for the
   machine's own panel and never a port players reach (`serve_with_status`).
 - `games/lantern/`: Lantern Duel (`arbiter-x-kernel-lantern`), 22 cards in a pack: how a
-  game plugs in (`games/lantern/README.md`). Below its screen: `games/lantern/play/`
+  game plugs in (`games/lantern/README.md`). Below its screen: `games/lantern/client/play/`
   (`arbiter-x-play-lantern`); its table: `games/lantern/client/` (`arbiter-x-table-lantern`); both
   members of the client's workspace.
 - `games/<id>/` (another repository, when one is cloned there): a game in two workspaces

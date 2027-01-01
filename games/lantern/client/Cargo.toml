@@ -1,4 +1,4 @@
-# Lantern Duel's table: the example of a game's client. What draws nothing is in `../play`. It
+# Lantern Duel's table: the example of a game's client. What draws nothing is in `play/`. It
 # depends on the shell (`table/`), the toolkit and the card layer, and gives the shell one entry
 # (`ENTRY`). A member of the client's workspace (`table/Cargo.toml`), whose programs hold it.
 [package]

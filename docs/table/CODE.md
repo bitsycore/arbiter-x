@@ -23,7 +23,7 @@ Contents:
 `table/` is its own Cargo workspace, so the main workspace's commands do not build SDL and Skia
 (`ax.py verify` checks the client too; `--no-table` skips it). Its members: the shell
 (`arbiter-x-table`, a library that knows no game), `arbiter-x-play` (no window, no toolkit), `arbiter-x-kit`, `arbiter-x-kit-demo`, `arbiter-x-kit-card`, Lantern Duel
-below its screen (`../games/lantern/play`, `arbiter-x-play-lantern`), its
+below its screen (`../games/lantern/client/play`, `arbiter-x-play-lantern`), its
 table (`../games/lantern/client`, `arbiter-x-table-lantern`) and one program crate per platform
 (`desktop`, `android`, `ios`, `web`), which hold Lantern Duel alone. `cargo build`, `test`
 and `run` in `table` mean the desktop program (the default members). A game with a repository
@@ -154,7 +154,7 @@ table/src/
 	loading.rs     the first frame while a game loads; logfile.rs: AxTable.log
 	alert.rs       the window's call when a game waits for the player; sound.rs: its one sound
 games/lantern/client/src/   Lantern Duel's table, the example of a game's client: its files are
-                   listed in games/lantern/README.md; what it needs below its screen: games/lantern/play
+                   listed in games/lantern/README.md; what it needs below its screen: games/lantern/client/play
 table/assets/        our own icons, the sounds (sounds/, CC0); nothing of a publisher's (the
                    fonts: table/kit/assets/fonts, OFL)
 ```
@@ -271,7 +271,7 @@ whole: their choices, an undo asked and answered, the chat, the two games compar
 them came back, a seat taken in a game under way, and how the link ends. A game keeps its own
 messages and says which are the words of a game in step (`trait Speaks`), gives its engine to
 every call, and tells in its own log what `Peer::hears` says moved (`Heard`); Lantern Duel's is
-`games/lantern/play/src/session/remote.rs`. A game with its own steps takes `lockstep.rs` alone.
+`games/lantern/client/play/src/session/remote.rs`. A game with its own steps takes `lockstep.rs` alone.
 The limit of both: each program holds the whole game, so a changed one could read what is
 hidden (`relay/server/README.md`).
 

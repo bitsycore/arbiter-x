@@ -94,7 +94,7 @@ games/lantern/engine/          arbiter-x-kernel-lantern
 	examples/balance.rs        how even the game is
 games/lantern/data/packs/      lantern.axpak, unzipped: what a build zips
 	lantern.cards/             the cards (cards/base.json)
-games/lantern/play/            arbiter-x-play-lantern: a game below its screen, on table/play
+games/lantern/client/play/     arbiter-x-play-lantern: a game below its screen, on table/play
 	src/library.rs             the packs read
 	src/session.rs             a game against the bot or a person: its log, undo and redo; one taken
 	                           up or watched again (session/remote.rs: in step with the other program)
@@ -131,7 +131,7 @@ through a server, a bug report. On an upright phone the rails become strips and 
   is clicked.
 
 A game with someone passes through a relay (`relay/server`): both programs hold the whole game, and a
-changed one could read the other hand. The usual server is `DEFAULT_SERVER` in `play/src/online.rs`;
+changed one could read the other hand. The usual server is `DEFAULT_SERVER` in `client/play/src/online.rs`;
 another can be set in the settings.
 
 ## Its pack
@@ -197,5 +197,5 @@ several games: `?game=lantern`.
 
 ## A game of your own
 
-Step by step: [BUILD_YOUR_OWN_GAME](../../docs/kernel/BUILD_YOUR_OWN_GAME.md). Copy `engine`,
-`play` and `client` from here.
+Step by step: [BUILD_YOUR_OWN_GAME](../../docs/kernel/BUILD_YOUR_OWN_GAME.md). Copy `engine`
+and `client` (with `client/play`) from here.
