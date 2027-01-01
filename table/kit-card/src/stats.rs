@@ -1,14 +1,16 @@
 //! What a page of statistics is made of: numbers in tiles, how the last games ended, a whole and
 //! its parts, a thing with its share of victories. What is counted is the game's.
 
+use std::borrow::Cow;
+
 use arbiter_x_kit::cols;
 use arbiter_x_kit::draw::{clip, fill, rounded, shape, stroke, with_alpha};
 use arbiter_x_kit::layout::{Area, Cut, FILL, split_row};
 use arbiter_x_kit::text::Look;
 use arbiter_x_kit::theme::look;
 use arbiter_x_kit::widgets::Ui;
-use arbiter_x_kit::{theme, ui};
-use arbiter_x_play::tally::Score;
+use arbiter_x_kit::{rows, theme, ui};
+use arbiter_x_play::tally::{Score, Totals};
 use skia_safe::{PathBuilder, Point, Rect};
 
 const TILE_H: f32 = 86.0;
@@ -115,6 +117,96 @@ pub fn parts<H: Clone + PartialEq>(kit: &Ui<H>, area: Rect, parts: &[(&str, u32)
 	}
 }
 
+/// What sums some games up, for [`overview`].
+pub struct Overview<'a, S> {
+	pub totals: &'a Totals<S>,
+	/// How the last games ended, the newest last.
+	pub last: &'a [Option<bool>],
+	/// What a game of them holds on average.
+	pub lines: &'a [(&'a str, f32)],
+	/// Each whole with what it is made of.
+	pub wholes: &'a [(&'a str, &'a [(&'a str, u32)])],
+}
+
+/// A page that sums some games up, scrolled as `list` in `view`, whose right has room for the bar
+/// (`BAR_STRIP`): tiles, the last games, then the averages and the wholes, unless no game was
+/// counted. `compact`: on a phone held upright.
+pub fn overview<H: Clone + PartialEq, S>(
+	kit: &Ui<H>,
+	list: H,
+	view: Rect,
+	compact: bool,
+	shown: &Overview<S>,
+) {
+	let Overview {
+		totals,
+		lines,
+		wholes,
+		..
+	} = shown;
+	let share = |score: Score| {
+		if score.games == 0 {
+			("–".to_string(), String::new())
+		} else if score.share().is_some() {
+			(score.text(), score.count())
+		} else {
+			(score.count(), String::new())
+		}
+	};
+	let tile = |label, (value, under)| Tile {
+		label,
+		value,
+		under,
+	};
+	let games = totals.score.games;
+	let length = format!("{:.1}", totals.turns as f32 / games.max(1) as f32);
+	let (best, now) = (totals.streak.best, totals.streak.now);
+	let numbers = [
+		tile("Games", (games.to_string(), String::new())),
+		tile("Victories", share(totals.score)),
+		tile("Going first", share(totals.first)),
+		tile("Going second", share(totals.second)),
+		tile("Average length", (length, "turns".into())),
+		tile("Best streak", (best.to_string(), format!("now {now}"))),
+	];
+	let across = if compact { 2 } else { numbers.len() };
+	let tiles_h = tiles_height(numbers.len(), across) + 10.0;
+	let lines_h = HEAD_H + lines.len() as f32 * LINE_H + 16.0;
+	let whole_h = |(_, parts): &(&str, &[(&str, u32)])| HEAD_H + parts_height(parts.len());
+	let wholes_h: f32 = wholes.iter().map(whole_h).sum();
+	let counted = totals.counted > 0;
+	let counted_h = match (counted, compact) {
+		(false, _) => 0.0,
+		(true, true) => lines_h + wholes_h,
+		(true, false) => lines_h.max(wholes_h),
+	};
+	kit.scroll(list, view, tiles_h + LAST_H + counted_h, |inner| {
+		let mut column = Cut::column(inner.trim(0.0, 0.0, theme::BAR_STRIP, 0.0), 0.0);
+		tiles(kit, column.take(tiles_h), across, &numbers);
+		last_games(kit, column.take(LAST_H), shown.last);
+		if !counted {
+			return;
+		}
+		let area = column.rest();
+		let (left, right) = if compact {
+			(area, area.trim(0.0, lines_h, 0.0, 0.0))
+		} else {
+			let [left, right] = cols!(area, 36.0; FILL, FILL);
+			(left, right)
+		};
+		let mut rows = Cut::column(left, 0.0);
+		kit.section(rows.take(HEAD_H), "In a game, on average");
+		for (label, value) in *lines {
+			line(kit, rows.take(LINE_H), label, &format!("{value:.1}"));
+		}
+		let mut rows = Cut::column(right, 0.0);
+		for (title, made_of) in *wholes {
+			kit.section(rows.take(HEAD_H), title);
+			parts(kit, rows.take(parts_height(made_of.len())), made_of);
+		}
+	});
+}
+
 /// A name and its number.
 pub fn line<H: Clone + PartialEq>(kit: &Ui<H>, row: Rect, label: &str, value: &str) {
 	kit.text(row, label, look::body());
@@ -168,14 +260,15 @@ pub struct Turn<H> {
 
 /// Who was ahead as each turn ended: over the middle line the player, under it the other. The
 /// scale spans `least` at least, so a close game looks close; the turns `marked` have a ring.
-/// `told` is the line under it, for the turn pointed at or for none.
+/// `told` says what happened in a turn: under the curve, of the turn pointed at, else of the first
+/// one marked, the turning point.
 pub fn lead<H: Clone + PartialEq>(
 	kit: &Ui<H>,
 	area: Rect,
 	turns: &[Turn<H>],
 	least: f32,
 	marked: &[usize],
-	told: impl Fn(Option<usize>) -> String,
+	told: impl Fn(usize) -> String,
 ) {
 	kit.section(area.top_strip(HEAD_H), "Who was ahead");
 	if turns.is_empty() {
@@ -239,7 +332,52 @@ pub fn lead<H: Clone + PartialEq>(
 		kit.spot(cell, turn.hit.clone());
 	}
 	let row = Rect::from_xywh(plot.left, plot.bottom + 4.0, plot.width(), 22.0);
-	kit.text(row, &told(pointed), look::note());
+	let said = match (pointed, marked.first()) {
+		(Some(index), _) => told(index),
+		(None, Some(index)) => format!("Turning point: {}", told(*index)),
+		(None, None) => "The lead never moved much".into(),
+	};
+	kit.text(row, &said, look::note());
+}
+
+const CARD_H: f32 = 42.0;
+
+/// How tall the cards that did most are, with their title.
+pub fn standouts_height<C>(best: &[Vec<C>; 2]) -> f32 {
+	let count = best.iter().map(Vec::len).sum::<usize>().max(1);
+	HEAD_H + count as f32 * CARD_H + 18.0
+}
+
+/// The cards that did most, the player's then the other's: a picture, the card's name over what it
+/// did, and whose it is (`whose`). `wide` is the room of the picture and of whose it is. `draw` is
+/// given a card's row and the place of its picture: it draws that and gives the name and what it
+/// did.
+pub fn standouts<'a, H: Clone + PartialEq, C>(
+	kit: &Ui<H>,
+	area: Rect,
+	best: &'a [Vec<C>; 2],
+	whose: [&str; 2],
+	wide: (f32, f32),
+	draw: impl Fn(Rect, Rect, &'a C) -> (Cow<'a, str>, String),
+) {
+	kit.section(area.top_strip(HEAD_H), "Standout cards");
+	let mut column = Cut::column(area.trim(0.0, HEAD_H, 0.0, 0.0), 0.0);
+	if best.iter().all(Vec::is_empty) {
+		kit.text(column.take(24.0), "None did much.", look::note());
+	}
+	for (cards, whose) in best.iter().zip(whose) {
+		for card in cards {
+			let row = column.take(CARD_H);
+			let inner = row.trim(0.0, 0.0, 0.0, 6.0);
+			let [picture, words, side] = cols!(inner, 10.0; wide.0, FILL, wide.1);
+			let (title, did) = draw(row, picture, card);
+			let [name, about] = rows!(words, 0.0; 19.0, FILL);
+			kit.text(name, &title, look::strong().size(theme::TEXT_BODY));
+			kit.text(about, &did, look::small());
+			let quiet = look::small().color(theme::ink_muted()).right();
+			kit.text(side, whose, quiet);
+		}
+	}
 }
 
 /// The two sides beside each other: the player's number, what it is, the other's.

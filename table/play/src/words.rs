@@ -1,4 +1,4 @@
-//! Card names inside a text.
+//! Card names inside a text, a stranger's text made plain, a count in words.
 
 use std::ops::Range;
 
@@ -103,6 +103,11 @@ pub fn plain(text: &str, most: usize) -> String {
 		.collect()
 }
 
+/// "1 turn", "3 turns".
+pub fn plural(count: u32, word: &str) -> String {
+	format!("{count} {word}{}", if count == 1 { "" } else { "s" })
+}
+
 /// A short reason as a sentence: "no such room" is "No such room.".
 pub fn sentence(reason: &str) -> String {
 	let mut letters = reason.chars();
@@ -114,6 +119,12 @@ pub fn sentence(reason: &str) -> String {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn one_is_told_as_one() {
+		let said = [0, 1, 2].map(|count| plural(count, "turn"));
+		assert_eq!(said, ["0 turns", "1 turn", "2 turns"]);
+	}
 
 	#[test]
 	fn links_are_read_where_they_were_written() {

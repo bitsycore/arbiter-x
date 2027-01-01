@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use arbiter_x_play::meeting::relay::{Limits, test_server_with};
 use arbiter_x_play::rooms::{Act, Dialog, ServerAct};
-use arbiter_x_play_lantern::GameRecord;
+use arbiter_x_table::platform::clipboard;
 
 use super::*;
 use crate::online::{Said, With};
@@ -285,8 +285,13 @@ fn another_server_is_named_after_a_warning() {
 	table.text("http://a b.example");
 	table.act(server(ServerAct::Use));
 	assert!(table.online.server_edit.is_some(), "not an address");
+	// Paste puts the clipboard's text in the field, once it comes.
+	table.press(server(ServerAct::Paste));
 	table.edit_key(EditKey::SelectAll, false);
-	table.text("wss://play.example.org");
+	clipboard::pasted("wss://play.example.org\n".into());
+	table.tick();
+	let edit = table.online.server_edit.as_ref().expect("the dialog");
+	assert_eq!(edit.text, "wss://play.example.org");
 	table.press(server(ServerAct::Use));
 	assert!(table.online.server_edit.is_none());
 	let settings = kept.table().settings();

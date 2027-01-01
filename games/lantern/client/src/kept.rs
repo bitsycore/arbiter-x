@@ -92,7 +92,7 @@ pub struct Games {
 	/// To remove, once the player says so again.
 	pub removing: Option<(List, usize)>,
 	/// The clipboard's text is awaited, to take a game in.
-	importing: bool,
+	importing: platform::clipboard::Wait,
 }
 
 impl Drop for Games {
@@ -104,7 +104,6 @@ impl Drop for Games {
 
 impl Games {
 	/// Waits until the running game is written.
-	#[cfg(test)]
 	pub(crate) fn flush(&self) {
 		self.autosave.flush();
 	}
@@ -270,8 +269,7 @@ impl Table {
 			Keep::Removed => self.remove(),
 			Keep::Stay => self.games.removing = None,
 			Keep::Import => {
-				self.games.importing = true;
-				if !platform::clipboard::request() {
+				if !self.games.importing.ask() {
 					self.input.toast("Paste the game with Ctrl+V");
 				}
 			}
@@ -354,14 +352,10 @@ impl Table {
 
 	/// The clipboard's text came, if it was awaited. True when it did.
 	pub(crate) fn poll_import(&mut self) -> bool {
-		self.games.importing &= self.at_setup && self.page == Page::History;
-		let text = (self.games.importing)
-			.then(platform::clipboard::take)
-			.flatten();
-		let Some(text) = text else {
+		let open = self.at_setup && self.page == Page::History;
+		let Some(text) = self.games.importing.poll(open) else {
 			return false;
 		};
-		self.games.importing = false;
 		self.import(&text);
 		true
 	}

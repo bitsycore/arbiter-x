@@ -9,7 +9,8 @@
 //! - `fetch` (feature `fetch`): images from the one host a game allows, kept once fetched.
 //! - [`remote`]: the images that are somewhere else: which are asked, in what order, what came.
 //! - [`exported`]: a game as a file to send, and one read back as a stranger's.
-//! - [`tally`]: games won of games played, over some games.
+//! - [`tally`]: what some games say together, and what stood out in one.
+//! - [`settings`]: what a game's settings file is made of.
 //! - [`summaries`]: what is kept of every game for the statistics of all of them.
 //! - [`timeline`]: what a watched game's timeline marks.
 //! - [`words`]: card names in a text, and a stranger's text made plain.
@@ -22,8 +23,10 @@
 //! - [`undo`]: a game's choices taken back, and kept to be played again.
 //! - [`replay`]: a finished game watched again, both ways and by itself.
 //! - [`lockstep`]: the game of two clients, kept the same on both.
+//! - `peer` (features `kernel` and `online`): the other player of such a game, from the first
+//!   choice to the link's end.
 //!
-//! The last five and [`series`] speak of a game of the kernel (feature `kernel`, on unless
+//! The last six and [`series`] speak of a game of the kernel (feature `kernel`, on unless
 //! turned off).
 //!
 //! No game is named here, and nothing is drawn.
@@ -42,6 +45,8 @@ pub mod journal;
 pub mod lockstep;
 #[cfg(feature = "online")]
 pub mod meeting;
+#[cfg(all(feature = "kernel", feature = "online"))]
+pub mod peer;
 pub mod remote;
 #[cfg(feature = "kernel")]
 pub mod replay;
@@ -51,6 +56,7 @@ pub mod report;
 pub mod rooms;
 #[cfg(feature = "kernel")]
 pub mod series;
+pub mod settings;
 pub mod store;
 pub mod summaries;
 pub mod tally;

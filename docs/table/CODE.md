@@ -112,8 +112,9 @@ table/src/
 	desktop.rs     the desktop and phone host: SDL3 window, GPU or CPU frames, events
 	web.rs         the browser host (page in web/page/main.js); gpu.rs: Graphite on wgpu
 	gl.rs, metal.rs   Skia on OpenGL (desktop, Android) and on Metal (Apple systems)
-	platform.rs    links, the clipboard, the player's time zone: what differs between desktop
-	               and browser; the clock, randomness and files of `play`, named here too
+	platform.rs    links, the clipboard (`Wait`: its text, when it comes, for what asked
+	               for it), the player's time zone: what differs between desktop and browser;
+	               the clock, randomness and files of `play`, named here too
 	design.rs      the canvases: a table's (900 units high, scaled to fit, or bent where a
 	               bar would stand) and a page's (it follows the window at the player's
 	               UI size, down to 560 units of height)
@@ -145,16 +146,19 @@ table/src/
 	               (table/kit-card/src, named here crate::cardkit)
 	(play)         below the screen, for any client (arbiter-x-play, `table/play`):
 	               files.rs, host.rs, time.rs; autosave.rs: background saves; store.rs:
-	               games kept on disk; series.rs: a match; tally.rs: scores; words.rs: card
-	               names in a text; journal.rs: a game played again;
+	               games kept on disk; series.rs: a match; tally.rs: scores,
+	               some games summed up, the cards played, turning points; words.rs: card
+	               names in a text, a count with its word; settings.rs: the lines of a
+	               settings file, the size of the pages, the server chosen; journal.rs: a game played again;
 	               undo.rs: choices taken back, and played again (`Redo`); replay.rs: a game
 	               watched both ways, timeline.rs: its marks; exported.rs: a game as a file;
 	               summaries.rs: a line a game for the statistics; decks.rs: a deck's file
 	               and its costs counted; meeting.rs: two players find each other and
 	               agree on a game (`Party`), rooms.rs: what their page holds and does
-	               (`Desk`, `Act`), the dialog for another server; chat.rs: what they say;
+	               (`Desk`, `Act`), its fields, the dialog for another server; chat.rs: what they say;
 	               report.rs: the bug report being written, and its way to the server;
 	               lockstep.rs: the checks on what the other one's program sends;
+	               peer.rs: the other player of a game under way, on those checks (`Peer`);
 	               remote.rs: images that are somewhere else, which are asked first and
 	               what is kept of them; fetch.rs: those fetched by a thread from
 	               a game's one host; thinker.rs:
@@ -217,8 +221,9 @@ height, so a long log is laid out once),
 `line` and `note`) and `history` (`lay` a list of `Step`s, newest first, with where the game is now and
 its turns, those undo took back above; `question` lists some alone), `timeline` (`lay`, then `draw` a
 watched game's `Now` with its `Mark`s), `records` (`draw` the `Row`s of the games kept, each with its
-`Act`s, signs for words on a narrow screen) and `stats` (`tiles`, `last_games`, `parts` of a whole,
-`score_row`; of one game the curve of who was ahead, `lead`, and its `sides`) and `decks` (`gallery`, a
+`Act`s, signs for words on a narrow screen) and `stats` (`overview`, a page that sums some
+games up: `tiles`, `last_games`, averages, `parts` of a whole; `score_row`; of one game the curve of who was
+ahead, `lead`, its `sides` and its `standouts`, the cards that did most) and `decks` (`gallery`, a
 wall of cards that draws only those in view, `deck` in rows of `Line`s, a deck's `tile`, the `curve` of its
 costs), `rooms` (`meet`: the code to type or to give; `dialog`: opening a room, its password, the
 open rooms; `server`: another online server, after a warning; `talk`: the room's chat) and `chat`
@@ -283,7 +288,13 @@ messages and what it brings (`trait Party`), its ports on the local network and 
 address. `rooms.rs` is the page behind its drawing (`arbiter_x_kit_card::rooms`). During the game each
 program plays the choices of both, and only the choices are sent: `lockstep.rs` refuses one that
 does not fit the rules, the place it was made at or the state after it, and says what an undo asked by
-the other may do. Its limit: each program holds the whole game, so a changed one could read what is
+the other may do. `peer.rs` is the other player on top of those checks, for a game that wants it
+whole: their choices, an undo asked and answered, the chat, the two games compared after one of
+them came back, a seat taken in a game under way, and how the link ends. A game keeps its own
+messages and says which are the words of a game in step (`trait Speaks`), gives its engine to
+every call, and tells in its own log what `Peer::hears` says moved (`Heard`); Lantern Duel's is
+`games/lantern/play/src/session/remote.rs`. A game with its own steps takes `lockstep.rs` alone.
+The limit of both: each program holds the whole game, so a changed one could read what is
 hidden (`relay/server/README.md`).
 
 A game's alone: how it reads its packs and art, its settings file, what its players agree on

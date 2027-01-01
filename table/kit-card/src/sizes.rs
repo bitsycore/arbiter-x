@@ -24,9 +24,8 @@ pub const HOVER_SCALE: f32 = 1.06;
 pub const RADIUS_CARD_SMALL: f32 = 7.5;
 pub const RADIUS_CARD_HAND: f32 = 10.0;
 pub const RADIUS_CARD_LARGE: f32 = 13.5;
-/// A mat's corner, and a keyword tag's.
+/// A mat's corner.
 pub const RADIUS_MAT: f32 = 15.0;
-pub const RADIUS_TAG: f32 = 3.5;
 /// A card's name in a hand and on the board, and its rules text.
 pub const TYPE_CARD_NAME_HAND: f32 = 11.5;
 pub const TYPE_CARD_NAME_SMALL: f32 = 9.0;

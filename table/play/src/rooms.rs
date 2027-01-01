@@ -4,9 +4,14 @@
 
 use std::time::Duration;
 
-use arbiter_x_relay_client::{Net, Room, RoomRow, Rooms, SERVER_MAX, room_name};
+use arbiter_x_relay_client::{
+	Net, PROTOCOL, ROOM_NAME_MAX, ROOM_PASS_MAX, Room, RoomRow, Rooms, SERVER_MAX, clean_code,
+	room_name, room_pass,
+};
 
+use crate::chat::LINE_MAX;
 use crate::time::Instant;
+use crate::words::plain;
 
 /// The rows of the list on one page.
 pub const ROWS: usize = 6;
@@ -114,6 +119,41 @@ impl Desk {
 		}
 		self.net = net;
 		moved
+	}
+
+	/// The text the field `of` edits; none for what is no field of the desk (the player's name is
+	/// a setting).
+	pub fn field(&mut self, of: &Act) -> Option<&mut String> {
+		Some(match of {
+			Act::Code => &mut self.code,
+			Act::Name => &mut self.name,
+			Act::Pass => &mut self.pass,
+			Act::Line => &mut self.line,
+			_ => return None,
+		})
+	}
+
+	/// The most letters the field `of` takes; 0 for what is no field of the desk.
+	pub fn most(&self, of: &Act) -> usize {
+		match of {
+			Act::Code => self.net.code_len(),
+			Act::Name => ROOM_NAME_MAX,
+			Act::Pass => ROOM_PASS_MAX,
+			Act::Line => LINE_MAX,
+			_ => 0,
+		}
+	}
+
+	/// What was typed in the field `of`, as it takes it: a code's letters, plain text cut at its
+	/// longest. The text of no field of the desk stays as it is.
+	pub fn cleaned(&self, of: &Act, text: &str) -> String {
+		match of {
+			Act::Code => clean_code(text, self.most(of)),
+			Act::Name => room_name(text),
+			Act::Pass => room_pass(text),
+			Act::Line => plain(text, LINE_MAX),
+			_ => text.to_string(),
+		}
 	}
 
 	/// The rooms listed, and how many pages they make.
@@ -290,6 +330,18 @@ pub enum ServerAct {
 	Cancel,
 }
 
+/// Where online games meet, for a settings page: on `address` (none: there is no server), which
+/// the player chose (`own`) or not.
+pub fn server_line(address: Option<&str>, own: bool) -> String {
+	match address {
+		Some(address) if own => {
+			format!("Online games meet on {address} (it must speak relay protocol {PROTOCOL}).")
+		}
+		Some(_) => format!("Online games meet on AxRelay (protocol {PROTOCOL})."),
+		None => "Where online games meet. None is set yet.".into(),
+	}
+}
+
 /// A server's address being typed, with `more` added: plain characters only, cut at the longest.
 pub fn server_typed(text: &str, more: &str) -> String {
 	text.chars()
@@ -366,6 +418,39 @@ mod tests {
 		);
 		assert_eq!(desk.act(&Act::Start, true, false, "").0, Does::Shows);
 		assert_eq!(desk.act(&Act::Start, true, true, "").0, Does::Start);
+	}
+
+	#[test]
+	fn each_field_edits_its_text_and_cleans_it() {
+		let mut desk = Desk::default();
+		for (act, typed, kept) in [
+			(Act::Name, "  A\u{7} room", room_name("  A\u{7} room")),
+			(Act::Pass, "se\nsame", room_pass("se\nsame")),
+			(Act::Line, "hi\u{202E} you", "hi you".to_string()),
+			(
+				Act::Code,
+				"abcdefghijkl",
+				clean_code("abcdefghijkl", Net::Lan.code_len()),
+			),
+		] {
+			let text = desk.cleaned(&act, typed);
+			assert_eq!(text, kept, "{act:?}");
+			assert!(text.chars().count() <= desk.most(&act));
+			*desk.field(&act).expect("a field") = text;
+		}
+		assert_eq!(
+			(desk.line.as_str(), desk.name),
+			("hi you", room_name("  A\u{7} room"))
+		);
+		assert_eq!(Desk::default().field(&Act::Nickname), None);
+	}
+
+	#[test]
+	fn a_server_is_named_when_the_player_chose_it() {
+		assert!(server_line(Some("wss://own"), true).contains("wss://own"));
+		let usual = server_line(Some("wss://usual"), false);
+		assert!(usual.contains("AxRelay") && !usual.contains("wss://"));
+		assert!(server_line(None, false).contains("None is set"));
 	}
 
 	#[test]

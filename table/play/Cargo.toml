@@ -42,6 +42,8 @@ web-sys = { workspace = true, features = ["Window", "Performance", "Storage", "C
 
 [dev-dependencies]
 arbiter-x-play = { path = ".", features = ["fetch", "online"] }
+# The tests of two players meet on a server of this machine.
+arbiter-x-relay-client = { path = "../../relay/client", features = ["testing"] }
 # The thinker's tests ask Lantern Duel's rules.
 arbiter-x-kernel-lantern = { path = "../../games/lantern/engine" }
 

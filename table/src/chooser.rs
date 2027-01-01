@@ -283,7 +283,7 @@ impl Chooser {
 		ui::panel(kit.canvas, panel, false);
 		let mut view = panel.with_inset((PACKS_PAD, PACKS_PAD));
 		let inside = view.width();
-		view.right += 11.0;
+		view.right += theme::BAR_STRIP;
 		kit.scroll(Hit::Rows, view, list, |content| {
 			let line = Rect::from_xywh(content.left, content.top, inside, list);
 			let mut column = Cut::column(line, 0.0);

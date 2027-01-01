@@ -9,9 +9,10 @@ use arbiter_x_kit::ui::{self, Style};
 use arbiter_x_kit::widgets::{Dialog, Ui};
 use arbiter_x_kit::{cols, rows, theme};
 use arbiter_x_kit_card::records::{self, Act, Row};
-use arbiter_x_kit_card::stats::{self, HEAD_H, LEAD_H, LINE_H, ROW_H, SideRow, Tile, Turn};
+use arbiter_x_kit_card::stats::{self, HEAD_H, LEAD_H, Overview, ROW_H, SideRow, Turn};
 use arbiter_x_play::store;
-use arbiter_x_play::tally::Score;
+use arbiter_x_play::tally;
+use arbiter_x_play::words::plural;
 use arbiter_x_play_lantern::stats::{CardCount, CardUse, GameStats, Numbers, PEOPLE, Scope, Side};
 use arbiter_x_play_lantern::{GameRecord, Session};
 use arbiter_x_table::platform;
@@ -44,19 +45,12 @@ pub struct StatsPage {
 
 /// The least the curve's scale spans on each side, in life: a close game looks close.
 const LEAST_LEAD: f32 = 6.0;
-const CARD_ROW_H: f32 = 42.0;
 /// The cards the page of them lists.
 const CARDS_SHOWN: usize = 60;
-/// Room right of what scrolls, for its bar.
-const BAR: f32 = 11.0;
 
 /// The end date and time, on the player's clock.
 pub(crate) fn when(at: u64) -> String {
 	store::dated(at, platform::utc_offset(at))
-}
-
-fn plural(count: u32, word: &str) -> String {
-	format!("{count} {word}{}", if count == 1 { "" } else { "s" })
 }
 
 /// "The bot", or who the other player was.
@@ -113,10 +107,7 @@ fn side_rows(stats: &GameStats, life: [i32; 2]) -> Vec<SideRow> {
 /// The cards of a side that did most, the best first.
 fn standouts(side: &Side, most: usize) -> Vec<&CardCount> {
 	let worth = |card: &CardCount| card.damage + card.killed * 3;
-	let mut cards: Vec<&CardCount> = side.cards.iter().filter(|card| worth(card) > 0).collect();
-	cards.sort_by_key(|card| std::cmp::Reverse(worth(card)));
-	cards.truncate(most);
-	cards
+	tally::standouts(&side.cards, most, worth)
 }
 
 fn deeds(card: &CardCount) -> String {
@@ -202,12 +193,11 @@ impl Table {
 		let record = &shown.record;
 		let compact = self.compact();
 		let mut view = panel.pad_xy(if compact { 14.0 } else { 24.0 }, 16.0);
-		view.right += BAR;
+		view.right += theme::BAR_STRIP;
 		let sides = side_rows(stats, record.life);
 		let sides_h = stats::sides_height(sides.len());
 		let best = [standouts(&stats.sides[0], 5), standouts(&stats.sides[1], 3)];
-		let count = best.iter().map(Vec::len).sum::<usize>().max(1);
-		let cards_h = HEAD_H + count as f32 * CARD_ROW_H + 18.0;
+		let cards_h = stats::standouts_height(&best);
 		let title_h = 74.0;
 		let high = title_h
 			+ if compact {
@@ -216,7 +206,7 @@ impl Table {
 				(LEAD_H + cards_h).max(sides_h)
 			};
 		kit.scroll(Button::Rows, view, high, |inner| {
-			let area = inner.trim(0.0, 0.0, BAR, 0.0);
+			let area = inner.trim(0.0, 0.0, theme::BAR_STRIP, 0.0);
 			draw_title(kit, area.top_strip(title_h), record);
 			let area = area.trim(0.0, title_h, 0.0, 0.0);
 			let (left, right) = if compact {
@@ -234,44 +224,23 @@ impl Table {
 				})
 				.collect();
 			let marked = stats.turning_points(3);
-			let told = |pointed: Option<usize>| match (pointed, marked.first()) {
-				(Some(place), _) => turn_line(stats, place, rival(record)),
-				(None, Some(place)) => {
-					format!("Turning point: {}", turn_line(stats, *place, rival(record)))
-				}
-				(None, None) => "The lead never moved much".into(),
-			};
+			let told = |place| turn_line(stats, place, rival(record));
 			stats::lead(kit, column.take(LEAD_H), &turns, LEAST_LEAD, &marked, told);
-			self.draw_standouts(kit, column.take(cards_h), &best, rival(record));
+			let whose = ["You", rival(record)];
+			let room = column.take(cards_h);
+			stats::standouts(
+				kit,
+				room,
+				&best,
+				whose,
+				(26.0, 60.0),
+				|_, picture, count| {
+					self.small_card(kit, picture, count.kind);
+					((&self.library.card(count.kind).name).into(), deeds(count))
+				},
+			);
 			stats::sides(kit, right.top_strip(sides_h), &sides);
 		});
-	}
-
-	fn draw_standouts(
-		&self,
-		kit: &Ui<Button>,
-		area: Rect,
-		best: &[Vec<&CardCount>; 2],
-		rival: &str,
-	) {
-		kit.section(area.top_strip(HEAD_H), "Standout cards");
-		let mut column = Cut::column(area.trim(0.0, HEAD_H, 0.0, 0.0), 0.0);
-		if best.iter().all(Vec::is_empty) {
-			kit.text(column.take(24.0), "None did much.", look::note());
-		}
-		for (cards, whose) in best.iter().zip(["You", rival]) {
-			for count in cards {
-				let row = column.take(CARD_ROW_H).trim(0.0, 0.0, 0.0, 6.0);
-				let [picture, words, side] = cols!(row, 10.0; 26.0, FILL, 60.0);
-				self.small_card(kit, picture, count.kind);
-				let [name, line] = rows!(words, 0.0; 19.0, FILL);
-				let title = &self.library.card(count.kind).name;
-				kit.text(name, title, look::strong().size(theme::TEXT_BODY));
-				kit.text(line, &deeds(count), look::small());
-				let quiet = look::small().color(theme::ink_muted()).right();
-				kit.text(side, whose, quiet);
-			}
-		}
 	}
 
 	/// A card in a row of a list, as tall as the row lets it.
@@ -318,7 +287,7 @@ impl Table {
 		}
 		let compact = self.compact();
 		let mut view = panel.pad_xy(if compact { 12.0 } else { 22.0 }, 16.0);
-		view.right += BAR;
+		view.right += theme::BAR_STRIP;
 		match tab {
 			Tab::Overview => overview(kit, view, &numbers, compact),
 			Tab::Cards => self.draw_cards_used(kit, view, &numbers.cards),
@@ -376,7 +345,7 @@ impl Table {
 		}
 		let high = HEAD_H + used.len() as f32 * ROW_H;
 		kit.scroll(Button::Rows, view, high, |inner| {
-			let mut rows = Cut::column(inner.trim(0.0, 0.0, BAR, 0.0), 0.0);
+			let mut rows = Cut::column(inner.trim(0.0, 0.0, theme::BAR_STRIP, 0.0), 0.0);
 			let head = rows.take(HEAD_H);
 			kit.section(head, "Most played");
 			let quiet = look::small().color(theme::ink_muted()).right();
@@ -477,37 +446,6 @@ fn draw_title(kit: &Ui<Button>, area: Rect, record: &GameRecord) {
 fn overview(kit: &Ui<Button>, view: Rect, numbers: &Numbers, compact: bool) {
 	let totals = &numbers.totals;
 	let last: Vec<Option<bool>> = numbers.won.iter().copied().map(Some).collect();
-	let share = |score: Score| {
-		if score.games == 0 {
-			("–".to_string(), String::new())
-		} else if score.share().is_some() {
-			(score.text(), score.count())
-		} else {
-			(score.count(), String::new())
-		}
-	};
-	let tile = |label, (value, under)| Tile {
-		label,
-		value,
-		under,
-	};
-	let count = totals.score.games;
-	let length = format!("{:.1}", totals.turns as f32 / count.max(1) as f32);
-	let streak = totals.streak;
-	let tiles = [
-		tile("Games", (count.to_string(), String::new())),
-		tile("Victories", share(totals.score)),
-		tile("Going first", share(totals.first)),
-		tile("Going second", share(totals.second)),
-		tile("Average length", (length, "turns".into())),
-		tile(
-			"Best streak",
-			(streak.best.to_string(), format!("now {}", streak.now)),
-		),
-	];
-	let across = if compact { 2 } else { 6 };
-	let tiles_h = stats::tiles_height(tiles.len(), across) + 10.0;
-	let counted = totals.counted > 0;
 	let sums = &totals.sums;
 	let lines = [
 		("Damage dealt", sums.damage),
@@ -517,43 +455,19 @@ fn overview(kit: &Ui<Button>, view: Rect, numbers: &Numbers, compact: bool) {
 		("Energy spent", sums.energy),
 		("Cards played", sums.played()),
 		("Attacks", sums.attacks),
-	];
-	let each_h = HEAD_H + lines.len() as f32 * LINE_H + 16.0;
+	]
+	.map(|(label, sum)| (label, totals.each(sum)));
 	let kinds = [
 		("Units", sums.units),
 		("Spells", sums.spells),
 		("Gear", sums.gear),
 		("Lanterns", sums.lanterns),
 	];
-	let parts_h = HEAD_H + stats::parts_height(kinds.len());
-	let numbers_h = match (counted, compact) {
-		(false, _) => 0.0,
-		(true, true) => each_h + parts_h,
-		(true, false) => each_h.max(parts_h),
+	let shown = Overview {
+		totals,
+		last: &last,
+		lines: &lines,
+		wholes: &[("Cards played", &kinds)],
 	};
-	let high = tiles_h + stats::LAST_H + numbers_h;
-	kit.scroll(Button::Rows, view, high, |inner| {
-		let mut column = Cut::column(inner.trim(0.0, 0.0, BAR, 0.0), 0.0);
-		stats::tiles(kit, column.take(tiles_h), across, &tiles);
-		stats::last_games(kit, column.take(stats::LAST_H), &last);
-		if !counted {
-			return;
-		}
-		let area = column.rest();
-		let (left, right) = if compact {
-			(area, area.trim(0.0, each_h, 0.0, 0.0))
-		} else {
-			let [left, right] = cols!(area, 36.0; FILL, FILL);
-			(left, right)
-		};
-		let mut rows = Cut::column(left, 0.0);
-		kit.section(rows.take(HEAD_H), "In a game, on average");
-		for (label, sum) in lines {
-			let value = format!("{:.1}", totals.each(sum));
-			stats::line(kit, rows.take(LINE_H), label, &value);
-		}
-		let mut rows = Cut::column(right, 0.0);
-		kit.section(rows.take(HEAD_H), "Cards played");
-		stats::parts(kit, rows.take(stats::parts_height(kinds.len())), &kinds);
-	});
+	stats::overview(kit, Button::Rows, view, compact, &shown);
 }

@@ -5,48 +5,14 @@ use std::path::{Path, PathBuf};
 
 use arbiter_x_play::files;
 use arbiter_x_play::meeting::{NAME_MAX, relay};
+pub use arbiter_x_play::settings::UiSize;
+use arbiter_x_play::settings::{lines, on_off, server, switch};
 use arbiter_x_play::words::plain;
 
 use arbiter_x_kernel_lantern::cards::RULESET;
 
 use crate::online::DEFAULT_SERVER;
 use crate::session::LEVELS;
-
-/// How large the pages are.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum UiSize {
-	Small,
-	#[default]
-	Normal,
-	Large,
-	Larger,
-}
-
-impl UiSize {
-	pub const ALL: [UiSize; 4] = [UiSize::Small, UiSize::Normal, UiSize::Large, UiSize::Larger];
-
-	pub const fn label(self) -> &'static str {
-		match self {
-			UiSize::Small => "Small",
-			UiSize::Normal => "Normal",
-			UiSize::Large => "Large",
-			UiSize::Larger => "Larger",
-		}
-	}
-
-	pub const fn scale(self) -> f32 {
-		match self {
-			UiSize::Small => 0.85,
-			UiSize::Normal => 1.0,
-			UiSize::Large => 1.15,
-			UiSize::Larger => 1.3,
-		}
-	}
-
-	fn named(name: &str) -> Option<UiSize> {
-		(UiSize::ALL.into_iter()).find(|size| size.label().eq_ignore_ascii_case(name))
-	}
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
@@ -81,22 +47,10 @@ impl Default for Settings {
 	}
 }
 
-fn on(value: &str) -> Option<bool> {
-	match value {
-		"on" => Some(true),
-		"off" => Some(false),
-		_ => None,
-	}
-}
-
 impl Settings {
 	/// The server online games meet on, none when there is none.
 	pub fn server_address(&self) -> Option<&str> {
-		let address = match self.server.as_str() {
-			"" => DEFAULT_SERVER,
-			own => own,
-		};
-		(!address.is_empty()).then_some(address)
+		server(&self.server, DEFAULT_SERVER)
 	}
 
 	/// The file, in the player's folder: this game's own, beside those of the other games.
@@ -120,17 +74,13 @@ impl Settings {
 
 	fn parse(text: &str) -> Settings {
 		let mut settings = Settings::default();
-		for line in text.lines() {
-			let Some((name, value)) = line.split_once('=') else {
-				continue;
-			};
-			let value = value.trim();
+		for (name, value) in lines(text) {
 			let set = &mut settings;
-			match name.trim() {
-				"confirm" => set.confirm = on(value).unwrap_or(set.confirm),
-				"fullscreen" => set.fullscreen = on(value).unwrap_or(set.fullscreen),
+			match name {
+				"confirm" => set.confirm = switch(value).unwrap_or(set.confirm),
+				"fullscreen" => set.fullscreen = switch(value).unwrap_or(set.fullscreen),
 				"volume" => set.volume = value.parse().unwrap_or(set.volume).min(100),
-				"away" => set.away_only = on(value).unwrap_or(set.away_only),
+				"away" => set.away_only = switch(value).unwrap_or(set.away_only),
 				"size" => set.size = UiSize::named(value).unwrap_or(set.size),
 				"name" => set.name = plain(value, NAME_MAX),
 				"server" => set.server = relay::server_address(value).unwrap_or_default(),
@@ -143,13 +93,12 @@ impl Settings {
 
 	/// Its file.
 	pub fn text(&self) -> String {
-		let on = |on: bool| if on { "on" } else { "off" };
 		format!(
 			"confirm = {}\nfullscreen = {}\nvolume = {}\naway = {}\nsize = {}\nname = {}\nserver = {}\nlevel = {}\n",
-			on(self.confirm),
-			on(self.fullscreen),
+			on_off(self.confirm),
+			on_off(self.fullscreen),
 			self.volume,
-			on(self.away_only),
+			on_off(self.away_only),
 			self.size.label().to_ascii_lowercase(),
 			self.name.trim(),
 			self.server,

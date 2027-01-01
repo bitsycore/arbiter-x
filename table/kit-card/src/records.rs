@@ -2,14 +2,13 @@
 //! buttons. What a game says of itself and what a button does are the game's.
 
 use arbiter_x_kit::layout::{Anchor, Area, Cut};
+use arbiter_x_kit::theme;
 use arbiter_x_kit::ui::{self, Style};
 use arbiter_x_kit::widgets::{Entry, Ui};
 use skia_safe::{Color, Rect};
 
 const ROW_H: f32 = 64.0;
 const GAP: f32 = 8.0;
-/// Room right of the rows, for the list's bar.
-const BAR: f32 = 11.0;
 const BUTTON_H: f32 = 36.0;
 /// A button that is a sign, where there is no room for its word.
 const SIGN_W: f32 = 40.0;
@@ -65,12 +64,12 @@ pub fn draw<H: Clone + PartialEq>(
 ) {
 	let mut view = panel.pad_xy(18.0, 16.0);
 	// The list's bar is past the rows.
-	view.right += BAR;
+	view.right += theme::BAR_STRIP;
 	let step = ROW_H + GAP;
 	kit.scroll(list, view, rows.len() as f32 * step - GAP, |inner| {
 		for (place, row) in rows.iter().enumerate() {
 			let top = inner.top + place as f32 * step;
-			let rect = Rect::from_xywh(inner.left, top, inner.width() - BAR, ROW_H);
+			let rect = Rect::from_xywh(inner.left, top, inner.width() - theme::BAR_STRIP, ROW_H);
 			if kit.visible(rect) {
 				draw_row(kit, rect, row, narrow);
 			}

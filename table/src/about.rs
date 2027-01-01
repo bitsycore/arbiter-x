@@ -6,7 +6,7 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use arbiter_x_kit::layout::{Area, split_row};
-use arbiter_x_kit::theme::look;
+use arbiter_x_kit::theme::{self, look};
 use arbiter_x_kit::ui::Style;
 use arbiter_x_kit::widgets::Ui;
 use skia_safe::Rect;
@@ -131,9 +131,8 @@ pub fn report(sections: &[Section]) -> String {
 const TITLE_H: f32 = 34.0;
 const ROW_H: f32 = 28.0;
 const GAP: f32 = 18.0;
-/// Around what a panel holds, and past it for the scroll bar.
+/// Around what a panel holds.
 const PAD: (f32, f32) = (18.0, 16.0);
-const BAR_W: f32 = 11.0;
 /// The buttons under the facts, with the room over them, and the note under all.
 const LINKS_H: f32 = 44.0;
 const LINKS_GAP: f32 = 24.0;
@@ -162,10 +161,10 @@ pub fn page<H: Clone + PartialEq>(
 ) {
 	arbiter_x_kit::ui::panel(ui.canvas, panel, false);
 	let mut view = panel.pad_xy(PAD.0, PAD.1);
-	view.right += BAR_W;
+	view.right += theme::BAR_STRIP;
 	let deep = content_height(sections, links.len(), note);
 	ui.scroll(list, view, deep, |content| {
-		let width = content.width() - BAR_W;
+		let width = content.width() - theme::BAR_STRIP;
 		let area = Rect::from_xywh(content.left, content.top, width, deep);
 		draw(ui, area, sections);
 		let mut top = area.top + height(sections);

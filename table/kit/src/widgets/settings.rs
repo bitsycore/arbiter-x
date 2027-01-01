@@ -88,7 +88,7 @@ impl<H: Clone + PartialEq> Ui<'_, H> {
 		};
 		let extent = rows.iter().map(height).sum::<f32>() + foot_h;
 		let mut viewport = view;
-		viewport.right += if stacked { 11.0 } else { 14.0 };
+		viewport.right += if stacked { theme::BAR_STRIP } else { 14.0 };
 		self.scroll(list, viewport, extent, |content| {
 			let content = content.left_strip(width);
 			let mut column = Cut::column(content, 0.0);

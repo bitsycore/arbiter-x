@@ -28,6 +28,7 @@ use arbiter_x_play::rooms::{Act as RoomAct, ServerAct};
 use arbiter_x_play_lantern::settings::{Settings, UiSize};
 use arbiter_x_play_lantern::{GameRecord, Library, Session, Start, record, words};
 use arbiter_x_table::design::HEIGHT;
+use arbiter_x_table::platform::clipboard::Wait;
 use skia_safe::{Point, Rect};
 
 use crate::card::{Face, Faces};
@@ -181,7 +182,7 @@ pub struct Table {
 	pub(crate) online: Online,
 	pub(crate) report: Form<GameRecord>,
 	/// A field waits for the clipboard's text.
-	pub(crate) pasting: bool,
+	pub(crate) pasting: Wait,
 
 	// ============
 	//  The settings
@@ -304,7 +305,7 @@ impl Table {
 			games: Games::default(),
 			online: Online::default(),
 			report: Form::default(),
-			pasting: false,
+			pasting: Wait::default(),
 			volume: settings.volume,
 			away_only: settings.away_only,
 			size: settings.size,

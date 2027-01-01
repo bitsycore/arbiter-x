@@ -2,7 +2,6 @@
 //! and trays, of a card's ground and shadows, of keyword tags. Those that lie on the table are made
 //! of the theme in use. A card's sizes are in `sizes`.
 
-use arbiter_x_kit::draw::mix;
 use arbiter_x_kit::theme;
 use skia_safe::Color;
 
@@ -24,11 +23,6 @@ pub fn tray_fill() -> Color {
 /// Keyword tag fill: the ink at 9%.
 pub fn tag_fill() -> Color {
 	theme::ink().with_a(23)
-}
-
-/// Text inside keyword tags: a little under the ink.
-pub fn ink_tag() -> Color {
-	mix(theme::ink(), theme::ink_muted(), 0.3)
 }
 
 /// The shape behind the letter of a card without art and without a color of its own: a

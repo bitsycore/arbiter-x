@@ -540,6 +540,8 @@ pub const PAD_PAGE: f32 = 24.0;
 pub const ROW_H: f32 = 40.0;
 /// A list row's height.
 pub const LIST_ROW_H: f32 = 36.0;
+/// The strip right of what scrolls, past its content, where the bar is.
+pub const BAR_STRIP: f32 = 11.0;
 
 // ==================
 // MARK: Type
@@ -554,7 +556,6 @@ pub const TYPE_TITLE: f32 = 18.5;
 pub const TYPE_BUTTON_PRIMARY: f32 = 15.0;
 pub const TYPE_BUTTON: f32 = 12.5;
 pub const TYPE_BODY: f32 = 11.0;
-pub const TYPE_STAT: f32 = 15.0;
 /// Upper-case labels ("THEIR BASE", "LOG"): letter spacing +8%.
 pub const TYPE_LABEL: f32 = 9.0;
 pub const LABEL_TRACKING: f32 = 0.08;

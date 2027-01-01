@@ -7,7 +7,7 @@ use arbiter_x_kernel::{ObjectId, PlayerId, Policy};
 use arbiter_x_kernel_lantern::cards::{Kind, Type};
 use arbiter_x_kernel_lantern::{Event, State, Target, other};
 use arbiter_x_play::summaries::Summed;
-use arbiter_x_play::tally::{Score, Streak};
+use arbiter_x_play::tally;
 use serde::{Deserialize, Serialize};
 
 use crate::library::Library;
@@ -210,14 +210,8 @@ impl GameStats {
 	/// The turns that moved the lead most, by their place, the first one the most; a turn that
 	/// moved it by two life or less is a turn like others.
 	pub fn turning_points(&self, most: usize) -> Vec<usize> {
-		let before = |index: usize| index.checked_sub(1).map_or(0, |last| self.turns[last].lead);
-		let moved = |index: usize| (self.turns[index].lead - before(index)).abs();
-		let mut turns: Vec<usize> = (0..self.turns.len())
-			.filter(|index| moved(*index) > 2)
-			.collect();
-		turns.sort_by_key(|index| std::cmp::Reverse(moved(*index)));
-		turns.truncate(most);
-		turns
+		let leads = self.turns.iter().map(|turn| turn.lead as f32);
+		tally::turning_points(leads, 3.0, most)
 	}
 }
 
@@ -330,46 +324,22 @@ pub struct Scope {
 }
 
 impl Scope {
-	const RECENT: u64 = 30 * 86_400;
-
 	pub fn holds(&self, game: &Summary, now: u64) -> bool {
 		self.level.is_none_or(|level| level == game.bot)
-			&& (!self.recent || game.finished + Scope::RECENT >= now)
+			&& (!self.recent || tally::recent(game.finished, now))
 	}
 }
 
 /// Some games together.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Totals {
-	pub score: Score,
-	pub first: Score,
-	pub second: Score,
-	pub turns: u32,
-	pub streak: Streak,
-	/// The games counted, which `sums` is of.
-	pub counted: u32,
-	pub sums: Counted,
-}
+pub type Totals = tally::Totals<Counted>;
 
-impl Totals {
-	/// `games`: oldest first.
-	pub fn of<'a>(games: impl IntoIterator<Item = &'a Summary>) -> Totals {
-		let mut totals = Totals::default();
-		for game in games {
-			totals.score.add(game.won);
-			totals.turns += game.turns;
-			totals.streak.add(game.won);
-			let Some(counted) = &game.counted else {
-				continue;
-			};
-			let score = if counted.first {
-				&mut totals.first
-			} else {
-				&mut totals.second
-			};
-			score.add(game.won);
-			totals.counted += 1;
-			let sums = &mut totals.sums;
+/// The sums of `games`, oldest first.
+pub fn totals<'a>(games: impl IntoIterator<Item = &'a Summary>) -> Totals {
+	let mut totals = Totals::default();
+	for game in games {
+		totals.add(game.won, game.turns);
+		if let Some(counted) = &game.counted {
+			let sums = totals.count(game.won, counted.first);
 			sums.damage += counted.damage;
 			sums.taken += counted.taken;
 			sums.broke += counted.broke;
@@ -381,24 +351,12 @@ impl Totals {
 			sums.lanterns += counted.lanterns;
 			sums.attacks += counted.attacks;
 		}
-		totals
 	}
-
-	/// `sum` for one counted game.
-	pub fn each(&self, sum: u32) -> f32 {
-		sum as f32 / self.counted.max(1) as f32
-	}
+	totals
 }
 
-/// A card over some games.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CardUse {
-	/// Its id: the card may be gone.
-	pub card: String,
-	pub played: u32,
-	/// The games it was played in.
-	pub score: Score,
-}
+/// A card over some games, by its id: the card may be gone.
+pub type CardUse = tally::CardUse<String>;
 
 /// Some games in numbers, for a page that shows them: worked out once for the games it shows.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -414,25 +372,12 @@ impl Numbers {
 	/// Of the games that `scope` holds at `now`, oldest first.
 	pub fn of(games: &[Summary], scope: Scope, now: u64) -> Numbers {
 		let games: Vec<&Summary> = games.iter().filter(|game| scope.holds(game, now)).collect();
-		let mut cards: Vec<CardUse> = Vec::new();
-		for game in &games {
-			for (card, played) in game.counted.iter().flat_map(|counted| &counted.cards) {
-				let at = cards.iter().position(|other| other.card == *card);
-				let at = at.unwrap_or_else(|| {
-					cards.push(CardUse {
-						card: card.clone(),
-						played: 0,
-						score: Score::default(),
-					});
-					cards.len() - 1
-				});
-				cards[at].played += played;
-				cards[at].score.add(game.won);
-			}
-		}
-		cards.sort_by_key(|card| std::cmp::Reverse(card.played));
+		let cards = tally::card_uses(games.iter().map(|game| {
+			let cards = game.counted.iter().flat_map(|counted| &counted.cards);
+			(game.won, cards.map(|(card, played)| (card, card, *played)))
+		}));
 		Numbers {
-			totals: Totals::of(games.iter().copied()),
+			totals: totals(games.iter().copied()),
 			won: games.iter().map(|game| game.won).collect(),
 			cards,
 		}

@@ -13,8 +13,6 @@ use skia_safe::Rect;
 const SEND_W: f32 = 170.0;
 const ROW_H: f32 = 64.0;
 const GAP: f32 = 8.0;
-/// Room right of the rows, for the list's bar.
-const BAR: f32 = 11.0;
 /// Said before it is sent.
 const WITH_IT: &str =
 	"Sent with it: your name, the version, this device, your settings and the end of the log.";
@@ -98,11 +96,11 @@ fn games<H: Clone + PartialEq, R>(
 ) {
 	let choices = form.choices();
 	let step = ROW_H + GAP;
-	let view = view.trim(0.0, 0.0, -BAR, 0.0);
+	let view = view.trim(0.0, 0.0, -theme::BAR_STRIP, 0.0);
 	kit.scroll(list, view, choices.len() as f32 * step - GAP, |inner| {
 		for (place, choice) in choices.enumerate() {
 			let top = inner.top + place as f32 * step;
-			let rect = Rect::from_xywh(inner.left, top, inner.width() - BAR, ROW_H);
+			let rect = Rect::from_xywh(inner.left, top, inner.width() - theme::BAR_STRIP, ROW_H);
 			if !kit.visible(rect) {
 				continue;
 			}

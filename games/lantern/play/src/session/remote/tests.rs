@@ -191,7 +191,8 @@ fn a_strange_choice_stops_the_game() {
 		},
 		hash: 1,
 	};
-	guest.remote.as_mut().expect("linked").send(&strange);
+	let link = guest.remote.as_mut().and_then(Peer::link);
+	link.expect("linked").send(&strange);
 	listen(host, |session| !session.linked());
 	assert!(!host.over() && !host.my_turn_to_answer());
 	assert!(host.held_up().expect("said").contains("no longer the same"));
@@ -206,12 +207,29 @@ fn a_strange_choice_stops_the_game() {
 fn only_a_seat_taken_is_told_its_own_choices() {
 	let mut pair = pair();
 	play(&mut pair, 20);
+	let history = |from, entries| Message::History {
+		from,
+		entries,
+		hash: None,
+	};
 	let entries = pair[0].journal().to_vec();
-	assert!(pair[1].takes_history(20, &entries[..1], None).is_err());
-	let [mut short, _host] = self::pair();
-	short.remote.as_mut().expect("linked").pace = Pace::Syncing;
-	let refused = short.takes_history(0, &entries, None).unwrap_err();
-	assert!(refused.contains("yours"), "{refused}");
+	let stopped = |[mut host, mut guest]: [Session; 2], back: bool, message, why| {
+		let link = guest.remote.as_mut().and_then(Peer::link).expect("linked");
+		let at = host.answers();
+		if back {
+			link.send_raw(r#"{"resume":0,"e":5}"#);
+			listen(&mut host, |host| host.held_up().is_some());
+			// Theirs says where it is too; what is said next is on the same line.
+			until(|| link.poll());
+		}
+		link.send(&message);
+		listen(&mut host, |host| !host.linked());
+		let said = host.held_up().expect("said");
+		assert!(said.contains(why), "{said}");
+		assert!(host.answers() == at && !host.over());
+	};
+	stopped(pair, false, history(20, entries[..1].to_vec()), "not asked");
+	stopped(self::pair(), true, history(0, entries), "yours");
 }
 
 /// The end of a game two threads play.
@@ -258,10 +276,7 @@ fn plays(library: Arc<Library>, seat: u8, link: Link, until: usize, end: &End) -
 			session.answer(choice).expect("given");
 			given += 1;
 			if given % 17 == 0 {
-				let link = session
-					.remote
-					.as_mut()
-					.and_then(|remote| remote.link.as_mut());
+				let link = session.remote.as_mut().and_then(Peer::link);
 				link.expect("linked").cut();
 			}
 		} else if heard == Heard::Nothing {

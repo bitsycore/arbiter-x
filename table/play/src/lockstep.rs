@@ -121,8 +121,8 @@ pub fn compare<R: Ruleset>(
 	if same { Ok(beside) } else { Err(APART.into()) }
 }
 
-/// A part of a catch-up: from which entry, and its entries.
-pub type Part<C> = (usize, Vec<JournalEntry<C>>);
+/// A part of a catch-up: from which entry, its entries, and the state after the last part.
+pub type Part<C> = (usize, Vec<JournalEntry<C>>, Option<u64>);
 
 /// The journal of `game` from the entry `from`, in parts that fit a frame: one at least, which
 /// may be empty.
@@ -130,18 +130,21 @@ pub fn parts<R: Ruleset>(game: &Engine<R>, from: usize) -> Vec<Part<R::Choice>>
 where
 	JournalEntry<R::Choice>: serde::Serialize,
 {
-	let mut parts = vec![(from, Vec::new())];
+	let mut parts = vec![(from, Vec::new(), None)];
 	let mut size = 0;
 	for (at, entry) in game.journal().iter().enumerate().skip(from) {
 		let weight = serde_json::to_string(entry).map_or(0, |text| text.len());
 		if size + weight > PART && size > 0 {
-			parts.push((at, Vec::new()));
+			parts.push((at, Vec::new(), None));
 			size = 0;
 		}
 		size += weight;
-		if let Some((_, part)) = parts.last_mut() {
+		if let Some((_, part, _)) = parts.last_mut() {
 			part.push(entry.clone());
 		}
+	}
+	if let Some((.., after)) = parts.last_mut() {
+		*after = Some(game.state_hash());
 	}
 	parts
 }
@@ -242,11 +245,12 @@ mod tests {
 		);
 		assert!(compare(&theirs, (0, start ^ 1), || Some(new())).is_err());
 		assert_eq!(compare(&mine, (len, hash), || None), Ok(Beside::Ahead));
-		for (from, part) in parts(&theirs, 0) {
-			catch_up(&mut mine, None, (from, &part), None).unwrap();
+		for (from, part, after) in parts(&theirs, 0) {
+			catch_up(&mut mine, None, (from, &part), after).unwrap();
 		}
 		assert_eq!(compare(&mine, (len, hash), || None), Ok(Beside::Same));
-		assert_eq!(parts(&theirs, len), [(len, Vec::new())], "one at least");
+		let nothing = [(len, Vec::new(), Some(hash))];
+		assert_eq!(parts(&theirs, len), nothing, "one at least");
 		assert!(catch_up(&mut mine, None, (len, &[]), Some(hash)).is_ok());
 		assert!(catch_up(&mut mine, None, (len, &[]), Some(hash ^ 1)).is_err());
 	}

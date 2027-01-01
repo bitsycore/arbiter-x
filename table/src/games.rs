@@ -191,7 +191,6 @@ pub type Choices = Vec<(&'static Game, Open)>;
 #[derive(Default)]
 pub(crate) struct Told {
 	pub art: Vec<Vec<u8>>,
-	pub worker: bool,
 	pub decodes: bool,
 	pub hosted: bool,
 	pub installable: bool,
@@ -289,9 +288,6 @@ pub(crate) fn hand_over(client: &mut dyn Client) {
 		}
 		if told.installable {
 			client.set_installable(true);
-		}
-		if told.worker {
-			client.worker_ready(true);
 		}
 		for bytes in &told.art {
 			// A game without art says so; nothing to tell the player.
@@ -575,9 +571,6 @@ pub(crate) mod tests {
 			hears(format!("art {}", bytes.len()));
 			Ok(1)
 		}
-		fn worker_ready(&mut self, on: bool) {
-			hears(format!("worker {on}"));
-		}
 		fn set_hosted(&mut self) {
 			hears("hosted");
 		}
@@ -786,7 +779,6 @@ pub(crate) mod tests {
 		let _alone = crate::sound::tests::alone();
 		offer(on_desktop(Vec::new(), None));
 		told(|told| {
-			told.worker = true;
 			told.hosted = true;
 			told.art.push(vec![0; 3]);
 		});
@@ -794,7 +786,7 @@ pub(crate) mod tests {
 			let mut chooser = choice(false).expect("a choice");
 			pick(chooser.as_mut(), 0).expect("it opens");
 			let heard = HEARD.with_borrow(Clone::clone);
-			assert_eq!(heard, ["line ", "hosted", "worker true", "art 3"]);
+			assert_eq!(heard, ["line ", "hosted", "art 3"]);
 		}
 	}
 

@@ -539,9 +539,14 @@ impl Session {
 		{
 			return false;
 		}
+		self.log_back(at);
+		true
+	}
+
+	/// The log of a game taken back to before the choice `at`.
+	fn log_back(&mut self, at: usize) {
 		self.log.retain(|(of, _)| *of < at);
 		self.log.push((at, words::taken_back()));
-		true
 	}
 
 	/// Plays again the player's next choice and what followed it. False when undo took

@@ -11,7 +11,7 @@ use arbiter_x_kit::input::Key;
 use arbiter_x_kit::time::Instant;
 use arbiter_x_play_lantern::settings::{Settings, UiSize};
 use arbiter_x_play_lantern::words::Weight;
-use arbiter_x_play_lantern::{Library, Session, Start};
+use arbiter_x_play_lantern::{GameRecord, Library, Session, Start};
 use arbiter_x_table::client::Client;
 use arbiter_x_table::games;
 use skia_safe::{Contains, Point, Rect};
@@ -525,6 +525,23 @@ fn a_game_that_is_not_saved_says_so() {
 	table.games.flush();
 	assert!(table.tells_unkept());
 	assert!(!table.tells_unkept(), "told once");
+}
+
+/// A phone that puts the program in the background has the last change written first.
+#[test]
+fn the_running_game_is_written_when_the_host_asks() {
+	let kept = Kept::new("flushed");
+	let mut table = kept.table();
+	let folder = arbiter_x_play_lantern::record::folder(&kept.0);
+	table.play_alone(1);
+	while let Some(choice) = table.session().habit().filter(|_| !table.session().over()) {
+		Client::flush_saves(&table);
+		let record = arbiter_x_play::store::load_current::<GameRecord>(&folder);
+		let written = record.map(|record| record.journal.len());
+		assert_eq!(written, Some(table.session().journal().len()));
+		table.answer(choice);
+		while table.bot_plays() {}
+	}
 }
 
 /// The running game is there at the next start; saved or left for another it is in History, and

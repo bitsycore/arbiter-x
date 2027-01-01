@@ -358,6 +358,31 @@ mod tests {
 		assert_eq!(said(ask), r#"{"say":"undo_ask","to":1,"at":2}"#);
 	}
 
+	/// Every message as it is written: read from its text and written again, it is the same.
+	#[test]
+	fn every_message_is_written_as_it_is_read() {
+		let texts = [
+			r#"{"say":"hello","version":1,"code":"AB","made":"m","name":"Bo"}"#,
+			r#"{"say":"welcome","seed":9,"made":"m","host_name":"Ann","seat":1}"#,
+			r#"{"say":"welcome","seed":9,"made":"m","host_name":""}"#,
+			r#"{"say":"lobby","room":"R","host_name":"Ann"}"#,
+			r#"{"say":"made","made":"m"}"#,
+			r#"{"say":"refused","reason":"no"}"#,
+			r#"{"say":"choice","at":3,"choice":{"do":"end_turn"},"hash":7}"#,
+			r#"{"say":"concede"}"#,
+			r#"{"say":"undo_ask","to":1,"at":2}"#,
+			r#"{"say":"undo_answer","yes":true,"to":1,"hash":5}"#,
+			r#"{"say":"chat","text":"hi"}"#,
+			r#"{"say":"sync","game":9,"len":2,"hash":5}"#,
+			r#"{"say":"history","from":0,"entries":[{"input":"choice","player":"P1","choice":{"do":"end_turn"}},{"input":"concede","player":"P2"}],"hash":null}"#,
+			r#"{"say":"history","from":2,"entries":[],"hash":5}"#,
+		];
+		for text in texts {
+			let message: Message = serde_json::from_str(text).expect(text);
+			assert_eq!(serde_json::to_string(&message).expect("text"), text);
+		}
+	}
+
 	#[test]
 	fn a_game_is_dealt_and_checked() {
 		let library = Arc::new(data());

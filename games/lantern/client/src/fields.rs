@@ -14,19 +14,22 @@ impl Table {
 	/// Asks for the clipboard's text, for the field that has the keyboard. False when the
 	/// system does not give it.
 	pub(crate) fn paste_in(&mut self) -> bool {
-		self.pasting = true;
-		clipboard::request()
+		self.pasting.ask()
 	}
 
 	/// The clipboard's text came, if a field awaits it. True when it did.
 	pub(crate) fn poll_paste(&mut self) -> bool {
-		self.pasting &= self.typed_field().is_some();
-		let text = self.pasting.then(clipboard::take).flatten();
-		let Some(text) = text else {
+		let open = self.typed_field().is_some();
+		let Some(text) = self.pasting.poll(open) else {
 			return false;
 		};
-		self.pasting = false;
-		self.type_in(&text);
+		let code = Button::Room(Act::Code);
+		if self.input.focus() == Some(&code) {
+			// The whole code: it takes the place of what was typed.
+			self.online.desk.code = self.online_typed(&code, text);
+		} else {
+			self.type_in(&text);
+		}
 		true
 	}
 

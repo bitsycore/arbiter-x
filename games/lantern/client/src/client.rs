@@ -30,21 +30,6 @@ impl Client for Table {
 	// ============
 	//  A browser's page
 
-	#[cfg(target_arch = "wasm32")]
-	fn worker_ready(&mut self, on: bool) {
-		arbiter_x_play::thinker::post::ready(on);
-	}
-
-	#[cfg(target_arch = "wasm32")]
-	fn worker_asks(&mut self) -> Vec<String> {
-		arbiter_x_play::thinker::post::asks()
-	}
-
-	#[cfg(target_arch = "wasm32")]
-	fn worker_answered(&mut self, text: &str) -> bool {
-		arbiter_x_play::thinker::post::answered(text)
-	}
-
 	fn set_hosted(&mut self) {
 		self.online.hosted = true;
 	}
@@ -107,6 +92,10 @@ impl Client for Table {
 
 	// ============
 	//  Time
+
+	fn flush_saves(&self) {
+		self.games.flush();
+	}
 
 	fn tick(&mut self) -> bool {
 		let watched = self.watch_on() | self.poll_import() | self.poll_paste();

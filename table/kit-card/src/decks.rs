@@ -8,8 +8,6 @@ use arbiter_x_kit::widgets::Ui;
 use arbiter_x_kit::{theme, ui};
 use skia_safe::{Canvas, Color, Point, Rect};
 
-/// The strip right of what scrolls, for its bar.
-const BAR: f32 = 11.0;
 /// How far a card's badge hangs under it: a row just out of view still shows it.
 const HANGS: f32 = 24.0;
 /// The room after the last row of a grid.
@@ -34,7 +32,12 @@ pub fn gallery<H: Clone + PartialEq>(
 ) {
 	let grid = Grid::new(view.trim(0.0, lead, 0.0, 0.0), cell, gap);
 	let columns = grid.columns();
-	let port = Rect::from_ltrb(view.left, view.top, view.right + BAR, view.bottom);
+	let port = Rect::from_ltrb(
+		view.left,
+		view.top,
+		view.right + theme::BAR_STRIP,
+		view.bottom,
+	);
 	kit.scroll(hit, port, grid.height(count) + lead + TAIL, |_| {
 		let seen = kit.view();
 		let rows = rows_ahead(
@@ -110,7 +113,12 @@ pub fn deck<H: Clone + PartialEq, C>(
 	card: impl Fn(Rect, &C),
 ) {
 	let step = TILE_H + TILE_GAP;
-	let port = Rect::from_ltrb(area.left, area.top, area.right + BAR, area.bottom);
+	let port = Rect::from_ltrb(
+		area.left,
+		area.top,
+		area.right + theme::BAR_STRIP,
+		area.bottom,
+	);
 	let bold = |size, ink| Look::new(size, ink).bold();
 	let text = kit.text;
 	kit.scroll(hit, port, lines.len() as f32 * step - TILE_GAP, |_| {

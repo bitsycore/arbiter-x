@@ -148,6 +148,36 @@ pub mod clipboard {
 		}
 	}
 
+	/// A wait for the clipboard's text, for what asked for it: a field, a page that takes a
+	/// game in.
+	#[derive(Debug, Default)]
+	pub struct Wait(bool);
+
+	impl Wait {
+		/// Asks for the clipboard's text, which [`Wait::poll`] gives once it has come. What was
+		/// read for something else is dropped. False when only a paste brings it: it is waited
+		/// for all the same.
+		pub fn ask(&mut self) -> bool {
+			take();
+			self.0 = true;
+			request()
+		}
+
+		/// True from the time it was asked until it came, or what it is for was closed.
+		pub fn on(&self) -> bool {
+			self.0
+		}
+
+		/// The text, once it has come. `open`: what it is for is still there; when it is not,
+		/// the wait ends and the text goes nowhere.
+		pub fn poll(&mut self, open: bool) -> Option<String> {
+			self.0 &= open;
+			let text = self.0.then(take).flatten();
+			self.0 &= text.is_none();
+			text
+		}
+	}
+
 	/// Text that came from the clipboard or a paste.
 	pub fn pasted(text: String) {
 		READ.with(|read| *read.borrow_mut() = Some(text));
@@ -235,6 +265,30 @@ pub fn open_folder(dir: &std::path::Path) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
+	use super::clipboard::{Wait, pasted};
+
+	/// The clipboard's text goes to what asked for it, once, and nowhere when that was closed.
+	#[test]
+	fn a_text_awaited_goes_to_what_asked_for_it() {
+		let mut wait = Wait::default();
+		pasted("before".into());
+		assert_eq!(wait.poll(true), None, "nothing was asked");
+		let ask = |wait: &mut Wait, text: &str| {
+			wait.ask();
+			pasted(text.into());
+		};
+		ask(&mut wait, "a code");
+		assert!(wait.on());
+		assert_eq!(wait.poll(true).as_deref(), Some("a code"));
+		assert!(!wait.on() && wait.poll(true).is_none());
+		ask(&mut wait, "too late");
+		assert_eq!(wait.poll(false), None);
+		assert!(!wait.on());
+		assert_eq!(wait.poll(true), None, "the field is open again");
+		wait.ask();
+		assert_ne!(wait.poll(true).as_deref(), Some("too late"));
+	}
+
 	/// A time zone is at most 14 hours from UTC and a whole number of minutes; a date too far
 	/// to be one is no error.
 	#[test]

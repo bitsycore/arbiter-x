@@ -212,19 +212,6 @@ pub trait Client {
 	fn art_decoded(&mut self, _ticket: u32, _size: (u32, u32), _pixels: Option<Vec<u8>>) -> bool {
 		false
 	}
-	/// The page's worker (a second thread, where a browser's bots think) is ready, or gone.
-	#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-	fn worker_ready(&mut self, _on: bool) {}
-	/// What the game asks of the page's worker now: texts to hand it, each once.
-	#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-	fn worker_asks(&mut self) -> Vec<String> {
-		Vec::new()
-	}
-	/// What the worker answered. True when the game took it.
-	#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
-	fn worker_answered(&mut self, _text: &str) -> bool {
-		false
-	}
 	/// The page is on a public site, with no relay beside it: games on the local network
 	/// are not offered.
 	#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]

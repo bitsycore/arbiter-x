@@ -14,11 +14,11 @@ use arbiter_x_kit::{theme, ui};
 use arbiter_x_kit_card::chat::{self, Hits};
 use arbiter_x_kit_card::rooms;
 use arbiter_x_play::chat::LINE_MAX;
-use arbiter_x_play::meeting::relay::{
-	self, PROTOCOL, SERVER_MAX, clean_code, room_name, room_pass,
-};
+use arbiter_x_play::meeting::relay::{self, SERVER_MAX};
 use arbiter_x_play::meeting::{At, NAME_MAX, player_id};
-use arbiter_x_play::rooms::{Act, Desk, Does, Focus, ServerAct, ServerEdit, server_typed};
+use arbiter_x_play::rooms::{
+	Act, Desk, Does, Focus, ServerAct, ServerEdit, server_line, server_typed,
+};
 use arbiter_x_play::words::{plain, sentence};
 use arbiter_x_play_lantern::online::{Agreed, Lobby, Meeting, Side, Stage, Step};
 use arbiter_x_play_lantern::session::Heard;
@@ -75,8 +75,6 @@ pub struct Online {
 	meeting: Option<Meeting>,
 	/// The game opened is a saved one: who comes takes its other seat.
 	inviting: bool,
-	/// The clipboard's text is awaited.
-	wanted: bool,
 	pub chat_open: bool,
 	chat_line: String,
 }
@@ -257,8 +255,7 @@ impl Table {
 	/// The clipboard's text goes into `field` when it comes.
 	fn wants_paste(&mut self, field: Button) {
 		self.input.set_focus(field, Kind::Field);
-		self.online.wanted = true;
-		if !platform::clipboard::request() {
+		if !self.paste_in() {
 			self.input.toast("Paste with Ctrl+V");
 		}
 	}
@@ -306,25 +303,7 @@ impl Table {
 		}
 		let server = self.server();
 		let listed = self.online.desk.tick(|| server);
-		listed | self.meeting_step(Meeting::tick) | self.poll_code()
-	}
-
-	/// The clipboard's text came for the code or the server's address, if it was awaited.
-	pub(crate) fn poll_code(&mut self) -> bool {
-		if !self.online.wanted {
-			return false;
-		}
-		let Some(text) = platform::clipboard::take() else {
-			return false;
-		};
-		self.online.wanted = false;
-		if self.input.focus() == Some(&hit(Act::Code)) {
-			// The whole code: it takes the place of what was typed.
-			self.online.desk.code = clean_code(&text, self.online.desk.net.code_len());
-		} else {
-			self.type_in(&text);
-		}
-		true
+		listed | self.meeting_step(Meeting::tick)
 	}
 
 	fn meeting_step(&mut self, ask: impl FnOnce(&mut Meeting, Side) -> Step) -> bool {
@@ -530,13 +509,16 @@ impl Table {
 	/// The text of a field of these pages, and what it takes.
 	pub(crate) fn online_field(&mut self, field: &Button) -> Option<(&mut String, Rule)> {
 		let online = &mut self.online;
-		let desk = &mut online.desk;
 		Some(match field {
-			Button::Room(Act::Code) => (&mut desk.code, Rule::code(desk.net.code_len())),
-			Button::Room(Act::Name) => (&mut desk.name, Rule::up_to(relay::ROOM_NAME_MAX)),
-			Button::Room(Act::Pass) => (&mut desk.pass, Rule::up_to(relay::ROOM_PASS_MAX)),
-			Button::Room(Act::Line) => (&mut desk.line, Rule::up_to(LINE_MAX)),
 			Button::Room(Act::Nickname) => (&mut online.name, Rule::up_to(NAME_MAX)),
+			Button::Room(act) => {
+				let most = online.desk.most(act);
+				let rule = match act {
+					Act::Code => Rule::code(most),
+					_ => Rule::up_to(most),
+				};
+				(online.desk.field(act)?, rule)
+			}
 			Button::Server(ServerAct::Text) => {
 				let edit = online.server_edit.as_mut().filter(|edit| edit.agreed)?;
 				(&mut edit.text, Rule::up_to(SERVER_MAX))
@@ -549,11 +531,9 @@ impl Table {
 	/// What was typed in one of them, as the field takes it.
 	pub(crate) fn online_typed(&self, field: &Button, text: String) -> String {
 		match field {
-			Button::Room(Act::Code) => clean_code(&text, self.online.desk.net.code_len()),
-			Button::Room(Act::Name) => room_name(&text),
-			Button::Room(Act::Pass) => room_pass(&text),
-			Button::Room(Act::Line) | Button::Said(Said::Line) => plain(&text, LINE_MAX),
 			Button::Room(Act::Nickname) => plain(&text, NAME_MAX),
+			Button::Room(act) => self.online.desk.cleaned(act, &text),
+			Button::Said(Said::Line) => plain(&text, LINE_MAX),
 			Button::Server(_) => server_typed(&text, ""),
 			_ => text,
 		}
@@ -652,13 +632,10 @@ impl Table {
 
 	/// The words of the settings' row about the server.
 	pub(crate) fn server_help(&self) -> String {
-		match self.settings().server_address() {
-			Some(address) if !self.online.server.is_empty() => {
-				format!("Online games meet on {address} (relay protocol {PROTOCOL}).")
-			}
-			Some(_) => format!("Online games meet on AxRelay (protocol {PROTOCOL})."),
-			None => "Where online games meet. None is set yet.".into(),
-		}
+		server_line(
+			self.settings().server_address(),
+			!self.online.server.is_empty(),
+		)
 	}
 
 	/// The chat, over the table.

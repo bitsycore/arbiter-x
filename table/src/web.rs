@@ -6,6 +6,7 @@
 //! Packs come from the page as bytes (fetched from the local server or picked by the player):
 //! no game's data is compiled into the module.
 
+use arbiter_x_play::thinker::post;
 use skia_safe::{AlphaType, ColorType, ImageInfo, Surface, surfaces};
 use wasm_bindgen::prelude::*;
 
@@ -147,18 +148,17 @@ impl WebApp {
 
 	/// The page's worker is ready to think for the bots (`BotWorker`), or it is gone.
 	pub fn bot_worker(&mut self, on: bool) {
-		crate::games::told(|told| told.worker = on);
-		self.app.worker_ready(on);
+		post::ready(on);
 	}
 
 	/// The questions to post to the page's worker, each once.
 	pub fn bot_asks(&mut self) -> Vec<String> {
-		self.app.worker_asks()
+		post::asks()
 	}
 
 	/// What the page's worker answered.
 	pub fn bot_answered(&mut self, text: &str) {
-		if self.app.worker_answered(text) {
+		if post::answered(text) {
 			self.dirty = true;
 		}
 	}
