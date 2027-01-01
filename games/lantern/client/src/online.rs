@@ -206,7 +206,7 @@ impl Table {
 	/// A click on what finds the other player, a dialog of the rooms or the waiting room.
 	pub(crate) fn act_room(&mut self, act: &Act) {
 		let other = self.lobby().is_some_and(|lobby| lobby.other.is_some());
-		// Both players draw from the same piles: there is no deck to choose.
+		// The cards are dealt: there is no deck to choose.
 		let (does, focus) = (self.online.desk).act(act, true, other, &self.online.name);
 		match focus {
 			Focus::As => {}

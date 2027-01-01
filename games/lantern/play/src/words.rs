@@ -61,14 +61,6 @@ fn target(session: &Session, target: Target) -> &str {
 	}
 }
 
-fn cards(count: u8) -> String {
-	if count == 1 {
-		"a card".into()
-	} else {
-		format!("{count} cards")
-	}
-}
-
 /// What the player is asked, in a few words.
 pub fn question(session: &Session) -> String {
 	let Some((player, decision)) = session.asked() else {
@@ -84,7 +76,6 @@ pub fn question(session: &Session) -> String {
 	}
 	match decision {
 		Decision::Turn => "Your turn".into(),
-		Decision::Draw { left } => format!("Draw {}: from which pile?", cards(*left)),
 	}
 }
 
@@ -100,12 +91,9 @@ pub fn why_not(session: &Session, id: ObjectId) -> Option<String> {
 	if unit.is_none() && !seat.hand.iter().any(|held| held.id == id) {
 		return None;
 	}
-	let (player, decision) = session.asked()?;
+	let (player, _) = session.asked()?;
 	if player != me {
 		return Some(format!("Not now: it is {}'s turn", whom(session, player)));
-	}
-	if matches!(decision, Decision::Draw { .. }) {
-		return Some("Draw a card first".into());
 	}
 	let Some(unit) = unit else {
 		return session.rules().why_not(state, me, id).map(str::to_string);
@@ -122,7 +110,6 @@ pub fn why_not(session: &Session, id: ObjectId) -> Option<String> {
 /// An answer as a button or a list of the game's choices says it.
 pub fn choice(session: &Session, choice: Choice) -> String {
 	match choice {
-		Choice::Draw { from } => format!("Draw from {}", from.name()),
 		Choice::Play { card, target: None } => format!("Play {}", piece(session, card)),
 		Choice::Play {
 			card,
@@ -222,14 +209,17 @@ fn event(session: &Session, event: &Event) -> Option<Line> {
 		Event::Drew {
 			player,
 			card: Some(held),
-			..
 		} => (
 			Weight::Note,
 			format!("{} drew {}", who(session, player), card(held)),
 		),
-		Event::Drew { player, from, .. } => (
+		Event::Drew { player, .. } => (
 			Weight::Note,
-			format!("{} drew from {}", who(session, player), from.name()),
+			format!("{} drew a card", who(session, player)),
+		),
+		Event::Rallied { player } => (
+			Weight::Note,
+			format!("{} got 1 more Energy: fewer units", who(session, player)),
 		),
 		Event::Played {
 			player,

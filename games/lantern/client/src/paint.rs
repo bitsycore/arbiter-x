@@ -2,7 +2,7 @@
 //! are in `panels`.
 
 use arbiter_x_kernel::{ObjectId, PlayerId};
-use arbiter_x_kernel_lantern::cards::{Kind, Tier};
+use arbiter_x_kernel_lantern::cards::Kind;
 use arbiter_x_kernel_lantern::{Choice, Held, Lit, Seat, State, Target, Unit};
 use arbiter_x_kit::draw::{fade, fill, mix, round, rounded, shape, stroke, with_alpha};
 use arbiter_x_kit::text::Look;
@@ -127,7 +127,7 @@ impl Table {
 		let field = self.field(player);
 		let color = self.side(player);
 		let frame = rounded(field, 14.0);
-		// A rug before the fire.
+		// A rug under the cards.
 		shape(
 			canvas,
 			frame,
@@ -151,7 +151,7 @@ impl Table {
 		}
 	}
 
-	/// The discard pile, the two piles and the place of the Lantern. The Lantern itself is a
+	/// The discard pile, the pile and the place of the Lantern. The Lantern itself is a
 	/// card of the table.
 	fn draw_slots(&self, canvas: &Canvas, seat: &Seat, player: PlayerId) {
 		let slots = self.slots(player);
@@ -197,24 +197,15 @@ impl Table {
 		};
 		self.name(canvas, slots.discard, &name);
 		// ============
-		//  The piles
-		for tier in Tier::ALL {
-			let (rect, left) = (slots.pile(tier), seat.piles[tier.index()].len());
-			let hit = Hit::Pile(player, tier);
-			self.hits.add(rect, hit);
-			let look = Shown {
-				act: self.acts(hit),
-				hover: self.hover == Some(hit),
-				picked: false,
-			};
-			let back = |canvas: &Canvas, rect: Rect| self.faces.back(canvas, rect, tier, look);
-			if piles::stack(canvas, rect, left, (3.0, 3.0), back) {
-				self.count(canvas, rect, &left.to_string());
-			} else {
-				piles::empty(canvas, rect, radius);
-			}
-			self.name(canvas, rect, tier.name());
+		//  The pile
+		let (rect, left) = (slots.pile, seat.pile.len());
+		let back = |canvas: &Canvas, rect: Rect| self.faces.back(canvas, rect, Shown::default());
+		if piles::stack(canvas, rect, left, (3.0, 3.0), back) {
+			self.count(canvas, rect, &left.to_string());
+		} else {
+			piles::empty(canvas, rect, radius);
 		}
+		self.name(canvas, rect, "Pile");
 	}
 
 	/// A number at the foot of a pile.
@@ -394,8 +385,7 @@ impl Table {
 		if player != self.me() {
 			let there = seat.hand.iter();
 			for held in there.filter(|held| !self.stage.waiting(Spot::Card(held.id))) {
-				let tier = self.library.card(held.kind).tier;
-				(self.faces).back(canvas, rect_of(held.id), tier, Shown::default());
+				(self.faces).back(canvas, rect_of(held.id), Shown::default());
 			}
 			return;
 		}

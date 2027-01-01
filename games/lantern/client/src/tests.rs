@@ -122,13 +122,7 @@ impl Table {
 	fn offers(&mut self, choice: Choice, drag: bool, size: (i32, i32)) {
 		self.drawn_at(size);
 		let Some(id) = subject(choice) else {
-			// A pile is drawn from by a click on it, or by its button.
-			if let (Choice::Draw { from }, true) = (choice, drag) {
-				let pile = self.hits.rect_of(&Hit::Pile(self.me(), from));
-				self.tap(pile.expect("a pile").center());
-			} else {
-				self.press_at(Button::Answer(choice), size);
-			}
+			self.press_at(Button::Answer(choice), size);
 			return;
 		};
 		let (from, to) = (self.edge(Hit::Piece(id)), self.goal(choice));
@@ -398,8 +392,7 @@ fn the_table_draws_in_every_window() {
 			}
 			for player in [ME, BOT] {
 				let (slots, field) = (table.slots(player), table.field(player));
-				let [low, high] = slots.piles;
-				for slot in [slots.lantern, slots.discard, low, high] {
+				for slot in [slots.lantern, slots.discard, slots.pile] {
 					assert!(center.contains(slot), "{slot:?} of {size:?}");
 					assert!(!Rect::intersects(&slot, field), "{size:?}");
 				}

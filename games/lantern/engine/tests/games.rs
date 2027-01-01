@@ -8,7 +8,6 @@ use arbiter_x_kernel_lantern::bot::{EASY, HARD, bot};
 use arbiter_x_kernel_lantern::cards::{Kind, MOST, SHARE, Tier};
 use arbiter_x_kernel_lantern::{
 	Choice, Decision, End, Event, Held, LIFE, LanternDuel, Lit, Setup, State, Target, Unit, View,
-	other,
 };
 
 type Seats = Vec<Box<dyn Decider<LanternDuel>>>;
@@ -94,12 +93,10 @@ fn a_view_hides_the_other_hand() {
 	);
 	let drew = Event::Drew {
 		player: PlayerId(0),
-		from: Tier::Low,
 		card: engine.state().seat(PlayerId(0)).hand.first().copied(),
 	};
 	let hidden = Event::Drew {
 		player: PlayerId(0),
-		from: Tier::Low,
 		card: None,
 	};
 	assert_eq!(
@@ -116,27 +113,24 @@ fn a_view_hides_the_other_hand() {
 // MARK: The deal
 // ==================
 
-/// Every game deals both pools whole: 20 cards of each to each player, never three of one.
+/// Every game deals both pools whole: 20 cards of each to each player, never three of one, in
+/// one shuffled pile.
 #[test]
 fn the_pools_are_split_between_the_players() {
 	let rules = LanternDuel::here();
-	let (mut firsts, mut ones) = ([0; 2], [0; 2]);
+	let (mut firsts, mut ones, mut low_tops) = ([0; 2], [0; 2], 0);
 	for seed in 0..200 {
 		let engine = game(seed);
 		let state = engine.state();
 		assert_eq!(rules.validate(state), vec![], "seed {seed}");
 		firsts[state.turn.index()] += 1;
 		for (index, seat) in state.seats.iter().enumerate() {
-			let hand = Tier::ALL.map(|tier| {
-				(seat.hand.iter())
-					.filter(|held| rules.card(held.kind).tier == tier)
-					.count()
-			});
 			let first = state.turn.index() == index;
-			assert_eq!(hand, if first { [2, 2] } else { [4, 1] });
-			for tier in Tier::ALL {
-				assert_eq!(seat.piles[tier.index()].len() + hand[tier.index()], SHARE);
-			}
+			assert_eq!(seat.hand.len(), if first { 4 } else { 5 });
+			assert_eq!(seat.pile.len() + seat.hand.len(), 2 * SHARE);
+			let top = &seat.pile[seat.pile.len() - SHARE..];
+			let low = |held: &&Held| rules.card(held.kind).tier == Tier::Low;
+			low_tops += top.iter().filter(low).count();
 			ones[index] += seat
 				.cards()
 				.filter(|held| rules.card(held.kind).copies == 1)
@@ -151,6 +145,9 @@ fn the_pools_are_split_between_the_players() {
 		ones.iter().all(|count| *count > 120),
 		"the lone cards go to either: {ones:?}"
 	);
+	// The two pools are mixed all along a pile: half of its top half is Low End.
+	let share = low_tops as f64 / (400 * SHARE) as f64;
+	assert!((0.47..0.53).contains(&share), "{share}");
 }
 
 /// What a player imagines is a deal the rules may have made, all along a game, and not the
@@ -256,11 +253,7 @@ fn stand(state: &mut State, player: PlayerId, kind: &str) -> ObjectId {
 }
 
 fn legal(state: &State, player: PlayerId) -> Vec<Choice> {
-	let decision = match state.draws {
-		0 => Decision::Turn,
-		left => Decision::Draw { left },
-	};
-	LanternDuel::here().legal_choices(state, player, &decision)
+	LanternDuel::here().legal_choices(state, player, &Decision::Turn)
 }
 
 fn plays(state: &State, player: PlayerId, card: ObjectId) -> Vec<Option<Target>> {
@@ -299,63 +292,39 @@ fn answer(state: &mut State, rng: &mut GameRng, player: PlayerId, choice: Choice
 /// The turn ends and the next player draws its card.
 fn pass(state: &mut State, rng: &mut GameRng) -> Vec<Event> {
 	let player = state.turn;
-	let events = answer(state, rng, player, Choice::EndTurn);
-	if state.over.is_none() && state.draws > 0 {
-		let from = Tier::Low;
-		answer(state, rng, other(player), Choice::Draw { from });
-	}
-	events
+	answer(state, rng, player, Choice::EndTurn)
 }
 
 const fn play(card: ObjectId, target: Option<Target>) -> Choice {
 	Choice::Play { card, target }
 }
 
+/// A player draws the top card of its pile as its turn starts, and what its cards say.
 #[test]
-fn a_card_is_drawn_from_the_pile_its_player_chooses() {
+fn cards_are_drawn_from_the_top() {
 	let (mut state, mut rng) = duel();
-	answer(&mut state, &mut rng, P1, Choice::EndTurn);
-	let draws = Tier::ALL.map(|from| Choice::Draw { from });
-	assert_eq!((state.turn, legal(&state, P2)), (P2, draws.to_vec()));
-	let card = state.seats[1].hand[0].id;
-	let rules = LanternDuel::here();
-	assert_eq!(rules.why_not(&state, P2, card), Some("Draw a card first"));
-	let top = state.seats[1].piles[1].last().copied();
-	let events = answer(&mut state, &mut rng, P2, Choice::Draw { from: Tier::High });
-	assert_eq!(
-		events,
-		vec![Event::Drew {
-			player: P2,
-			from: Tier::High,
-			card: top
-		}]
-	);
-	assert_eq!((state.seats[1].hand.last().copied(), state.draws), (top, 0));
-	// A card that draws two asks twice.
-	state.seats[1].energy = 7;
+	let top = state.seats[1].pile.last().copied();
+	let events = pass(&mut state, &mut rng);
+	let drew = Event::Drew {
+		player: P2,
+		card: top,
+	};
+	assert_eq!(events.last(), Some(&drew));
+	assert_eq!(state.seats[1].hand.last().copied(), top);
 	let insight = give(&mut state, P2, "insight");
+	state.seats[1].energy = 1;
+	let (hand, pile) = (state.seats[1].hand.len(), state.seats[1].pile.len());
 	answer(&mut state, &mut rng, P2, play(insight, None));
-	assert_eq!(state.draws, 2);
-	answer(&mut state, &mut rng, P2, draws[0]);
-	assert_eq!((state.draws, legal(&state, P2).len()), (1, 2));
+	assert_eq!(state.seats[1].hand.len(), hand + 1);
+	assert_eq!(state.seats[1].pile.len(), pile - 2);
 }
 
-/// An empty pile leaves no choice; with both empty, a player who must draw loses.
 #[test]
 fn a_player_with_no_card_left_to_draw_loses() {
 	let (mut state, mut rng) = duel();
-	state.seats[1].piles[0].clear();
-	state.seats[1].piles[1].truncate(1);
-	let events = answer(&mut state, &mut rng, P1, Choice::EndTurn);
-	assert!(matches!(
-		events.last(),
-		Some(Event::Drew {
-			player: P2,
-			from: Tier::High,
-			..
-		})
-	));
-	assert_eq!((state.draws, state.over), (0, None));
+	state.seats[1].pile.truncate(1);
+	pass(&mut state, &mut rng);
+	assert_eq!((state.seats[1].pile.len(), state.over), (0, None));
 	pass(&mut state, &mut rng);
 	let events = pass(&mut state, &mut rng);
 	assert_eq!(
@@ -365,6 +334,63 @@ fn a_player_with_no_card_left_to_draw_loses() {
 			how: End::NoCards
 		})
 	);
+}
+
+/// Damage stays through the other player's turn, then goes as its player's turn starts.
+#[test]
+fn a_unit_heals_as_its_players_turn_starts() {
+	let (mut state, mut rng) = duel();
+	stand(&mut state, P1, "giant");
+	stand(&mut state, P2, "giant");
+	for seat in &mut state.seats {
+		seat.field[0].damage = 3;
+	}
+	pass(&mut state, &mut rng);
+	let damage = |state: &State| [0, 1].map(|seat| state.seats[seat].field[0].damage);
+	assert_eq!(damage(&state), [3, 0]);
+	pass(&mut state, &mut rng);
+	assert_eq!(damage(&state), [0, 0]);
+}
+
+/// A player with fewer units as its turn starts has 1 more Energy, for that turn.
+#[test]
+fn a_player_with_fewer_units_has_more_energy() {
+	let (mut state, mut rng) = duel();
+	let rallied =
+		|events: &[Event]| (events.iter()).any(|event| matches!(event, Event::Rallied { .. }));
+	assert!(!rallied(&pass(&mut state, &mut rng)), "as many units");
+	stand(&mut state, P2, "scout");
+	assert!(rallied(&pass(&mut state, &mut rng)));
+	assert_eq!((state.seat(P1).energy, state.seat(P1).energy_max), (8, 7));
+	// Not the player who has more.
+	assert!(!rallied(&pass(&mut state, &mut rng)));
+	assert_eq!(state.seat(P2).energy, 7);
+	stand(&mut state, P1, "scout");
+	assert!(!rallied(&pass(&mut state, &mut rng)));
+	assert_eq!(state.seat(P1).energy, 7);
+}
+
+/// A Shield that breaks gives its player a card; with an empty pile it gives none.
+#[test]
+fn a_broken_shield_gives_a_card() {
+	let (mut state, mut rng) = duel();
+	let riders = ["rider", "rider"].map(|kind| stand(&mut state, P1, kind));
+	let hit = |unit| Choice::Attack {
+		unit,
+		target: Target::Player(P2),
+	};
+	let hand = state.seat(P2).hand.len();
+	answer(&mut state, &mut rng, P1, hit(riders[0]));
+	assert_eq!(state.seat(P2).hand.len(), hand + 1);
+	// The same Shield still holds: one card only.
+	answer(&mut state, &mut rng, P1, hit(riders[1]));
+	assert_eq!(state.seat(P2).hand.len(), hand + 1);
+	pass(&mut state, &mut rng);
+	pass(&mut state, &mut rng);
+	state.seats[1].pile.clear();
+	let hand = state.seat(P2).hand.len();
+	answer(&mut state, &mut rng, P1, hit(riders[0]));
+	assert_eq!((state.seat(P2).hand.len(), state.over), (hand, None));
 }
 
 #[test]
@@ -425,7 +451,7 @@ fn a_sacrifice_takes_from_the_energy_maximum() {
 	let (mut state, mut rng) = duel();
 	let warden = give(&mut state, P1, "warden");
 	answer(&mut state, &mut rng, P1, play(warden, None));
-	assert_eq!((state.seat(P1).energy, state.seat(P1).energy_max), (3, 6));
+	assert_eq!((state.seat(P1).energy, state.seat(P1).energy_max), (4, 6));
 	// It grows back one a turn.
 	pass(&mut state, &mut rng);
 	pass(&mut state, &mut rng);
@@ -493,6 +519,7 @@ fn a_spell_needs_what_it_reaches() {
 	assert_eq!(plays(&state, P1, snuff), vec![aimed]);
 	answer(&mut state, &mut rng, P1, play(snuff, aimed));
 	assert!(state.seat(P2).field.is_empty());
+	state.seats[0].energy = 3;
 	assert_eq!(
 		rules.why_not(&state, P1, wildfire),
 		Some("Not enough Energy")
@@ -522,7 +549,7 @@ fn a_gear_is_carried_until_its_unit_dies() {
 	let unit = state.seat(P1).field[0];
 	assert_eq!(
 		(rules.strength(&unit, None), rules.has_guard(&unit)),
-		(4, true)
+		(3, true)
 	);
 	assert_eq!(attacks(&state, P1, scout), vec![]);
 	// Another takes its place; this one is Swift, so its unit may attack at once, and once.
@@ -536,7 +563,7 @@ fn a_gear_is_carried_until_its_unit_dies() {
 	let unit = state.seat(P1).field[0];
 	assert_eq!(
 		(rules.strength(&unit, None), rules.has_guard(&unit)),
-		(6, false)
+		(4, false)
 	);
 	let hit = Choice::Attack {
 		unit: scout,
@@ -549,8 +576,8 @@ fn a_gear_is_carried_until_its_unit_dies() {
 	answer(&mut state, &mut rng, P1, play(again, carrier));
 	assert_eq!(attacks(&state, P1, scout), vec![], "it has attacked");
 	// Both are discarded when the unit dies.
-	state.seats[0].field[0].damage = 5;
 	pass(&mut state, &mut rng);
+	state.seats[0].field[0].damage = 3;
 	let spark = give(&mut state, P2, "spark");
 	state.seats[1].energy = 7;
 	answer(&mut state, &mut rng, P2, play(spark, carrier));
@@ -569,10 +596,10 @@ fn a_lantern_burns_for_its_turns() {
 	// It does nothing yet, then its effect at the start of each of its player's turns.
 	assert_eq!(state.seat(P1).life, 1);
 	let turns = [
-		(5, Some(2), false),
-		(9, Some(1), false),
-		(LIFE, None, true),
-		(LIFE, None, false),
+		(4, Some(2), false),
+		(7, Some(1), false),
+		(10, None, true),
+		(10, None, false),
 	];
 	for (life, left, out) in turns {
 		pass(&mut state, &mut rng);
@@ -599,29 +626,30 @@ fn a_lantern_burns_for_its_turns() {
 	);
 	// The Study Lantern gives one more card to draw.
 	pass(&mut state, &mut rng);
-	answer(&mut state, &mut rng, P2, Choice::EndTurn);
-	assert_eq!(state.draws, 2);
+	let hand = state.seat(P1).hand.len();
+	pass(&mut state, &mut rng);
+	assert_eq!(state.seat(P1).hand.len(), hand + 2);
 }
 
-/// The War Lantern's strength counts at once and for its turns; a unit hurt past its own
-/// strength dies as it goes out.
+/// The War Lantern's strength counts at once and until it goes out.
 #[test]
 fn a_lantern_strengthens_its_players_units() {
 	let (mut state, mut rng) = duel();
 	let rules = LanternDuel::here();
-	let scout = stand(&mut state, P1, "scout");
+	stand(&mut state, P1, "scout");
 	let war = give(&mut state, P1, "war");
 	answer(&mut state, &mut rng, P1, play(war, None));
-	let seat = state.seat(P1);
-	assert_eq!(rules.strength(&seat.field[0], seat.lantern), 4);
-	state.seats[0].field[0].damage = 3;
-	for _ in 0..4 {
+	let strength = |state: &State| {
+		let seat = state.seat(P1);
+		rules.strength(&seat.field[0], seat.lantern)
+	};
+	assert_eq!(strength(&state), 3);
+	// Hurt past its own strength, it lives by the Lantern, and has healed when that goes out.
+	for turn in 1..=3 {
 		pass(&mut state, &mut rng);
+		state.seats[0].field[0].damage = 2;
+		pass(&mut state, &mut rng);
+		assert_eq!(strength(&state), if turn < 3 { 3 } else { 2 });
 	}
-	assert_eq!(state.seat(P1).field[0].card.id, scout);
-	pass(&mut state, &mut rng);
-	let events = pass(&mut state, &mut rng);
-	assert!(
-		(events.iter()).any(|event| matches!(event, Event::Died { card, .. } if card.id == scout))
-	);
+	assert_eq!(state.seat(P1).field.len(), 1);
 }

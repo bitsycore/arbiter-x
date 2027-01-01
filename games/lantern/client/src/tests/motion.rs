@@ -211,7 +211,7 @@ fn what_happens_is_seen_and_lands() {
 			}
 			seen.extend(now);
 		};
-		for _ in 0..200 {
+		for turn in 0..200 {
 			table.bot_moves(&mut look);
 			if table.session().over() {
 				break;
@@ -226,10 +226,13 @@ fn what_happens_is_seen_and_lands() {
 			for player in [ME, BOT] {
 				assert_eq!(table.arriving(table.slots(player).discard), 0);
 			}
+			if turn == 20 {
+				table.act(Button::Undo);
+				assert_eq!(table.stage.fx.iter().count(), 0, "going back plays nothing");
+				assert!(table.reveal.is_none());
+				table.lands();
+			}
 		}
-		table.act(Button::Undo);
-		assert_eq!(table.stage.fx.iter().count(), 0, "going back plays nothing");
-		assert!(table.reveal.is_none());
 	}
 	let kill = Effect::<()>::Kill(()).name();
 	for name in [kill, "fly", "damage"] {

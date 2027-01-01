@@ -21,10 +21,10 @@ fn what_holds_is_silent() {
 	let mut game = game();
 	game.apply(PlayerId(0), Choice::EndTurn).expect("legal");
 	let expect = expect(json!({
-		"state": { "seats.0.life": 12, "seats.1.hand.@len": 5, "over": null, "engine.journal_len": 1 },
-		"views": { "P1": { "seats.1.hand.0.kind": null }, "spectator": { "number": 2, "draws": 1 } },
+		"state": { "seats.0.life": 12, "seats.1.hand.@len": 6, "over": null, "engine.journal_len": 1 },
+		"views": { "P1": { "seats.1.hand.0.kind": null }, "spectator": { "number": 2 } },
 		"winner": "none",
-		"decision": { "player": "P2", "kind": "draw" },
+		"decision": { "player": "P2", "kind": "turn" },
 	}));
 	assert_eq!(unmet(&game, &expect, "end"), Vec::<String>::new());
 }

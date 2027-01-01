@@ -3,8 +3,10 @@
 //! [GAMES] [easy|hard]`. What it prints is for that work, never for players.
 //!
 //! For each card: how often the player who played it won, and how often it was played of
-//! the times it was drawn.
+//! the times it was drawn. And how much a lead on the field decides: how often the player with
+//! the stronger units as a turn starts goes on to win.
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use arbiter_x_kernel::bot::{play_watched, run_jobs};
@@ -18,6 +20,10 @@ use arbiter_x_kernel_lantern::{Choice, Held, LanternDuel, Setup};
 struct Played {
 	first_won: bool,
 	turns: u32,
+	/// As each turn starts: its number, and whether the player whose units are stronger won.
+	leads: Vec<(u32, bool)>,
+	/// The strongest unit seen.
+	strongest: u8,
 	drawn: Vec<(Kind, bool)>,
 	played: Vec<(Kind, bool)>,
 }
@@ -48,7 +54,24 @@ fn main() {
 				Box::new(bot(&rules, level, seed + games)),
 			];
 			let mut played = Vec::new();
+			let (mut leads, mut strongest) = (BTreeMap::new(), 0);
 			let result = play_watched(&mut engine, &mut seats, 5_000, 0, &mut |asked| {
+				let state = asked.engine.state();
+				let sides = [0, 1].map(|index| {
+					let seat = &state.seats[index];
+					let strengths = seat
+						.field
+						.iter()
+						.map(|unit| rules.strength(unit, seat.lantern));
+					strongest = strengths.clone().max().unwrap_or(0).max(strongest);
+					strengths.map(u32::from).sum::<u32>()
+				});
+				let ahead = match sides[0].cmp(&sides[1]) {
+					Ordering::Greater => Some(PlayerId(0)),
+					Ordering::Equal => None,
+					Ordering::Less => Some(PlayerId(1)),
+				};
+				leads.entry(state.number).or_insert(ahead);
 				if let Choice::Play { card, .. } = asked.choice() {
 					let seat = asked.engine.state().seat(asked.player);
 					let held = seat.hand.iter().find(|held| held.id == *card);
@@ -56,11 +79,11 @@ fn main() {
 				}
 			})
 			.expect("a legal game");
-			// Every card that left a pile was drawn.
+			// Every card that left its pile was drawn.
 			let mut drawn = Vec::new();
 			for player in [PlayerId(0), PlayerId(1)] {
 				let seat = engine.state().seat(player);
-				let left = |held: &Held| seat.piles.iter().flatten().any(|card| card == held);
+				let left = |held: &Held| seat.pile.contains(held);
 				let out = seat.cards().filter(|held| !left(held));
 				drawn.extend(out.map(|held| (held.kind, player)));
 			}
@@ -72,6 +95,10 @@ fn main() {
 			Played {
 				first_won: result.winner == Some(first),
 				turns: engine.state().number,
+				leads: (leads.into_iter())
+					.filter_map(|(turn, ahead)| Some((turn, result.winner == Some(ahead?))))
+					.collect(),
+				strongest,
 				drawn: won(drawn),
 				played: won(played),
 			}
@@ -92,6 +119,23 @@ fn main() {
 		at(5),
 		at(9)
 	);
+	for turn in [4, 6, 8, 10, 12, 16] {
+		let leads = results.iter().flat_map(|(_, game)| &game.leads);
+		let won: Vec<bool> = leads
+			.filter(|lead| lead.0 == turn)
+			.map(|lead| lead.1)
+			.collect();
+		println!(
+			"stronger field as turn {turn} starts: won {:.1}% of {}",
+			percent(won.iter().filter(|won| **won).count(), won.len()),
+			won.len()
+		);
+	}
+	let big = results
+		.iter()
+		.filter(|(_, game)| game.strongest >= 8)
+		.count();
+	println!("a unit of 8 or more: {:.1}% of games", percent(big, games));
 	// Of each kind: drawn, drawn by the winner, played, played by the winner.
 	let mut cards: BTreeMap<Kind, [usize; 4]> = BTreeMap::new();
 	for (_, game) in &results {

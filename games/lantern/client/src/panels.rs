@@ -2,7 +2,6 @@
 //! open discard pile, the log, the history, the pause menu, the end.
 
 use arbiter_x_kernel::PlayerId;
-use arbiter_x_kernel_lantern::cards::Tier;
 use arbiter_x_kernel_lantern::{Choice, Seat, State};
 use arbiter_x_kit::draw::{fill, mix, stroke, with_alpha};
 use arbiter_x_kit::layout::split_row;
@@ -19,12 +18,12 @@ use arbiter_x_table::platform::CAN_QUIT;
 use skia_safe::{Color, Contains, Point, Rect};
 
 use crate::card::Shown;
+use crate::emblem;
 use crate::kept::Keep;
 use crate::layout::TURN_H;
 use crate::pages::Page;
 use crate::table::{Button, Hit, Table};
 use crate::theme::{CARD_H, CARD_W, GOLD, RAIL_W, side, tall};
-use crate::{emblem, hearth};
 
 /// The Shields a player starts with, and the most Energy they have.
 const SHIELDS: u8 = 3;
@@ -107,7 +106,7 @@ impl Table {
 		self.draw_log(kit, session, view);
 
 		// ============
-		//  Right: the turn, the fire, what is asked
+		//  Right: the turn, what is asked
 		let rail = self.rail(true);
 		let head = Rect::from_xywh(rail.left, rail.top, rail.width(), theme::BUTTON_SMALL_H);
 		let menu = Rect::from_xywh(head.left, head.top, 72.0, head.height());
@@ -116,19 +115,11 @@ impl Table {
 		self.draw_history_buttons(kit, session, area);
 		let turn = Rect::from_xywh(rail.left, head.bottom + 14.0, rail.width(), TURN_H);
 		self.draw_turn(kit, state, turn);
-		let foot = self.draw_asked(
+		self.draw_asked(
 			kit,
 			session,
 			Rect::from_ltrb(rail.left, turn.bottom + 16.0, rail.right, rail.bottom),
 		);
-		// The fire at rest, in the room the question leaves.
-		let room = Rect::from_ltrb(rail.left, turn.bottom, rail.right, foot);
-		let wide = room.width();
-		let high = (wide * 0.92).min(room.height() - 40.0);
-		if high > 120.0 {
-			let fire = Rect::from_xywh(room.left, room.center_y() - high / 2.0, wide, high);
-			hearth::draw(kit.canvas, fire, hearth::AT_REST, 6);
-		}
 	}
 
 	/// The eye that brings back the cards the other player showed, when they were put away.
@@ -267,10 +258,11 @@ impl Table {
 		}
 	}
 
-	/// The Energy a player has, a disc each: spent ones are rings.
+	/// The Energy a player has, a disc each: spent ones are rings. One more than the maximum is
+	/// that of a player with fewer units.
 	fn draw_energy(&self, kit: &Ui<Button>, seat: &Seat, area: Rect) {
 		let radius = area.height() * 0.36;
-		for place in 0..seat.energy_max {
+		for place in 0..seat.energy_max.max(seat.energy) {
 			let x = area.left + radius + f32::from(place) * (2.0 * radius + 4.5);
 			let at = Point::new(x, area.center_y());
 			if place < seat.energy {
@@ -404,13 +396,6 @@ impl Table {
 			button("Cancel", ui::Style::Normal, Button::Unpick);
 			button("Confirm", ui::Style::Primary, Button::Confirm);
 			asked.words = self.said_of(session, choice);
-		} else if self.draws() {
-			for from in Tier::ALL {
-				let draw = Choice::Draw { from };
-				if self.legal.contains(&draw) {
-					button(from.name(), ui::Style::Primary, Button::Answer(draw));
-				}
-			}
 		} else if self.in_turn() {
 			let end = Button::Answer(Choice::EndTurn);
 			if self.ending {

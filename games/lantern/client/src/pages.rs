@@ -15,9 +15,9 @@ use arbiter_x_table::{design, games, platform};
 use skia_safe::{Canvas, Rect};
 
 use crate::card::Shown;
+use crate::setup;
 use crate::table::{Button, Open, Table};
 use crate::theme::tall;
-use crate::{hearth, setup};
 
 /// A page before the table.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -67,14 +67,14 @@ const PANEL_W: f32 = 900.0;
 /// The cards of the Cards page, and those of the menu.
 const GRID_W: f32 = 176.0;
 const GRID_NARROW_W: f32 = 116.0;
-const FAN_W: f32 = 178.0;
+const FAN_W: f32 = 236.0;
 /// The volume goes by steps of 5.
 const VOLUME_STEPS: f32 = 20.0;
 
 const WHAT: &str = "The example game of Arbiter X. Its rules, cards and drawings are its own.";
 
 impl Table {
-	/// Whether the pages are laid out for a narrow window: one column, no fire.
+	/// Whether the pages are laid out for a narrow window: one column, no cards beside it.
 	pub(crate) fn compact(&self) -> bool {
 		design::is_compact(self.width)
 	}
@@ -182,14 +182,14 @@ impl Table {
 		kit.finish();
 	}
 
-	/// The fire with a card of each type before it, and the column, whose inside is returned:
-	/// the whole of a narrow window, which shows no fire.
+	/// A card of each type, and the column, whose inside is returned:
+	/// the whole of a narrow window, which shows none.
 	pub(crate) fn draw_column(&self, kit: &Ui<Button>) -> Rect {
 		let page = Rect::from_wh(self.width, self.height);
 		if self.compact() {
 			return page.middle_strip((self.width - 40.0).min(COLUMN_W));
 		}
-		self.draw_fireside(kit.canvas, page.trim(COLUMN_W, 0.0, 0.0, 0.0));
+		self.draw_fan(kit.canvas, page.trim(COLUMN_W, 0.0, 0.0, 0.0));
 		let column = page.left_strip(COLUMN_W);
 		// The window can be taller than the page.
 		let ground = Rect::from_ltrb(
@@ -213,7 +213,7 @@ impl Table {
 		kit.text(title, "Lantern Duel", look);
 		let under = Rect::from_xywh(inside.left, top + 52.0, inside.width(), 30.0);
 		let look = Look::new(theme::TEXT_LEAD, theme::ink_muted()).display();
-		kit.text(under, "A small card game by the fire", look);
+		kit.text(under, "A small card game by lamplight", look);
 		ui::rule(kit.canvas, inside.left, top + 98.0, inside.width());
 
 		let mut top = top + if short { 124.0 } else { 150.0 };
@@ -270,29 +270,21 @@ impl Table {
 		kit.wrap(note, WHAT, &set);
 	}
 
-	/// The fireplace in the middle of `area`, and a card of each type fanned before it.
-	fn draw_fireside(&self, canvas: &Canvas, area: Rect) {
-		let scale = (area.height() / design::HEIGHT).min(area.width() / 800.0);
-		let (wide, high) = (620.0 * scale, 560.0 * scale);
-		let top = area.top + (area.height() - high) * 0.36;
-		let room = Rect::from_xywh(area.center_x() - wide / 2.0, top, wide, high);
-		let seconds = if self.still {
-			hearth::AT_REST
-		} else {
-			self.born.elapsed().as_secs_f32()
-		};
-		hearth::draw(canvas, room, seconds, 18);
+	/// A card of each type, fanned in the middle of `area`.
+	fn draw_fan(&self, canvas: &Canvas, area: Rect) {
+		let scale = (area.height() / design::HEIGHT).min(area.width() / 1040.0);
 		// The first card of each type: a face of each kind.
 		let list = self.library.rules.list();
 		let first = |is: Type| list.kinds().find(|kind| list.card(*kind).is == is);
 		let types = [Type::Unit, Type::Spell, Type::Gear, Type::Lantern];
 		let cards: Vec<Kind> = types.into_iter().filter_map(first).collect();
 		let width = FAN_W * scale;
+		let top = area.center_y() - tall(width) * 0.56;
 		for (place, kind) in cards.iter().enumerate() {
 			let from_middle = place as f32 - (cards.len() as f32 - 1.0) / 2.0;
 			let rect = Rect::from_xywh(
 				area.center_x() + from_middle * width * 1.02 - width / 2.0,
-				room.bottom - tall(width) * 0.5 + from_middle.abs() * width * 0.09,
+				top + from_middle.abs() * width * 0.09,
 				width,
 				tall(width),
 			);
@@ -307,7 +299,7 @@ impl Table {
 	// MARK: The cards
 	// ==================
 
-	/// Every card, those of one pile or of both, by type: a click shows one whole.
+	/// Every card, those of one pool or of both, by type: a click shows one whole.
 	fn draw_cards_page(&self, kit: &Ui<Button>) {
 		let page = Rect::from_wh(self.width, self.height);
 		kit.top_bar(page, "Cards", Button::Back);
@@ -315,7 +307,7 @@ impl Table {
 		let room = page.trim(side, 86.0, side, 0.0);
 		let track = room.top_strip(44.0).middle_strip(room.width().min(520.0));
 		let piles = [
-			("Both piles", None),
+			("All cards", None),
 			(Tier::Low.name(), Some(Tier::Low)),
 			(Tier::High.name(), Some(Tier::High)),
 		];

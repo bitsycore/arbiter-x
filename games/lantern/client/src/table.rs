@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use arbiter_x_kernel::{ObjectId, PlayerId};
 use arbiter_x_kernel_lantern::cards::{Kind, Tier};
-use arbiter_x_kernel_lantern::{Choice, Decision, Event, Target};
+use arbiter_x_kernel_lantern::{Choice, Event, Target};
 use arbiter_x_kit::hits::Hits;
 use arbiter_x_kit::input::Input;
 use arbiter_x_kit::text::Text;
@@ -61,7 +61,6 @@ pub enum Hit {
 	Piece(ObjectId),
 	/// A player: a target.
 	Plate(PlayerId),
-	Pile(PlayerId, Tier),
 	Discard(PlayerId),
 	/// A panel over the table: what is under it takes no press.
 	Cover,
@@ -245,8 +244,6 @@ pub struct Table {
 	/// Something moved at the last tick: its last frame is still owed.
 	pub(crate) moving: bool,
 	pub(crate) last_move: Instant,
-	/// When the table was made: the fire burns since.
-	pub(crate) born: Instant,
 	/// No waiting and no motion (screenshots, tests).
 	pub(crate) still: bool,
 
@@ -276,7 +273,7 @@ impl Drop for Table {
 pub fn subject(choice: Choice) -> Option<ObjectId> {
 	match choice {
 		Choice::Play { card: id, .. } | Choice::Attack { unit: id, .. } => Some(id),
-		Choice::Draw { .. } | Choice::EndTurn => None,
+		Choice::EndTurn => None,
 	}
 }
 
@@ -341,7 +338,6 @@ impl Table {
 			touch: false,
 			moving: false,
 			last_move: Instant::now(),
-			born: Instant::now(),
 			still: false,
 			quit: false,
 			leaving: false,
@@ -433,12 +429,6 @@ impl Table {
 	/// The player has to say what their turn does.
 	pub(crate) fn in_turn(&self) -> bool {
 		self.legal.contains(&Choice::EndTurn)
-	}
-
-	/// The player has to say which pile a card is drawn from.
-	pub(crate) fn draws(&self) -> bool {
-		let asked = self.session.as_ref().and_then(Session::asked);
-		matches!(asked, Some((player, Decision::Draw { .. })) if player == self.me())
 	}
 
 	/// The player's answer, picked first when it is one that waits: an attack, and the turn's

@@ -69,17 +69,13 @@ impl Table {
 		};
 		for event in events {
 			match *event {
-				Event::Drew {
-					player,
-					from,
-					card: held,
-				} => {
+				Event::Drew { player, card: held } => {
 					let id = held.map(|held| held.id).or_else(|| unseen.pop());
 					let Some((id, to)) = id.and_then(|id| Some((id, card(id)?))) else {
 						continue;
 					};
-					let pile = self.slots(player).pile(from);
-					let face = held.map_or(Face::Back(from), |held| Face::Front(held.kind));
+					let pile = self.slots(player).pile;
+					let face = held.map_or(Face::Back, |held| Face::Front(held.kind));
 					let (key, lane) = (Some(Spot::Card(id)), Lane::Hand(player));
 					(self.stage).fly(&mut lanes, key, None, pile, lane, to, face);
 				}

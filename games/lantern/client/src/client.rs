@@ -131,11 +131,11 @@ impl Client for Table {
 	}
 
 	fn animating(&self) -> bool {
-		self.lively() || self.burns()
+		self.lively()
 	}
 
 	fn ambient_only(&self) -> bool {
-		self.burns() && !self.lively()
+		false
 	}
 
 	fn release_memory(&mut self) {
@@ -439,11 +439,5 @@ impl Table {
 			|| self.input.animating()
 			|| self.read_soon()
 			|| self.held.as_ref().is_some_and(|(_, hold)| hold.active)
-	}
-
-	/// The fire of the first pages is on the screen: it burns at its own slow pace.
-	pub(crate) fn burns(&self) -> bool {
-		let page = matches!(self.page, Page::Menu | Page::Play);
-		self.at_setup && page && !self.still && !self.compact()
 	}
 }

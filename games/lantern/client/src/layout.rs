@@ -2,14 +2,13 @@
 //!
 //! A wide window has a rail at each side: the other player's plate, the log and the player's
 //! plate at the left; the menu, the turn and what is asked at the right. Between them, top to
-//! bottom: the other hand (backs), its field, the player's field and hand. A Lantern and a
-//! discard pile stand left of each field, the Low End and High End piles right of it.
+//! bottom: the other hand (backs), its field, the player's field and hand. A Lantern
+//! burns left of each field; the pile and the discard pile are right of it.
 //!
 //! An upright phone has no rails: the plates are strips over and under the fields, the piles a
 //! row beside them, what is asked is between the two fields and the buttons are at the foot.
 
 use arbiter_x_kernel::{ObjectId, PlayerId};
-use arbiter_x_kernel_lantern::cards::Tier;
 use arbiter_x_kit_card::chat::BUTTON;
 use arbiter_x_kit_card::{hand, spent};
 use arbiter_x_table::design::HEIGHT;
@@ -78,14 +77,8 @@ const FOOT: (f32, f32) = (832.0, 42.0);
 pub struct Slots {
 	pub lantern: Rect,
 	pub discard: Rect,
-	/// The Low End pile and the High End one.
-	pub piles: [Rect; 2],
-}
-
-impl Slots {
-	pub fn pile(&self, tier: Tier) -> Rect {
-		self.piles[tier.index()]
-	}
+	/// The cards it draws.
+	pub pile: Rect,
 }
 
 /// Cards in a row in the middle of `area`, the spent ones on their side.
@@ -192,11 +185,8 @@ impl Table {
 			let step = wide + GAP;
 			return Slots {
 				lantern: slot(center.left, top),
-				discard: slot(center.left + step, top),
-				piles: [
-					slot(center.right - wide - step, top),
-					slot(center.right - wide, top),
-				],
+				discard: slot(center.right - wide - step, top),
+				pile: slot(center.right - wide, top),
 			};
 		}
 		let field = self.field(player);
@@ -204,9 +194,9 @@ impl Table {
 		let (top, foot) = (field.top, field.bottom - high - NAME_H);
 		let right = center.right - wide;
 		Slots {
-			lantern: slot(center.left, top),
-			discard: slot(center.left, foot),
-			piles: [slot(right, top), slot(right, foot)],
+			lantern: slot(center.left, f32::midpoint(top, foot)),
+			discard: slot(right, top),
+			pile: slot(right, foot),
 		}
 	}
 

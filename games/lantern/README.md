@@ -10,22 +10,23 @@ There is no deck to build.
 
 - **Two pools** of 40 cards: the Low End (cheap cards) and the High End (strong ones). Each
   has 13 cards in three copies and one card alone. Each game deals them all: each player gets
-  20 cards of each pool at random, never more than two copies of a card, in two face-down
-  piles.
+  20 cards of each pool at random, never more than two copies of a card, shuffled together into
+  one face-down pile of 40.
 - **The start**: each player has 12 life and three Shields. Who goes first is drawn. That
-  player's hand is 2 Low End and 2 High End cards; the other's is 4 and 1.
-- **A turn**: gain 1 Energy maximum (7 at most) and refill Energy, draw a card (not the first
-  turn of the game), then play cards and attack with units, in any order, and end the turn.
-- **Each card drawn** comes from the pile its player chooses, Low End or High End. When one is
-  empty, the other is left.
-- A player at 0 life loses. So does a player who must draw with both piles empty.
+  player's hand is 4 cards; the other's is 5.
+- **A turn**: heal all your units, gain 1 Energy maximum (7 at most) and refill Energy, draw
+  a card (not the first turn of the game), then play cards and attack with units, in any order,
+  and end the turn.
+- **Fewer units**: a player with fewer units than the other as its turn starts has 1 more Energy
+  that turn.
+- A player at 0 life loses. So does a player who must draw from an empty pile.
 
 The four types of cards:
 
 - A **Unit** stays on the field (5 at most). It attacks once a turn, not the turn it was
   played: an enemy unit, or the other player. Its strength is the damage it deals and the
-  damage that kills it. Two units that fight damage each other at once. Damage stays.
-  Some do something when they enter the field.
+  damage that kills it. Two units that fight damage each other at once. Damage stays
+  until its player's next turn starts. Some do something when they enter the field.
 - A **Spell** does what it says and goes to the discard pile.
 - A **Gear** is given to a unit of its player's, which has its strength and its words until it
   dies. A unit carries one: a new Gear takes the place of the old one.
@@ -40,8 +41,8 @@ The words on them:
 - **Sacrifice N**: playing the card takes N from its player's Energy maximum, which grows back
   one a turn. A player with a smaller maximum cannot play it.
 - **Shields**: the first damage a player would take in a turn breaks one of its Shields
-  instead, and that player takes no damage for the rest of that turn. With no Shield left,
-  damage is taken.
+  instead: that player draws a card and takes no damage for the rest of that turn. With no
+  Shield left, damage is taken.
 
 ### The Low End
 
@@ -57,32 +58,32 @@ The words on them:
 | Spark | 3 | Spell | 1 | | Deal 2 damage to an enemy unit. |
 | Insight | 3 | Spell | 1 | | Draw 2 cards. |
 | Firebolt | 3 | Spell | 3 | | Deal 3 damage to the other player. |
-| Bronze Blade | 3 | Gear | 1 | +2 | The unit that carries it has +2 strength. |
-| Tower Shield | 3 | Gear | 2 | +2 | The unit that carries it has +2 strength and Guard. |
-| Hearth Lantern | 3 | Lantern | 1 | burns 3 | At the start of your turn, gain 4 life. |
+| Bronze Blade | 3 | Gear | 1 | +1 | The unit that carries it has +1 strength. |
+| Tower Shield | 3 | Gear | 1 | +1 | The unit that carries it has +1 strength and Guard. |
+| Hearth Lantern | 3 | Lantern | 1 | burns 3 | At the start of your turn, gain 3 life. |
 | Wick, the Stray Flame | 1 | Unit | 3 | 2 | Swift. When it enters, deal 1 damage to each enemy unit. |
 
 ### The High End
 
 | Card | Copies | Type | Cost | Strength | Text |
 | --- | --- | --- | --- | --- | --- |
-| Stone Warden | 3 | Unit | 4 | 6 | Sacrifice 1. Guard: units must attack your units, not you. |
+| Stone Warden | 3 | Unit | 3 | 5 | Sacrifice 1. Guard: units must attack your units, not you. |
 | Night Scholar | 3 | Unit | 4 | 3 | When it enters, draw 2 cards. |
-| Hill Giant | 3 | Unit | 5 | 8 | |
-| Storm Rider | 3 | Unit | 5 | 5 | Swift: may attack the turn it is played. |
-| Dawn Priestess | 3 | Unit | 5 | 6 | When it enters, gain 5 life. |
-| Flame Caller | 3 | Unit | 6 | 5 | When it enters, deal 3 damage to an enemy unit or to the other player. |
-| Dark Bargain | 3 | Spell | 1 | | Sacrifice 1. Draw 4 cards. |
-| Lightning | 3 | Spell | 4 | | Deal 4 damage to an enemy unit or to the other player. |
+| Hill Giant | 3 | Unit | 4 | 5 | |
+| Storm Rider | 3 | Unit | 4 | 4 | Swift: may attack the turn it is played. |
+| Dawn Priestess | 3 | Unit | 4 | 4 | When it enters, gain 3 life. |
+| Flame Caller | 3 | Unit | 5 | 4 | When it enters, deal 3 damage to an enemy unit or to the other player. |
+| Dark Bargain | 3 | Spell | 1 | | Sacrifice 1. Draw 3 cards. |
+| Lightning | 3 | Spell | 3 | | Deal 4 damage to an enemy unit or to the other player. |
 | Snuff Out | 3 | Spell | 3 | | Destroy an enemy unit. |
-| Wildfire | 3 | Spell | 5 | | Deal 3 damage to each enemy unit. |
-| Dawn Blade | 3 | Gear | 4 | +4 | The unit that carries it has +4 strength and Swift. |
-| War Lantern | 3 | Lantern | 3 | +2, burns 3 | Your units have +2 strength. |
+| Wildfire | 3 | Spell | 4 | | Deal 3 damage to each enemy unit. |
+| Dawn Blade | 3 | Gear | 2 | +2 | The unit that carries it has +2 strength and Swift. |
+| War Lantern | 3 | Lantern | 2 | +1, burns 3 | Your units have +1 strength. |
 | Study Lantern | 3 | Lantern | 2 | burns 4 | At the start of your turn, draw one more card. |
-| Vharn, the Last Dragon | 1 | Unit | 7 | 9 | When it enters, deal 2 damage to each enemy unit. |
+| Vharn, the Last Dragon | 1 | Unit | 6 | 6 | When it enters, deal 2 damage to each enemy unit. |
 
 A change of a card or of a number of the rules is weighed with games of the bot against
-itself: `cargo run --release -p arbiter-x-kernel-lantern --example balance`. What it prints is for
+itself (who starts, each card, how often the stronger field goes on to win): `cargo run --release -p arbiter-x-kernel-lantern --example balance`. What it prints is for
 that work and is not published.
 
 ## The files
@@ -90,7 +91,7 @@ that work and is not published.
 ```
 games/lantern/engine/          arbiter-x-kernel-lantern
 	src/cards.rs               what a card is, and the card list read from packs
-	src/lib.rs                 the rules in words, the state, the two questions, their answers, the events
+	src/lib.rs                 the rules in words, the state, the question, its answers, the events
 	src/rules.rs               the rules (impl Ruleset)
 	src/bot.rs                 the bot: the kernel's search and how good a state is
 	tests/games.rs             whole games (they end, replay, hide what they must), then each rule
@@ -111,7 +112,7 @@ games/lantern/client/          arbiter-x-table-lantern: its table in AxTable, on
 	src/layout.rs              where everything is, on a wide window and on an upright phone
 	src/paint.rs, panels.rs    the table's drawing; the plates, the log, what is asked, the sheets
 	src/card.rs, emblem.rs     a card's face: a frame, a window and an emblem for each type
-	src/theme.rs, hearth.rs    the look, "Fireside": wood, parchment, and the fire
+	src/theme.rs               the look, "Fireside": wood and parchment
 	src/moments.rs, look.rs    what moves, the spells the other player shows; a card shown whole
 	src/pages.rs, setup.rs, kept.rs, history.rs, online.rs, report.rs   the pages before the table
 	src/tests.rs, tests/       whole games by the pointer, every page, two tables on a server
@@ -124,7 +125,6 @@ the right, dialogs over the table, cards dragged or tapped, attacks confirmed, u
 list of the choices, games kept, watched and counted, a game with someone on the same network or
 through a server, a bug report. On an upright phone the rails become strips and the log a sheet.
 
-- A click on a pile draws from it, and so do the two buttons.
 - A card's type is told by its color and the shape of its window: a Unit is steel blue under an
   arch, a Spell red in a circle, a Gear green in a hexagon, a Lantern amber in a diamond. A
   Unit's strength is on a shield, a Gear's on a plate, a Lantern's turns are flames.

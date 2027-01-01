@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use arbiter_x_kernel_lantern::cards::{Card, Kind, Tier, Type};
+use arbiter_x_kernel_lantern::cards::{Card, Kind, Type};
 use arbiter_x_kit::cache::{ImageCache, key_of};
 use arbiter_x_kit::draw::{clip, fill, mix, radial, rounded, shadow, stroke, vertical, with_alpha};
 use arbiter_x_kit::para::Set;
@@ -32,11 +32,11 @@ pub struct Shown {
 	pub picked: bool,
 }
 
-/// What a flight shows: a card, or the back of one from that pile.
+/// What a flight shows: a card, or the back of one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Face {
 	Front(Kind),
-	Back(Tier),
+	Back,
 }
 
 /// The cards' faces, each drawn once at each size.
@@ -68,10 +68,10 @@ impl Faces {
 		self.draw(text, canvas, rect, kind, Shown::default());
 	}
 
-	pub fn back(&self, canvas: &Canvas, rect: Rect, tier: Tier, look: Shown) {
+	pub fn back(&self, canvas: &Canvas, rect: Rect, look: Shown) {
 		lit(canvas, rect, look, 0.35);
-		(self.drawn).keyed_when(canvas, rect, 1.0, key_of((tier, "back")), |canvas, rect| {
-			back(canvas, rect, tier);
+		(self.drawn).keyed_when(canvas, rect, 1.0, key_of("back"), |canvas, rect| {
+			back(canvas, rect);
 			true
 		});
 	}
@@ -79,7 +79,7 @@ impl Faces {
 	pub fn face(&self, text: &Text, canvas: &Canvas, rect: Rect, face: Face) {
 		match face {
 			Face::Front(kind) => self.draw(text, canvas, rect, kind, Shown::default()),
-			Face::Back(tier) => self.back(canvas, rect, tier, Shown::default()),
+			Face::Back => self.back(canvas, rect, Shown::default()),
 		}
 	}
 }
@@ -334,24 +334,16 @@ pub fn strength(text: &Text, canvas: &Canvas, rect: Rect, number: &str, ink: Col
 	);
 }
 
-/// The back of a card of a pile: pale pine for the Low End, dark walnut and gold for the High
-/// End, with one flame or two.
-fn back(canvas: &Canvas, rect: Rect, tier: Tier) {
+/// The back of every card: pale pine that darkens into walnut, the Low End and the High End in
+/// one, around a flame.
+fn back(canvas: &Canvas, rect: Rect) {
 	let s = rect.width() / CARD_W;
-	let (wood, line) = match tier {
-		Tier::Low => (
-			Color::from_rgb(150, 104, 62),
-			Color::from_rgb(226, 186, 132),
-		),
-		Tier::High => (Color::from_rgb(58, 30, 26), GOLD),
-	};
+	let (pine, walnut) = (Color::from_rgb(158, 108, 64), Color::from_rgb(54, 28, 24));
+	let (wood, line) = (mix(pine, walnut, 0.5), GOLD);
 	let shape = card_shape(rect);
 	canvas.save();
 	clip(canvas, shape);
-	canvas.draw_rect(
-		rect,
-		&vertical(rect, mix(wood, IVORY, 0.1), mix(wood, Color::BLACK, 0.3)),
-	);
+	canvas.draw_rect(rect, &vertical(rect, pine, walnut));
 	let grain = stroke(with_alpha(Color::BLACK, 0.22), 1.0 * s);
 	for plank in 1..4 {
 		let x = rect.left + rect.width() * plank as f32 / 4.0;
@@ -363,14 +355,13 @@ fn back(canvas: &Canvas, rect: Rect, tier: Tier) {
 	let center = rect.center();
 	canvas.draw_circle(center, 34.0 * s, &fill(mix(wood, Color::BLACK, 0.55)));
 	canvas.draw_circle(center, 34.0 * s, &stroke(line, 1.8 * s));
-	let flames: &[f32] = match tier {
-		Tier::Low => &[0.0],
-		Tier::High => &[-12.0, 12.0],
-	};
-	for x in flames {
-		let at = Point::new(center.x + x * s, center.y);
-		let outer = Color::from_rgb(240, 112, 36);
-		emblem::draw_flame(canvas, at, 40.0 * s, outer, Color::from_rgb(255, 226, 140));
-	}
+	let outer = Color::from_rgb(240, 112, 36);
+	emblem::draw_flame(
+		canvas,
+		center,
+		46.0 * s,
+		outer,
+		Color::from_rgb(255, 226, 140),
+	);
 	canvas.draw_rrect(shape, &stroke(with_alpha(line, 0.6), 1.2 * s));
 }

@@ -9,7 +9,6 @@ mod client;
 mod emblem;
 mod entry;
 mod fields;
-mod hearth;
 mod history;
 mod kept;
 mod layout;

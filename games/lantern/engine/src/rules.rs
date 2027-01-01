@@ -10,9 +10,9 @@ use arbiter_x_kernel::{
 
 use crate::cards::{Aim, COPIES, Card, CardList, Effect, Kind, MOST, POOL, SHARE, Tier, Type};
 use crate::{
-	CARDS_RULE, Choice, DRAW_RULE, Decision, End, Event, FIELD, HandView, Held, LIFE, Lit,
-	MAX_ENERGY, OPENING_HAND, SECOND_HAND, SHIELDS, Seat, SeatView, Setup, State, TURN_RULE,
-	Target, Unit, View, other,
+	CARDS_RULE, Choice, Decision, End, Event, FIELD, HandView, Held, LIFE, Lit, MAX_ENERGY,
+	OPENING_HAND, SECOND_HAND, SHIELDS, Seat, SeatView, Setup, State, TURN_RULE, Target, Unit,
+	View, other,
 };
 
 /// The rules of Lantern Duel, with the cards it is played with.
@@ -23,7 +23,7 @@ pub struct LanternDuel {
 
 impl LanternDuel {
 	/// The rules' own name and version: another one is another game.
-	pub const RULES: &str = "lantern-duel-3";
+	pub const RULES: &str = "lantern-duel-4";
 
 	pub fn new(list: CardList) -> LanternDuel {
 		LanternDuel {
@@ -173,9 +173,6 @@ impl LanternDuel {
 		if state.turn != player {
 			return Some("It is not your turn");
 		}
-		if state.draws > 0 {
-			return Some("Draw a card first");
-		}
 		self.plays(state, player, held.kind).err()
 	}
 
@@ -190,36 +187,25 @@ impl LanternDuel {
 		}
 	}
 
-	/// The top card of a pile of `player`'s to its hand.
-	fn draw(state: &mut State, player: PlayerId, from: Tier, events: &mut Vec<Event>) {
+	/// The top card of `player`'s pile to its hand. False when there is none.
+	fn draw_one(state: &mut State, player: PlayerId, events: &mut Vec<Event>) -> bool {
 		let seat = state.seat_mut(player);
-		if let Some(card) = seat.piles[from.index()].pop() {
-			seat.hand.push(card);
-			events.push(Event::Drew {
-				player,
-				from,
-				card: Some(card),
-			});
-		}
+		let Some(card) = seat.pile.pop() else {
+			return false;
+		};
+		seat.hand.push(card);
+		let card = Some(card);
+		events.push(Event::Drew { player, card });
+		true
 	}
 
-	/// The cards the turn's player still has to draw, as far as there is no choice: a pile
-	/// that is empty leaves the other. A player with none to draw from loses.
-	fn draw_forced(state: &mut State, events: &mut Vec<Event>) {
-		let player = state.turn;
-		while state.draws > 0 && state.over.is_none() {
-			let mut left = state.seat(player).piles.iter().map(|pile| !pile.is_empty());
-			let from = match (left.next(), left.next()) {
-				(Some(true), Some(true)) => return,
-				(Some(true), _) => Tier::Low,
-				(_, Some(true)) => Tier::High,
-				_ => {
-					Self::finish(state, other(player), End::NoCards, events);
-					return;
-				}
-			};
-			state.draws -= 1;
-			Self::draw(state, player, from, events);
+	/// Cards `player` must draw: with none left, it loses.
+	fn draw(state: &mut State, player: PlayerId, count: u8, events: &mut Vec<Event>) {
+		for _ in 0..count {
+			if !Self::draw_one(state, player, events) {
+				Self::finish(state, other(player), End::NoCards, events);
+				return;
+			}
 		}
 	}
 
@@ -234,6 +220,10 @@ impl LanternDuel {
 				}
 				if seat.shielded {
 					events.push(Event::Shielded { player, broke });
+					// An empty pile gives nothing, and nobody loses for it.
+					if broke {
+						Self::draw_one(state, player, events);
+					}
 					return;
 				}
 				seat.life -= i32::from(amount);
@@ -279,7 +269,7 @@ impl LanternDuel {
 			}
 			// It entered with nothing to aim at.
 			(Effect::Damage { .. } | Effect::Destroy, _) => {}
-			(Effect::Draw(count), _) => state.draws = state.draws.saturating_add(count),
+			(Effect::Draw(count), _) => Self::draw(state, player, count, events),
 			(Effect::Heal(amount), _) => {
 				let seat = state.seat_mut(player);
 				let gained = amount.min(u8::try_from(LIFE - seat.life).unwrap_or(0));
@@ -379,7 +369,7 @@ impl LanternDuel {
 		}
 	}
 
-	/// The start of a turn: Energy, units ready, the Lantern, then a card to draw.
+	/// The start of a turn: Energy, units healed and ready, a card drawn, then the Lantern.
 	fn start(&self, state: &mut State, events: &mut Vec<Event>) {
 		let player = state.turn;
 		state.started = true;
@@ -391,14 +381,18 @@ impl LanternDuel {
 		for seat in &mut state.seats {
 			seat.shielded = false;
 		}
+		let behind = state.seat(player).field.len() < state.seat(other(player)).field.len();
 		let seat = state.seat_mut(player);
 		seat.energy_max = (seat.energy_max + 1).min(MAX_ENERGY);
-		seat.energy = seat.energy_max;
+		seat.energy = seat.energy_max + u8::from(behind);
 		for unit in &mut seat.field {
-			(unit.ready, unit.fresh) = (true, false);
+			(unit.damage, unit.ready, unit.fresh) = (0, true, false);
+		}
+		if behind {
+			events.push(Event::Rallied { player });
 		}
 		if state.number > 1 {
-			state.draws = 1;
+			Self::draw(state, player, 1, events);
 		}
 		let Some(lit) = state.seat(player).lantern else {
 			return;
@@ -470,25 +464,28 @@ impl LanternDuel {
 		rng.shuffle(&mut spare);
 		let second = spare.split_off(spare.len() / 2);
 		[spare, second].map(|spare| {
-			let mut pile = each.clone();
-			pile.extend(spare);
-			rng.shuffle(&mut pile);
-			pile
+			let mut cards = each.clone();
+			cards.extend(spare);
+			cards
 		})
 	}
 
-	/// The cards of `state` that `viewer` does not see, dealt again as the rules may have
-	/// dealt them, for one pool.
-	fn imagine_tier(&self, state: &mut State, viewer: PlayerId, tier: Tier, rng: &mut GameRng) {
-		let of_tier = |held: &Held| self.card(held.kind).tier == tier;
+	/// What each player's cards of one pool that `viewer` does not see may be, drawn at random
+	/// as the rules may have dealt them.
+	fn imagine_tier(
+		&self,
+		state: &State,
+		viewer: PlayerId,
+		tier: Tier,
+		rng: &mut GameRng,
+	) -> [Vec<Kind>; 2] {
 		// What each player is seen to have.
 		let seen = [PlayerId(0), PlayerId(1)].map(|player| {
 			let seat = state.seat(player);
 			let hand = (seat.hand.iter()).filter(|_| player == viewer);
-			let shown = seat.shown().chain(hand.copied());
+			let shown = seat.shown().chain(hand.copied()).map(|held| held.kind);
 			shown
-				.filter(of_tier)
-				.map(|held| held.kind)
+				.filter(|kind| self.card(*kind).tier == tier)
 				.collect::<Vec<_>>()
 		});
 		let count = |cards: &[Kind], kind| cards.iter().filter(|card| **card == kind).count();
@@ -510,17 +507,22 @@ impl LanternDuel {
 			spare.extend(std::iter::repeat_n(kind, left));
 		}
 		rng.shuffle(&mut spare);
-		for (index, mut kinds) in hidden.into_iter().enumerate() {
-			let player = PlayerId(index as u8);
-			let seat = &mut state.seats[index];
-			let mut places: Vec<&mut Held> = seat.piles[tier.index()].iter_mut().collect();
-			if player != viewer {
-				places.extend(seat.hand.iter_mut().filter(|held| of_tier(held)));
-			}
-			let more = places.len().saturating_sub(kinds.len()).min(spare.len());
-			kinds.extend(spare.drain(..more));
+		for (seen, hidden) in seen.iter().zip(&mut hidden) {
+			let more = SHARE.saturating_sub(seen.len() + hidden.len());
+			hidden.extend(spare.drain(..more.min(spare.len())));
+		}
+		hidden
+	}
+
+	/// The cards `viewer` does not see, dealt again: every pile, and the other player's hand.
+	fn imagine_cards(&self, state: &mut State, viewer: PlayerId, rng: &mut GameRng) {
+		let [low, high] = Tier::ALL.map(|tier| self.imagine_tier(state, viewer, tier, rng));
+		for (index, (mut kinds, high)) in low.into_iter().zip(high).enumerate() {
+			kinds.extend(high);
 			rng.shuffle(&mut kinds);
-			for (place, kind) in places.into_iter().zip(kinds) {
+			let seat = &mut state.seats[index];
+			let hand = (seat.hand.iter_mut()).filter(|_| index != viewer.index());
+			for (place, kind) in seat.pile.iter_mut().chain(hand).zip(kinds) {
 				place.kind = kind;
 			}
 		}
@@ -543,7 +545,7 @@ impl Seat {
 
 	/// All its cards, wherever they are.
 	pub fn cards(&self) -> impl Iterator<Item = Held> + '_ {
-		let hidden = self.piles.iter().flatten().chain(&self.hand);
+		let hidden = self.pile.iter().chain(&self.hand);
 		self.shown().chain(hidden.copied())
 	}
 }
@@ -577,34 +579,31 @@ impl Ruleset for LanternDuel {
 		let mut dealt = low.into_iter().zip(high);
 		let seats = [PlayerId(0), PlayerId(1)].map(|player| {
 			let (low, high) = dealt.next().unwrap_or_default();
+			let mut kinds = [low, high].concat();
+			rng.shuffle(&mut kinds);
 			// Ids are given after the shuffle: an id says where a card was in its pile, never
 			// what it is.
-			let mut piles = [low, high].map(|pile| {
-				let held = |kind| {
-					next += 1;
-					Held {
-						id: ObjectId(next),
-						kind,
-					}
-				};
-				pile.into_iter().map(held).collect::<Vec<Held>>()
-			});
-			let mut hand = Vec::new();
-			let counts = if player == first {
+			let held = |kind| {
+				next += 1;
+				Held {
+					id: ObjectId(next),
+					kind,
+				}
+			};
+			let mut pile: Vec<Held> = kinds.into_iter().map(held).collect();
+			let count = if player == first {
 				OPENING_HAND
 			} else {
 				SECOND_HAND
 			};
-			for (pile, count) in piles.iter_mut().zip(counts) {
-				hand.extend(pile.split_off(pile.len().saturating_sub(count)));
-			}
+			let hand = pile.split_off(pile.len().saturating_sub(count));
 			Seat {
 				life: LIFE,
 				shields: SHIELDS,
 				shielded: false,
 				energy: 0,
 				energy_max: 0,
-				piles,
+				pile,
 				hand,
 				field: Vec::new(),
 				lantern: None,
@@ -615,7 +614,6 @@ impl Ruleset for LanternDuel {
 			seats,
 			turn: first,
 			number: 0,
-			draws: 0,
 			started: false,
 			over: None,
 		})
@@ -631,25 +629,19 @@ impl Ruleset for LanternDuel {
 			self.start(state, events);
 			self.settle(state, events);
 		}
-		Self::draw_forced(state, events);
 		match state.over {
 			Some(winner) => Pending::GameOver {
 				winner: Some(winner),
 			},
 			None => Pending::Awaiting {
 				player: state.turn,
-				decision: match state.draws {
-					0 => Decision::Turn,
-					left => Decision::Draw { left },
-				},
+				decision: Decision::Turn,
 			},
 		}
 	}
 
 	fn legal_choices(&self, state: &State, player: PlayerId, decision: &Decision) -> Vec<Choice> {
-		if matches!(decision, Decision::Draw { .. }) {
-			return Tier::ALL.map(|from| Choice::Draw { from }).to_vec();
-		}
+		let Decision::Turn = decision;
 		let seat = state.seat(player);
 		let mut choices = Vec::new();
 		for held in &seat.hand {
@@ -673,7 +665,6 @@ impl Ruleset for LanternDuel {
 	fn rule_for(&self, decision: &Decision) -> RuleKey {
 		match decision {
 			Decision::Turn => TURN_RULE,
-			Decision::Draw { .. } => DRAW_RULE,
 		}
 	}
 
@@ -686,10 +677,6 @@ impl Ruleset for LanternDuel {
 		events: &mut Vec<Event>,
 	) {
 		match choice {
-			Choice::Draw { from } => {
-				state.draws = state.draws.saturating_sub(1);
-				Self::draw(state, player, from, events);
-			}
 			Choice::Play { card, target } => self.play(state, player, card, target, events),
 			Choice::Attack { unit, target } => self.attack(state, player, unit, target, events),
 			Choice::EndTurn => {
@@ -724,7 +711,6 @@ impl Ruleset for LanternDuel {
 			let sees = viewer.sees(Privacy::Private(player), 0);
 			let hand = seat.hand.iter().map(|card| HandView {
 				id: card.id,
-				tier: self.card(card.kind).tier,
 				kind: sees.then_some(card.kind),
 			});
 			SeatView {
@@ -733,7 +719,7 @@ impl Ruleset for LanternDuel {
 				shielded: seat.shielded,
 				energy: seat.energy,
 				energy_max: seat.energy_max,
-				piles: [seat.piles[0].len(), seat.piles[1].len()],
+				pile: seat.pile.len(),
 				hand: hand.collect(),
 				field: seat.field.clone(),
 				lantern: seat.lantern,
@@ -744,32 +730,25 @@ impl Ruleset for LanternDuel {
 			seats: [seat(PlayerId(0)), seat(PlayerId(1))],
 			turn: state.turn,
 			number: state.number,
-			draws: state.draws,
 			over: state.over,
 		}
 	}
 
 	fn redact(&self, event: &Event, viewer: Viewer) -> Event {
 		match *event {
-			Event::Drew { player, from, .. } if !viewer.sees(Privacy::Private(player), 0) => {
-				Event::Drew {
-					player,
-					from,
-					card: None,
-				}
+			Event::Drew { player, .. } if !viewer.sees(Privacy::Private(player), 0) => {
+				Event::Drew { player, card: None }
 			}
 			event => event,
 		}
 	}
 
-	/// The cards `viewer` does not see are dealt again: the other player's hand and the four
-	/// piles, pool by pool, each player with what the deal gives. Ids stay where they are.
+	/// The cards `viewer` does not see are dealt again: the other player's hand and the two
+	/// piles, each player with what the deal gives. Ids stay where they are.
 	fn imagine(&self, state: &State, viewer: PlayerId, seed: u64) -> Option<State> {
 		let mut rng = GameRng::from_seed(seed);
 		let mut imagined = state.clone();
-		for tier in Tier::ALL {
-			self.imagine_tier(&mut imagined, viewer, tier, &mut rng);
-		}
+		self.imagine_cards(&mut imagined, viewer, &mut rng);
 		Some(imagined)
 	}
 

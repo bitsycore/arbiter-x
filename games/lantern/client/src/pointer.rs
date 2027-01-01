@@ -14,10 +14,7 @@ use crate::table::{Hit, Open, Spot, Table, aimed, subject};
 impl Table {
 	/// True when a press on it does something.
 	pub(crate) fn acts(&self, hit: Hit) -> bool {
-		self.legal.iter().any(|choice| match *choice {
-			Choice::Draw { from } => hit == Hit::Pile(self.me(), from),
-			choice => subject(choice).map(Hit::Piece) == Some(hit),
-		})
+		(self.legal.iter()).any(|choice| subject(*choice).map(Hit::Piece) == Some(hit))
 	}
 
 	/// Whether the attack picked is with this piece or on it.
@@ -120,12 +117,6 @@ impl Table {
 			return;
 		}
 		match hit {
-			Hit::Pile(player, from) if player == self.me() => {
-				let draw = Choice::Draw { from };
-				if self.legal.contains(&draw) {
-					self.answer(draw);
-				}
-			}
 			Hit::Discard(player) => self.open = Some(Open::Discard(player)),
 			Hit::Piece(_) => self.says_why(hit),
 			_ => {}

@@ -33,8 +33,8 @@ pub struct Side {
 	pub healed: u32,
 	/// Energy spent.
 	pub energy: u32,
-	/// Cards drawn once the first turn began, from Low End and from High End.
-	pub drawn: [u32; 2],
+	/// Cards drawn once the first turn began.
+	pub drawn: u32,
 	pub units: u32,
 	pub spells: u32,
 	pub gear: u32,
@@ -148,9 +148,7 @@ impl GameStats {
 	) {
 		let turn = self.turns.last_mut();
 		match *event {
-			Event::Drew { player, from, .. } => {
-				self.sides[whose(me, player)].drawn[from.index()] += 1;
-			}
+			Event::Drew { player, .. } => self.sides[whose(me, player)].drawn += 1,
 			Event::Played { player, card, .. } => {
 				let printed = library.card(card.kind);
 				let side = &mut self.sides[whose(me, player)];

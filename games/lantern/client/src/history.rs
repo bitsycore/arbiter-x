@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use arbiter_x_kernel_lantern::cards::{Kind, Tier};
+use arbiter_x_kernel_lantern::cards::Kind;
 use arbiter_x_kit::layout::{Area, Cut, FILL};
 use arbiter_x_kit::theme::look;
 use arbiter_x_kit::ui::{self, Style};
@@ -93,8 +93,6 @@ fn side_rows(stats: &GameStats, life: [i32; 2]) -> Vec<SideRow> {
 	let [mine, theirs] = &stats.sides;
 	let count = |of: fn(&Side) -> u32, label| (of(mine).to_string(), label, of(theirs).to_string());
 	let kinds = |side: &Side| format!("{} · {} · {}", side.units, side.spells, side.gear);
-	let drawn = |side: &Side| Tier::ALL.map(|tier| side.drawn[tier.index()].to_string());
-	let drawn = |side: &Side| drawn(side).join(" · ");
 	let life = life.map(|life| life.max(0).to_string());
 	let [mine_left, theirs_left] = life;
 	vec![
@@ -103,7 +101,7 @@ fn side_rows(stats: &GameStats, life: [i32; 2]) -> Vec<SideRow> {
 		count(|side| side.broke, "Shields broken"),
 		count(|side| side.healed, "Life gained"),
 		count(|side| side.energy, "Energy spent"),
-		(drawn(mine), "Drawn: Low · High", drawn(theirs)),
+		count(|side| side.drawn, "Cards drawn"),
 		count(Side::played, "Cards played"),
 		(kinds(mine), "Units · Spells · Gear", kinds(theirs)),
 		count(|side| side.lanterns, "Lanterns lit"),

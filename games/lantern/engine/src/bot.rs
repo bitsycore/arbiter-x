@@ -11,14 +11,6 @@ use crate::{LanternDuel, State, other};
 pub struct Worth(LanternDuel);
 
 impl Worth {
-	fn drawing(state: &State, player: PlayerId) -> i32 {
-		if state.turn == player {
-			i32::from(state.draws)
-		} else {
-			0
-		}
-	}
-
 	fn side(&self, state: &State, player: PlayerId) -> [i32; 4] {
 		let seat = state.seat(player);
 		let board: i32 = seat
@@ -34,8 +26,7 @@ impl Worth {
 			// A Shield is a turn without damage: worth about a unit's attack.
 			seat.life * 10 + i32::from(seat.shields) * 14,
 			board + seat.lantern.map_or(0, |lit| i32::from(lit.left) * 5),
-			// A card still to draw is as good as one in hand.
-			(seat.hand.len() as i32 + Self::drawing(state, player)) * 5,
+			seat.hand.len() as i32 * 5,
 			i32::from(seat.energy_max) * 6,
 		]
 	}

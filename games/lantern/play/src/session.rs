@@ -5,7 +5,6 @@ use std::sync::Arc;
 use arbiter_x_kernel::search::Level;
 use arbiter_x_kernel::{Engine, JournalEntry, Pending, PlayerId, Policy, Viewer};
 use arbiter_x_kernel_lantern::bot::{EASY, HARD, bot};
-use arbiter_x_kernel_lantern::cards::Tier;
 use arbiter_x_kernel_lantern::{Choice, Decision, Event, LanternDuel, Setup, State, View, other};
 use arbiter_x_play::replay;
 use arbiter_x_play::thinker::{self, Ask, Brain, Replayed, Thinker, fitted, timed};
@@ -591,16 +590,8 @@ impl Session {
 	/// What a player of plain habits would answer: a stand-in for the player, where nobody
 	/// plays (a screenshot, a test).
 	pub fn habit(&self) -> Option<Choice> {
-		let legal = self.legal();
 		// The rules list what is played first, then the attacks, then the turn's end.
-		let high = self.state().seat(self.me()).energy_max >= 4;
-		let from = if high { Tier::High } else { Tier::Low };
-		let draw = Choice::Draw { from };
-		if legal.contains(&draw) {
-			Some(draw)
-		} else {
-			legal.first().copied()
-		}
+		self.legal().first().copied()
 	}
 
 	/// The bot is asked as soon as it must answer, on its own thread, and its answer is taken

@@ -1,4 +1,4 @@
-//! The game's look, over the kit's theme: a room of old wood lit by its fireplace, brass
+//! The game's look, over the kit's theme: a room of old wood in firelight, brass
 //! frames, one flame-orange accent. The colors of the four types of cards, and the sizes of
 //! the table.
 

@@ -31,7 +31,7 @@ pub(crate) const LEVEL: usize = 0;
 static GAME: Game = Game {
 	id: RULESET,
 	name: "Lantern Duel",
-	line: "A small card game by the fire, against a bot or someone else.",
+	line: "A small card game by lamplight, against a bot or someone else.",
 };
 
 /// The packs that come with the program, and this crate's own data in a program run where it
