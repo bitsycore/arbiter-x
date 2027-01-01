@@ -655,3 +655,44 @@ fn the_clock_ends_a_search_with_no_line() {
 	assert!(start.elapsed() < std::time::Duration::from_secs(2));
 	assert!(found.is_none_or(|found| !found.complete));
 }
+
+#[test]
+fn a_level_is_changed_by_the_names_of_its_numbers() {
+	let mut level = SKILLED;
+	for (name, value) in [
+		("nodes", 1),
+		("widest", 2),
+		("deepest", 3),
+		("worlds", 4),
+		("noise", 5),
+		("slip", -6),
+		("reply", 7),
+		("guesses", 8),
+		("answer", 9),
+		("rethink", 1),
+	] {
+		assert!(level.set(name, value), "{name}");
+	}
+	let budget = Budget {
+		nodes: 1,
+		widest: 2,
+		deepest: 3,
+		..SKILLED.budget
+	};
+	let changed = Level {
+		name: SKILLED.name,
+		budget,
+		worlds: 4,
+		noise: 5,
+		slip: -6,
+		reply: 7,
+		guesses: 8,
+		answer: 9,
+		rethink: true,
+	};
+	assert_eq!(level, changed);
+	for (name, value) in [("nodes", -1), ("rethink", 2), ("name", 1), ("", 1)] {
+		assert!(!level.set(name, value), "{name}");
+	}
+	assert_eq!(level, changed);
+}

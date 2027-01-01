@@ -464,7 +464,10 @@ impl Watch<'_> {
 	}
 }
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+	clippy::too_many_arguments,
+	reason = "one caller, which holds each of them: a struct would be built for this call alone"
+)]
 fn search_turn<R: Ruleset>(
 	root: &Sim<R>,
 	evaluator: &dyn Evaluator<R>,
@@ -658,6 +661,35 @@ impl Level {
 			answer: 0,
 			rethink: false,
 		}
+	}
+
+	/// Sets one of its numbers by name, as a tool that compares bots writes it (`nodes`,
+	/// `widest`, `deepest`, `worlds`, `noise`, `slip`, `reply`, `guesses`, `answer`; `rethink`:
+	/// 0 or 1). False, and nothing changed: no such name, or a value it can't have.
+	pub fn set(&mut self, name: &str, value: i32) -> bool {
+		let count = match name {
+			"nodes" => &mut self.budget.nodes,
+			"widest" => &mut self.budget.widest,
+			"deepest" => &mut self.budget.deepest,
+			"worlds" => &mut self.worlds,
+			"noise" => &mut self.noise,
+			"reply" => &mut self.reply,
+			"guesses" => &mut self.guesses,
+			"answer" => &mut self.answer,
+			"slip" => {
+				self.slip = value;
+				return true;
+			}
+			"rethink" if matches!(value, 0 | 1) => {
+				self.rethink = value == 1;
+				return true;
+			}
+			_ => return false,
+		};
+		u32::try_from(value).is_ok_and(|value| {
+			*count = value;
+			true
+		})
 	}
 }
 
