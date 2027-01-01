@@ -19,7 +19,7 @@ use tokio::sync::Semaphore;
 use tokio::time::{Instant, timeout_at};
 use tokio_tungstenite::tungstenite::Message;
 
-use crate::{Limits, Shared, Socket, answer_and_close, is_unseen, refuse};
+use crate::{Allowance, Limits, Shared, Socket, answer_and_close, is_unseen, refuse};
 
 /// The frames one report may come in: far more than a client needs, too few to be a flood.
 const FRAMES: usize = 256;
@@ -110,15 +110,17 @@ pub(crate) async fn receive(shared: &Arc<Shared>, socket: &mut Socket, files: Ve
 	}
 	let mut text = String::new();
 	let mut frames = 0;
+	let mut pings = Allowance::new(limits);
 	while text.len() < bytes {
 		let frame = match timeout_at(by, socket.next()).await {
 			Ok(Some(Ok(Message::Text(frame)))) => frame,
-			Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) => continue,
+			Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) if pings.take() => continue,
 			Ok(Some(Ok(Message::Binary(_)))) => {
 				return refuse(socket, "a report is text only").await;
 			}
 			Err(_) => return refuse(socket, "the report took too long").await,
-			// Closed, cut, or a frame that is no text or too large: nothing is kept.
+			// Closed, cut, a flood of pings, or a frame that is no text or too large: nothing
+			// is kept.
 			_ => return,
 		};
 		frames += 1;

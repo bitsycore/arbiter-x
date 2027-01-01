@@ -139,7 +139,8 @@ Text frames of JSON over one WebSocket.
    this code", not that somebody left: a player back too late to a game that ended opens
    such a room, and wins nothing by it. The clients do it by themselves, as after any cut. Nothing was
    stored: what the two clients hold is all it takes. A player turned away (a frame too large
-   or not text, a flood) is not waited for: the other is told at once.
+   or not text, a flood) is not waited for: the other is told at once. A game that reached its
+   longest time ends for both with the same words ("the game lasted too long"): nobody left.
 5. **One frame is the server's to answer.** A client that sends `{"there":true}`, exactly
    that text, is answered `{"here":true}`; the other player hears nothing of it. A client
    asks when its line has been silent (AxTable: 10 seconds), and takes a line that does
@@ -160,11 +161,11 @@ kept in memory while the game lasts, never logged or stored.
 What a game holds, in memory and until it ends: its code, the two ids, the connection in
 each seat and the time it waits for an empty one. While a host waits, and no longer: its
 room's name and password, if it gave them (the password is compared in constant time and
-sent to nobody). Per address: its connections, the codes it tried and the lists it asked
-in the last minute, and the reports it sent in the last hour. Nothing else, and nothing on
+sent to nobody). Per address: its connections, the codes it tried, the lists it asked
+and the games it hosted in the last minute, and the reports it sent in the last hour. Nothing else, and nothing on
 disk but the bug reports, if a folder was given for them.
 
-**The server pings every connection** (three times in the silence it allows), so a browser,
+**The server pings every connection of a game** (three times in the silence it allows), so a browser,
 which cannot ping, is kept as long as it answers: only a dead connection is silent. A
 client may ping too (AxTable on the desktop: every 10 seconds, to see a cut soon).
 
@@ -176,15 +177,18 @@ All in `Limits` (`src/lib.rs`), with these defaults:
 | --- | --- |
 | Connections at once | 2,000 (`--connections`) |
 | Connections at once from one address | 8 (`--per-address`) |
+| Connections still in their handshake, beside those | 256, and as many from one address as above: one more pushes the oldest out |
 | Handshake and first frame | 10 seconds, 512 bytes |
 | A hosted code waits | 10 minutes |
 | Silence before a connection is closed | 120 seconds (the server pings every 40) |
 | A player who dropped is waited for | 5 minutes |
 | A game of before a restart may be opened again | for 10 minutes after the start |
-| A game lasts | 8 hours |
+| A game lasts | 8 hours from its start, whoever comes back |
 | A relayed frame | 64 KiB |
-| Frames from one player | 20 a second on average, 60 at once |
-| Frames waiting for a slow player | 256, then the game ends |
+| Frames from one client, pings too | 20 a second on average, 60 at once |
+| Frames waiting for a slow player | 256, and 1 MiB in all, then the game ends |
+| Hosts waiting and games, all told | 10,000 |
+| Games hosted from one address | 30 a minute |
 | Codes one address may try (joining, a wrong password, coming back with a wrong code, id or key, or opening a game again) | 10 a minute |
 | A room's name, its password | 24 characters, 32 bytes |
 | Rooms in a list, lists one address may ask | 50, 30 a minute |
@@ -195,7 +199,8 @@ All in `Limits` (`src/lib.rs`), with these defaults:
 | The status listener: connections at once, a request, rooms told | 8, 2 seconds and 2,048 bytes, 200 |
 
 An address, for these limits, is an IPv4 address or an IPv6 network (its /64: one host has all
-of it).
+of it). Clients that reach the server directly are counted from the moment they connect; behind a
+proxy their address is known once the handshake is read.
 
 A code is six letters of 23 (148 million codes), drawn from the system's random source,
 never reused while it waits. With 10 tries a minute an address, guessing one of 100 waiting
@@ -218,12 +223,12 @@ well: 128 random bits, under the same limit on tries.
 - **It logs one line at its start and nothing after**: no address, no code, no message.
 - **Errors are fixed sentences**, so a client can't make the server say something to the
   other player.
-- Tests (`tests/relay.rs`, 43; rooms: those of a path are apart, a list holds names and never a password, a locked room opens only with its password, passwords and lists are not tried at will, names and passwords out of shape are refused): two players meet and talk both ways; wrong, malformed and
+- Tests (`tests/relay.rs`, 54; rooms: those of a path are apart, a list holds names and never a password, a locked room opens only with its password, passwords and lists are not tried at will, names and passwords out of shape are refused): two players meet and talk both ways; wrong, malformed and
   used codes; an unreadable first frame in eleven shapes; another version told which of the two is older, with the server's version and nothing of what the hello held, a version that is no number refused as unreadable; frames too large and binary frames;
-  a flood; silence at each stage, and a quiet connection that answers pings kept; the limit
+  a flood, of frames or of pings, at each stage; large frames for a player who reads nothing, and a slow one sent everything; connections that never finish their handshake, which take nobody's place; games hosted without end; a header of the proxy's that names no address; silence at each stage, and a quiet connection that answers pings kept; the limit
   on tries, per address and in all; random bytes in place of the handshake, of the first
   frame and of the game. Coming back: a player who dropped takes their seat again, more
-  than once, and both may drop; another id, another code, an id of another shape, a game's
+  than once, and both may drop, and the game is no longer for it; another id, another code, an id of another shape, a game's
   code joined again are all refused and the other player hears nothing of it; a seat taken
   again closes the connection that held it; a seat is not kept past its time, and each
   drop is waited for from its own time; ids cannot be
@@ -261,6 +266,7 @@ well: 128 random bits, under the same limit on tries.
   server holds the game and sends each player only their own view.
 - **Denial of service** by many addresses is the proxy's and the host's to absorb.
 
-Still to do before a public server: `cargo audit` and `cargo deny` on the dependencies
-(tokio, tokio-tungstenite, serde, getrandom, zip; on the client tungstenite, rustls with ring,
-webpki-roots), and a first deployment to try TLS end to end.
+A public server runs, behind a proxy that gives it TLS. Its dependencies (tokio,
+tokio-tungstenite, serde, getrandom, zip; on the client tungstenite, rustls with ring,
+webpki-roots) are checked with `cargo audit` and `cargo deny` before each release
+(`python3 ax.py audit`).

@@ -5,6 +5,7 @@
 
 use std::net::{TcpStream, ToSocketAddrs};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{
 	Receiver, Sender, SyncSender, TryRecvError, TrySendError, channel, sync_channel,
 };
@@ -34,11 +35,16 @@ const FRAME_MAX: usize = 1 << 20;
 /// memory, and the game comes back on a new one.
 const UNREAD_MAX: usize = 1024;
 
+use crate::UNREAD_BYTES;
 use crate::steady::{Event, Pipe};
+
+type Socket = tungstenite::WebSocket<MaybeTlsStream<TcpStream>>;
 
 /// A connection to the server. Dropping it closes it.
 pub struct Conn {
 	events: Receiver<Event>,
+	/// The bytes of the frames waiting in `events`.
+	unread: Arc<AtomicUsize>,
 	outbox: Sender<String>,
 }
 
@@ -48,11 +54,17 @@ impl Conn {
 	pub fn open(address: String, first: String) -> Conn {
 		let (send, events) = sync_channel(UNREAD_MAX);
 		let (outbox, texts) = channel();
+		let unread = Arc::new(AtomicUsize::new(0));
+		let waiting = unread.clone();
 		std::thread::spawn(move || {
-			let why = run(&address, first, &send, &texts);
+			let why = run(&address, first, (&send, &waiting), &texts);
 			let _ = send.send(Event::Closed(why));
 		});
-		Conn { events, outbox }
+		Conn {
+			events,
+			unread,
+			outbox,
+		}
 	}
 
 	/// Queues a frame; false once the connection ended.
@@ -62,7 +74,12 @@ impl Conn {
 
 	pub fn poll(&self) -> Option<Event> {
 		match self.events.try_recv() {
-			Ok(event) => Some(event),
+			Ok(event) => {
+				if let Event::Text(text) = &event {
+					self.unread.fetch_sub(text.len(), Ordering::Relaxed);
+				}
+				Some(event)
+			}
 			Err(TryRecvError::Empty) => None,
 			Err(TryRecvError::Disconnected) => Some(Event::Closed("the connection ended".into())),
 		}
@@ -103,7 +120,7 @@ fn tls() -> Result<Arc<rustls::ClientConfig>, String> {
 fn run(
 	address: &str,
 	first: String,
-	events: &SyncSender<Event>,
+	(events, unread): (&SyncSender<Event>, &AtomicUsize),
 	texts: &Receiver<String>,
 ) -> String {
 	let server = match crate::server_parts(address) {
@@ -141,13 +158,8 @@ fn run(
 	if socket.send(Frame::text(first)).is_err() {
 		return "the connection ended".into();
 	}
-	// From here a read waits one tick only, so what there is to send never waits long.
-	let ticking = match socket.get_ref() {
-		MaybeTlsStream::Plain(stream) => stream.set_read_timeout(Some(TICK)),
-		MaybeTlsStream::Rustls(stream) => stream.get_ref().set_read_timeout(Some(TICK)),
-		_ => return "the connection ended".into(),
-	};
-	if ticking.is_err() {
+	// From here a wait lasts one tick only, so what there is to send never waits long.
+	if tcp(&socket).is_none_or(|stream| stream.set_read_timeout(Some(TICK)).is_err()) {
 		return "the connection ended".into();
 	}
 	let (mut pinged, mut heard) = (Instant::now(), Instant::now());
@@ -169,24 +181,23 @@ fn run(
 				return "the connection ended".into();
 			}
 		}
-		match socket.read() {
-			Ok(Frame::Text(text)) => {
+		match next(&mut socket) {
+			Ok(Some(Frame::Text(text))) => {
 				heard = Instant::now();
+				let size = text.as_str().len();
+				if unread.fetch_add(size, Ordering::Relaxed) + size > UNREAD_BYTES {
+					return "too many messages unread".into();
+				}
 				match events.try_send(Event::Text(text.as_str().to_string())) {
 					Ok(()) => {}
 					Err(TrySendError::Full(_)) => return "too many messages unread".into(),
 					Err(TrySendError::Disconnected(_)) => return end(&mut socket, texts),
 				}
 			}
-			Ok(Frame::Close(_)) => return "the connection ended".into(),
-			Ok(_) => heard = Instant::now(),
+			Ok(Some(Frame::Close(_))) | Err(_) => return "the connection ended".into(),
+			Ok(Some(_)) => heard = Instant::now(),
 			// Nothing came in this tick.
-			Err(tungstenite::Error::Io(error))
-				if matches!(
-					error.kind(),
-					std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-				) => {}
-			Err(_) => return "the connection ended".into(),
+			Ok(None) => {}
 		}
 		if heard.elapsed() > QUIET_MAX {
 			return "the server stopped answering".into();
@@ -194,13 +205,45 @@ fn run(
 	}
 }
 
+/// The connection under the WebSocket.
+fn tcp(socket: &Socket) -> Option<&TcpStream> {
+	match socket.get_ref() {
+		MaybeTlsStream::Plain(stream) => Some(stream),
+		MaybeTlsStream::Rustls(stream) => Some(stream.get_ref()),
+		_ => None,
+	}
+}
+
+/// The next frame, or `None` when none is whole after one tick.
+///
+/// The wait is a peek, which takes nothing, and the read itself never waits: on a busy
+/// Windows a read that runs out of time may fail with another error than a timeout
+/// (`ERROR_IO_PENDING`), which would pass for a cut connection.
+fn next(socket: &mut Socket) -> Result<Option<Frame>, tungstenite::Error> {
+	let waits = |socket: &Socket, waits: bool| match tcp(socket) {
+		Some(stream) => stream.set_nonblocking(!waits),
+		None => Err(std::io::ErrorKind::NotConnected.into()),
+	};
+	waits(socket, false)?;
+	let read = socket.read();
+	waits(socket, true)?;
+	match read {
+		Ok(frame) => Ok(Some(frame)),
+		Err(tungstenite::Error::Io(error)) if error.kind() == std::io::ErrorKind::WouldBlock => {
+			// Whatever ended the wait, the next read says what there is.
+			if let Some(stream) = tcp(socket) {
+				let _ = stream.peek(&mut [0]);
+			}
+			Ok(None)
+		}
+		Err(error) => Err(error),
+	}
+}
+
 /// The game let the connection go: what it last said (its goodbye) goes out, then the
 /// connection is closed in order, reading until the server ends its side. A socket closed
 /// with something unread is reset instead, and what was just sent can be lost with it.
-fn end(
-	socket: &mut tungstenite::WebSocket<MaybeTlsStream<TcpStream>>,
-	texts: &Receiver<String>,
-) -> String {
+fn end(socket: &mut Socket, texts: &Receiver<String>) -> String {
 	while let Ok(text) = texts.try_recv() {
 		if socket.send(Frame::text(text)).is_err() {
 			return String::new();
@@ -209,27 +252,85 @@ fn end(
 	let _ = socket.close(None);
 	let _ = socket.flush();
 	let started = Instant::now();
-	while started.elapsed() < CLOSE_TIME {
-		match socket.read() {
-			Ok(_) => {}
-			Err(tungstenite::Error::Io(error))
-				if matches!(
-					error.kind(),
-					std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
-				) => {}
-			Err(_) => break,
-		}
-	}
+	while started.elapsed() < CLOSE_TIME && next(socket).is_ok() {}
 	String::new()
 }
 
 #[cfg(test)]
 mod tests {
+	use std::io::Write;
+	use std::net::{TcpListener, TcpStream};
+
+	use tungstenite::Message as Frame;
+	use tungstenite::protocol::Role;
+	use tungstenite::stream::MaybeTlsStream;
+
+	/// A quiet line gives nothing and stays open; frames that come together are all read,
+	/// and one that comes in two parts is read once whole.
+	#[test]
+	fn a_wait_cuts_no_connection_and_loses_no_frame() {
+		let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+		let near = TcpStream::connect(listener.local_addr().expect("its address")).expect("open");
+		let (mut far, _) = listener.accept().expect("the other end");
+		near.set_read_timeout(Some(super::TICK)).expect("a tick");
+		let mut socket =
+			super::Socket::from_raw_socket(MaybeTlsStream::Plain(near), Role::Client, None);
+		for _ in 0..5 {
+			assert!(super::next(&mut socket).expect("open").is_none());
+		}
+		let heard = |socket: &mut super::Socket| loop {
+			if let Some(frame) = super::next(socket).expect("open") {
+				return frame;
+			}
+		};
+		far.write_all(b"\x81\x01a\x81\x01b\x81\x02c").expect("sent");
+		assert_eq!(heard(&mut socket), Frame::text("a"));
+		assert_eq!(heard(&mut socket), Frame::text("b"));
+		assert!(super::next(&mut socket).expect("open").is_none());
+		far.write_all(b"d").expect("sent");
+		assert_eq!(heard(&mut socket), Frame::text("cd"));
+		drop(far);
+		while let Ok(frame) = super::next(&mut socket) {
+			assert!(frame.is_none());
+		}
+	}
+
 	/// The TLS rules can be built: a provider, protocol versions and the authorities are there.
 	#[test]
 	fn the_tls_rules_are_complete() {
 		let config = super::tls().expect("TLS rules");
 		assert!(config.enable_sni);
 		assert!(!webpki_roots::TLS_SERVER_ROOTS.is_empty());
+	}
+
+	/// A server that sends large frames to a game that reads none is left at the bytes allowed,
+	/// long before there are many frames; what came before is still read.
+	#[test]
+	fn large_frames_unread_end_the_connection() {
+		use super::{Conn, Event, Frame, UNREAD_BYTES};
+
+		let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+		let address = format!("ws://localhost:{}/", listener.local_addr().unwrap().port());
+		let server = std::thread::spawn(move || {
+			let mut socket = tungstenite::accept(listener.accept().unwrap().0).unwrap();
+			let large = "x".repeat(UNREAD_BYTES / 8);
+			let mut sent = 0;
+			while sent < 1000 && socket.send(Frame::text(large.as_str())).is_ok() {
+				sent += 1;
+			}
+			sent
+		});
+		let conn = Conn::open(address, "hello".into());
+		assert!(server.join().unwrap() < 1000);
+		let mut read = 0;
+		let why = loop {
+			match conn.poll() {
+				Some(Event::Text(text)) => read += text.len(),
+				Some(Event::Closed(why)) => break why,
+				None => std::thread::sleep(std::time::Duration::from_millis(5)),
+			}
+		};
+		assert_eq!(why, "too many messages unread");
+		assert_eq!(read, UNREAD_BYTES);
 	}
 }

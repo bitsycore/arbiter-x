@@ -29,6 +29,8 @@ const UNREAD_MAX: usize = 1024;
 struct Inbox {
 	open: bool,
 	texts: VecDeque<String>,
+	/// The bytes of `texts`.
+	unread: usize,
 	closed: Option<String>,
 	outbox: Vec<String>,
 }
@@ -90,7 +92,8 @@ impl Socket {
 				if inbox.closed.is_some() {
 					return;
 				}
-				if inbox.texts.len() >= UNREAD_MAX {
+				inbox.unread += text.len();
+				if inbox.texts.len() >= UNREAD_MAX || inbox.unread > crate::UNREAD_BYTES {
 					inbox.closed = Some("too many messages unread".into());
 					let _ = ws.close();
 					return;
@@ -131,7 +134,10 @@ impl Socket {
 	}
 
 	fn next(&self) -> Option<String> {
-		self.inbox.borrow_mut().texts.pop_front()
+		let mut inbox = self.inbox.borrow_mut();
+		let text = inbox.texts.pop_front()?;
+		inbox.unread -= text.len();
+		Some(text)
 	}
 
 	fn closed(&self) -> Option<String> {

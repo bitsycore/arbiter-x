@@ -70,7 +70,7 @@
 
 mod reports;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -80,7 +80,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Semaphore, mpsc, oneshot};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
 use tokio::time::{Instant, sleep_until, timeout};
 use tokio_tungstenite::WebSocketStream;
 use tokio_tungstenite::tungstenite::error::ProtocolError;
@@ -119,6 +119,9 @@ pub struct Limits {
 	pub connections: usize,
 	/// Connections at once from one address.
 	pub per_address: usize,
+	/// Connections still in their WebSocket handshake at once, beside `connections`: one more
+	/// pushes the oldest out.
+	pub openings: usize,
 	/// How long the WebSocket handshake and the first frame may take together.
 	pub hello_time: Duration,
 	/// The first frame's size, in bytes.
@@ -137,8 +140,14 @@ pub struct Limits {
 	pub reopen_time: Duration,
 	/// A relayed frame's size, in bytes.
 	pub frame_bytes: usize,
-	/// Relayed frames a second from one player, on average; three seconds' worth at once.
+	/// Frames a second from one client (pings too), on average; three seconds' worth at once.
 	pub frames_per_second: u32,
+	/// The bytes that may wait for a player who reads slowly.
+	pub queue_bytes: usize,
+	/// Hosts waiting and games at once, all told.
+	pub games: usize,
+	/// Games one address may host in `tries_window`.
+	pub hosts: u32,
 	/// Codes one address may try in `tries_window` before it must wait.
 	pub tries: u32,
 	pub tries_window: Duration,
@@ -184,6 +193,7 @@ impl Default for Limits {
 		Limits {
 			connections: 2000,
 			per_address: 8,
+			openings: 256,
 			hello_time: Duration::from_secs(10),
 			hello_bytes: 512,
 			wait_time: Duration::from_secs(600),
@@ -193,6 +203,9 @@ impl Default for Limits {
 			reopen_time: Duration::from_secs(600),
 			frame_bytes: 64 << 10,
 			frames_per_second: 20,
+			queue_bytes: 1 << 20,
+			games: 10_000,
+			hosts: 30,
 			tries: 10,
 			tries_window: Duration::from_secs(60),
 			code_len: 6,
@@ -233,6 +246,12 @@ struct Version {
 	v: u32,
 }
 
+/// Why a game ended at `Limits::game_time`: both players are told it, and nobody left.
+const TOO_LONG: &str = "the game lasted too long";
+
+/// What a client that sends without end is told.
+const FLOOD: &str = "too many messages";
+
 /// The first frame.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -270,12 +289,79 @@ struct Hello {
 
 /// What a player's connection is handed to send.
 enum Out {
-	/// The other player's frame, as it is after the mark (`said`).
-	Text(Utf8Bytes),
+	/// The other player's frame, as it is after the mark (`said`), and the bytes it takes of
+	/// the line, given back once it is sent.
+	Text(Utf8Bytes, OwnedSemaphorePermit),
 	/// The server's word about the other player (`AWAY`, `BACK`).
 	Note(&'static str),
 	/// The game is over for this player, and why.
 	End(&'static str),
+}
+
+/// The way to a player's connection: what waits for it has a limit in frames (`QUEUE`) and in
+/// bytes (`Limits::queue_bytes`).
+#[derive(Clone)]
+struct Line {
+	to: mpsc::Sender<Out>,
+	bytes: Arc<Semaphore>,
+}
+
+impl Line {
+	fn new(limits: &Limits) -> (Line, mpsc::Receiver<Out>) {
+		let (to, from) = mpsc::channel(QUEUE);
+		let bytes = Arc::new(Semaphore::new(limits.queue_bytes));
+		(Line { to, bytes }, from)
+	}
+
+	/// Queues the other player's frame; false when too much waits already. A connection that
+	/// just ended takes it and loses it, as an empty seat does.
+	fn pass(&self, text: Utf8Bytes) -> bool {
+		let size = u32::try_from(text.len()).unwrap_or(u32::MAX);
+		let Ok(held) = self.bytes.clone().try_acquire_many_owned(size) else {
+			return false;
+		};
+		!matches!(
+			self.to.try_send(Out::Text(text, held)),
+			Err(mpsc::error::TrySendError::Full(_))
+		)
+	}
+
+	/// Queues the server's own word.
+	fn tell(&self, word: Out) {
+		let _ = self.to.try_send(word);
+	}
+}
+
+/// What one client may send: three seconds' worth of frames at most, refilled as time passes.
+/// Every frame counts, pings and their answers too.
+struct Allowance {
+	rate: f64,
+	left: f64,
+	filled: Instant,
+}
+
+impl Allowance {
+	fn new(limits: &Limits) -> Allowance {
+		let rate = f64::from(limits.frames_per_second);
+		Allowance {
+			rate,
+			left: rate * 3.0,
+			filled: Instant::now(),
+		}
+	}
+
+	/// Counts a frame that came; false when it is one too many.
+	fn take(&mut self) -> bool {
+		let now = Instant::now();
+		let passed = now.duration_since(self.filled).as_secs_f64();
+		self.left = (self.left + passed * self.rate).min(self.rate * 3.0);
+		self.filled = now;
+		if self.left < 1.0 {
+			return false;
+		}
+		self.left -= 1.0;
+		true
+	}
 }
 
 /// One of a game's two places.
@@ -284,7 +370,7 @@ struct Seat {
 	/// for its player (no id is empty, so none takes it by its id).
 	id: String,
 	/// The connection sitting there now; none while its player is away.
-	to: Option<mpsc::Sender<Out>>,
+	to: Option<Line>,
 	/// Counts the connections that sat there: one that was replaced must not empty the seat
 	/// when it ends.
 	turn: u64,
@@ -307,7 +393,7 @@ struct Waiting {
 	/// Told when the guest came (the room then exists).
 	came: oneshot::Sender<()>,
 	id: String,
-	to: mpsc::Sender<Out>,
+	to: Line,
 	/// Where it connected (`place_of`): its guest comes to the same place.
 	place: String,
 	/// The room's name, if it is in the list.
@@ -325,17 +411,33 @@ struct Place {
 	key: String,
 	seat: usize,
 	turn: u64,
+	/// When the two were linked: a game's time is counted from there, whoever comes back.
+	since: Instant,
 	from: mpsc::Receiver<Out>,
+}
+
+/// A connection in its handshake. Dropped, it ends that connection.
+struct Opening {
+	number: u64,
+	/// The client's address, unless a proxy is between.
+	address: Option<IpAddr>,
+	_open: oneshot::Sender<()>,
 }
 
 #[derive(Default)]
 struct State {
+	/// The connections in their handshake, the oldest first, and the next one's number.
+	openings: VecDeque<Opening>,
+	opened: u64,
+	/// The connections past it.
 	total: usize,
 	by_address: HashMap<IpAddr, usize>,
 	/// Codes tried by an address: since when, how many.
 	tries: HashMap<IpAddr, (Instant, u32)>,
 	/// Lists asked by an address: since when, how many.
 	lists: HashMap<IpAddr, (Instant, u32)>,
+	/// Games hosted by an address: since when, how many.
+	hosts: HashMap<IpAddr, (Instant, u32)>,
 	/// Reports sent by an address: since when, how many.
 	reports: HashMap<IpAddr, (Instant, u32)>,
 	/// Reports sent by everyone: since when, how many.
@@ -363,6 +465,17 @@ impl State {
 	/// Counts a list asked by `address`; false once it asked too many.
 	fn may_list(&mut self, address: IpAddr, limits: &Limits) -> bool {
 		counted(&mut self.lists, address, limits.lists, limits.tries_window)
+	}
+
+	/// Counts a game hosted by `address`; false once it hosted too many.
+	fn may_host(&mut self, address: IpAddr, limits: &Limits) -> bool {
+		counted(&mut self.hosts, address, limits.hosts, limits.tries_window)
+	}
+
+	/// Whether no game can be added: a guest makes a game of a host that waits, so the two
+	/// are counted together.
+	fn is_full(&self, limits: &Limits) -> bool {
+		self.waiting.len() + self.rooms.len() >= limits.games
 	}
 
 	/// Counts a report sent by `address`; false once it, or everyone together, sent too many.
@@ -582,6 +695,52 @@ impl Drop for Slot {
 	}
 }
 
+/// A connection's place among those in their handshake, given back when dropped.
+struct Door {
+	shared: Arc<Shared>,
+	number: u64,
+}
+
+impl Door {
+	/// A place, and what tells that it was given to a newer connection: a full house pushes
+	/// out the oldest, so connections that never say a word keep nobody else out. An address
+	/// that holds all it may loses its own oldest.
+	fn take(shared: &Arc<Shared>, address: Option<IpAddr>) -> (Door, oneshot::Receiver<()>) {
+		let (open, ended) = oneshot::channel();
+		let mut state = shared.state();
+		let theirs = |opening: &Opening| address.is_some() && opening.address == address;
+		let held = state.openings.iter().filter(|held| theirs(held)).count();
+		if held >= shared.limits.per_address {
+			if let Some(oldest) = state.openings.iter().position(theirs) {
+				state.openings.remove(oldest);
+			}
+		} else if state.openings.len() >= shared.limits.openings {
+			state.openings.pop_front();
+		}
+		let number = state.opened;
+		state.opened += 1;
+		state.openings.push_back(Opening {
+			number,
+			address,
+			_open: open,
+		});
+		let door = Door {
+			shared: shared.clone(),
+			number,
+		};
+		(door, ended)
+	}
+}
+
+impl Drop for Door {
+	fn drop(&mut self) {
+		self.shared
+			.state()
+			.openings
+			.retain(|opening| opening.number != self.number);
+	}
+}
+
 /// A hosted code, forgotten when its host stops waiting.
 struct Hosted {
 	shared: Arc<Shared>,
@@ -763,9 +922,12 @@ fn place_of(request: &Request) -> String {
 
 async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 	let limits = shared.limits.clone();
-	let Some(mut slot) = Slot::take(&shared) else {
+	// A full server greets nobody.
+	if shared.state().total >= limits.connections {
 		return;
-	};
+	}
+	let direct = (!limits.trust_proxy).then(|| counted_on(peer.ip()));
+	let (door, pushed_out) = Door::take(&shared, direct);
 	let _ = stream.set_nodelay(true);
 	let hello_by = Instant::now() + limits.hello_time;
 	let mut address = peer.ip();
@@ -788,19 +950,28 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 			Some(config),
 		)
 	};
-	let Ok(Ok(mut socket)) = tokio::time::timeout_at(hello_by, handshake).await else {
+	let mut socket = tokio::select! {
+		opened = tokio::time::timeout_at(hello_by, handshake) => match opened {
+			Ok(Ok(socket)) => socket,
+			_ => return,
+		},
+		_ = pushed_out => return,
+	};
+	let Some(mut slot) = Slot::take(&shared) else {
 		return;
 	};
+	drop(door);
 	let (seen, at) = seen.lock().map(|seen| seen.clone()).unwrap_or_default();
 	address = counted_on(seen.unwrap_or(address));
 	if !slot.of(address) {
 		return refuse(&mut socket, "too many connections from your address").await;
 	}
 	// The first frame, in time and in size.
+	let mut allowance = Allowance::new(&limits);
 	let first = loop {
 		match tokio::time::timeout_at(hello_by, socket.next()).await {
 			Ok(Some(Ok(Message::Text(text)))) => break text,
-			Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) => {}
+			Ok(Some(Ok(Message::Ping(_) | Message::Pong(_)))) if allowance.take() => {}
 			_ => return,
 		}
 	};
@@ -881,7 +1052,10 @@ async fn connection(shared: Arc<Shared>, stream: TcpStream, peer: SocketAddr) {
 	}
 	let id = hello.id;
 	let place = match (hello.host, hello.join, hello.back) {
-		(true, None, None) => host(&shared, &mut socket, id, at, (hello.name, hello.pass)).await,
+		(true, None, None) => {
+			let room = (hello.name, hello.pass);
+			host(&shared, &mut socket, address, id, at, room).await
+		}
 		(false, Some(code), None) if hello.name.is_none() => {
 			join(
 				&shared,
@@ -959,7 +1133,7 @@ enum Ended {
 }
 
 /// Empties a seat when its connection ended. A player who dropped is waited for and the
-/// other told so; anything else ends the game for both.
+/// other told so; anything else ends the game for both, its time for the same reason.
 fn leave(shared: &Arc<Shared>, code: &str, seat: usize, turn: u64, ended: &Ended) {
 	let mut state = shared.state();
 	let Some(room) = state.rooms.get_mut(code) else {
@@ -977,13 +1151,17 @@ fn leave(shared: &Arc<Shared>, code: &str, seat: usize, turn: u64, ended: &Ended
 		Ended::Dropped | Ended::Quiet => {
 			room.away_until = Some(Instant::now() + shared.limits.away_time);
 			if let Some(to) = &other.to {
-				let _ = to.try_send(Out::Note(AWAY));
+				to.tell(Out::Note(AWAY));
 			}
 		}
 		// Turned away: nothing to wait for.
 		Ended::Refused(_) | Ended::Replaced => {
+			let why = match ended {
+				Ended::Refused(TOO_LONG) => TOO_LONG,
+				_ => "the other player left",
+			};
 			if let Some(to) = &other.to {
-				let _ = to.try_send(Out::End("the other player left"));
+				to.tell(Out::End(why));
 			}
 			state.rooms.remove(code);
 		}
@@ -1010,12 +1188,17 @@ fn new_code(length: usize) -> Option<String> {
 async fn host(
 	shared: &Arc<Shared>,
 	socket: &mut Socket,
+	address: IpAddr,
 	id: String,
 	place: String,
 	(name, pass): (Option<String>, Option<String>),
 ) -> Option<Place> {
+	if !shared.state().may_host(address, &shared.limits) {
+		refuse(socket, "too many games hosted: wait a minute").await;
+		return None;
+	}
 	let (came, mut guest) = oneshot::channel();
-	let (to, from) = mpsc::channel(QUEUE);
+	let (to, from) = Line::new(&shared.limits);
 	let mut waiting = Some(Waiting {
 		came,
 		id,
@@ -1031,6 +1214,9 @@ async fn host(
 		let code = new_code(shared.limits.code_len)?;
 		let mut state = shared.state();
 		state.prune(Instant::now());
+		if state.is_full(&shared.limits) {
+			break;
+		}
 		if !state.waiting.contains_key(&code) && !state.rooms.contains_key(&code) {
 			state.waiting.insert(code.clone(), waiting.take()?);
 			drop(state);
@@ -1056,12 +1242,20 @@ async fn host(
 		shared.state().waiting.remove(&hosted.code);
 		guest.try_recv().is_ok()
 	};
+	let mut allowance = Allowance::new(&shared.limits);
 	let came = loop {
 		tokio::select! {
 			came = &mut guest => break came.is_ok(),
 			frame = socket.next() => match frame {
 				// A waiting host has nothing to say but pings.
-				Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+				Some(Ok(Message::Ping(_) | Message::Pong(_))) if allowance.take() => {}
+				Some(Ok(Message::Ping(_) | Message::Pong(_))) => {
+					if joined_at_the_end(&mut guest) {
+						break true;
+					}
+					refuse(socket, FLOOD).await;
+					return None;
+				}
 				_ => break joined_at_the_end(&mut guest),
 			},
 			() = sleep_until(until) => {
@@ -1077,12 +1271,17 @@ async fn host(
 		return None;
 	}
 	// The room its guest made holds the key; a game already over has none to give.
-	let key = shared.state().rooms.get(&hosted.code)?.key.clone();
+	let (key, since) = {
+		let state = shared.state();
+		let room = state.rooms.get(&hosted.code)?;
+		(room.key.clone(), room.since)
+	};
 	Some(Place {
 		code: hosted.code.clone(),
 		key,
 		seat: 0,
 		turn: 0,
+		since,
 		from,
 	})
 }
@@ -1103,7 +1302,8 @@ async fn join(
 	id: String,
 ) -> Option<Place> {
 	let limits = &shared.limits;
-	let (to, from) = mpsc::channel(QUEUE);
+	let (to, from) = Line::new(limits);
+	let since = Instant::now();
 	let Some(key) = new_key() else {
 		refuse(socket, "the server is busy: try again").await;
 		return None;
@@ -1146,7 +1346,7 @@ async fn join(
 							seats,
 							key: key.clone(),
 							away_until: None,
-							since: Instant::now(),
+							since,
 						},
 					);
 					if waiting.came.send(()).is_ok() {
@@ -1170,6 +1370,7 @@ async fn join(
 		key,
 		seat: 1,
 		turn: 0,
+		since,
 		from,
 	})
 }
@@ -1190,11 +1391,12 @@ async fn back(
 	(id, key): (&str, &str),
 ) -> Option<Place> {
 	let limits = &shared.limits;
-	let (to, from) = mpsc::channel(QUEUE);
+	let (to, from) = Line::new(limits);
 	let found = {
 		let mut state = shared.state();
 		let now = Instant::now();
 		state.prune(now);
+		let full = state.is_full(limits);
 		let known = well_formed(code, limits.code_len);
 		let reopens = known
 			&& now.saturating_duration_since(shared.started) < limits.reopen_time
@@ -1223,22 +1425,23 @@ async fn back(
 							// The one who stayed is told; if nobody did, this one waits.
 							match &room.seats[1 - seat].to {
 								Some(other) => {
-									let _ = other.try_send(Out::Note(BACK));
+									other.tell(Out::Note(BACK));
 									room.away_until = None;
 								}
 								None => {
-									let _ = to.try_send(Out::Note(AWAY));
+									to.tell(Out::Note(AWAY));
 								}
 							}
 							room.seats[seat].to = Some(to);
-							Ok((seat, turn, true))
+							Ok((seat, turn, room.since, true))
 						}
 						None => Err("no game with this code"),
 					}
 				}
 				Some(_) => Err("no game with this code"),
+				None if reopens && full => Err("the server is busy: try again"),
 				None if reopens => {
-					let _ = to.try_send(Out::Note(AWAY));
+					to.tell(Out::Note(AWAY));
 					let seats = [
 						Seat {
 							id: id.to_string(),
@@ -1260,14 +1463,14 @@ async fn back(
 							since: now,
 						},
 					);
-					Ok((0, 0, false))
+					Ok((0, 0, now, false))
 				}
 				None => Err("no game with this code"),
 			}
 		}
 	};
 	match found {
-		Ok((seat, turn, known)) => {
+		Ok((seat, turn, since, known)) => {
 			if known {
 				shared.state().not_a_guess(address);
 			}
@@ -1276,6 +1479,7 @@ async fn back(
 				key: key.to_string(),
 				seat,
 				turn,
+				since,
 				from,
 			})
 		}
@@ -1297,29 +1501,22 @@ fn said(text: &Utf8Bytes) -> Utf8Bytes {
 /// Passes frames both ways until the connection ends or a limit is met.
 async fn relay(shared: &Arc<Shared>, socket: &mut Socket, mut place: Place) -> Ended {
 	let limits = &shared.limits;
-	let ends = Instant::now() + limits.game_time;
+	let ends = place.since + limits.game_time;
 	let mut heard = Instant::now();
 	// The server asks too: a browser cannot ping, and answers one by itself.
 	let mut ping_at = heard + limits.idle_time / 3;
 	// While the other player is away: when this one stops waiting.
 	let mut away_until: Option<Instant> = None;
-	// A bucket of frames: three seconds' worth at most, refilled as time passes.
-	let most = f64::from(limits.frames_per_second) * 3.0;
-	let (mut allowed, mut filled) = (most, Instant::now());
+	let mut allowance = Allowance::new(limits);
 	loop {
-		// Far away when nobody is waited for.
-		let waiting = away_until.unwrap_or(ends);
+		let waiting = away_until.map_or(ends, |until| until.min(ends));
 		tokio::select! {
 			frame = socket.next() => match frame {
 				Some(Ok(Message::Text(text))) => {
 					heard = Instant::now();
-					let passed = heard.duration_since(filled).as_secs_f64();
-					allowed = (allowed + passed * f64::from(limits.frames_per_second)).min(most);
-					filled = heard;
-					if allowed < 1.0 {
-						return Ended::Refused("too many messages");
+					if !allowance.take() {
+						return Ended::Refused(FLOOD);
 					}
-					allowed -= 1.0;
 					// The client asks whether its connection stands: the server's to answer.
 					if text.as_str() == THERE {
 						let sent = timeout(Duration::from_secs(10), socket.send(Message::text(HERE))).await;
@@ -1336,12 +1533,17 @@ async fn relay(shared: &Arc<Shared>, socket: &mut Socket, mut place: Place) -> E
 						.get(&place.code)
 						.and_then(|room| room.seats[1 - place.seat].to.clone());
 					if let Some(other) = other
-						&& let Err(mpsc::error::TrySendError::Full(_)) = other.try_send(Out::Text(said(&text)))
+						&& !other.pass(said(&text))
 					{
 						return Ended::Refused("the other player is not answering");
 					}
 				}
-				Some(Ok(Message::Ping(_) | Message::Pong(_))) => heard = Instant::now(),
+				Some(Ok(Message::Ping(_) | Message::Pong(_))) => {
+					heard = Instant::now();
+					if !allowance.take() {
+						return Ended::Refused(FLOOD);
+					}
+				}
 				Some(Ok(Message::Binary(_) | Message::Frame(_))) => return Ended::Refused("unreadable message"),
 				Some(Ok(Message::Close(_))) | None => return Ended::Dropped,
 				// A connection that broke is waited for; a frame that breaks the rules
@@ -1355,11 +1557,12 @@ async fn relay(shared: &Arc<Shared>, socket: &mut Socket, mut place: Place) -> E
 				Some(Err(_)) => return Ended::Refused("unreadable message"),
 			},
 			out = place.from.recv() => {
-				let frame = match out {
-					Some(Out::Text(text)) => Message::Text(text),
+				// The bytes of a frame are given back once it is sent, at this arm's end.
+				let (frame, _held) = match out {
+					Some(Out::Text(text, held)) => (Message::Text(text), Some(held)),
 					Some(Out::Note(note)) => {
 						away_until = (note == AWAY).then(|| Instant::now() + limits.away_time);
-						Message::text(note)
+						(Message::text(note), None)
 					}
 					Some(Out::End(why)) => return Ended::Refused(why),
 					// The seat was given to another connection.
@@ -1386,12 +1589,12 @@ async fn relay(shared: &Arc<Shared>, socket: &mut Socket, mut place: Place) -> E
 					.rooms
 					.get(&place.code)
 					.is_some_and(|room| room.seats[1 - place.seat].id.is_empty());
-				return Ended::Refused(if alone {
+				return Ended::Refused(if Instant::now() >= ends {
+					TOO_LONG
+				} else if alone {
 					"no game with this code"
-				} else if away_until.is_some() {
-					"the other player left"
 				} else {
-					"the game lasted too long"
+					"the other player left"
 				});
 			}
 		}

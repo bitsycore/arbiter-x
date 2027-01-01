@@ -21,9 +21,9 @@ const ASK_EVERY: Duration = Duration::from_millis(400);
 /// far less; a longer line ends the link instead of filling the memory.
 const LINE_MAX: usize = 1 << 20;
 
-/// How many messages may wait unread: far more than a game leaves. Past that the reader
+/// How many messages may wait unread, each of `LINE_MAX` bytes at most. Past that the reader
 /// takes no more from the other player until some are read, so a flood fills no memory.
-const UNREAD_MAX: usize = 1024;
+const UNREAD_MAX: usize = 16;
 
 /// How long a message may wait for a player who takes none: the link ends then. A send is made
 /// where the game is drawn, and what is sent is small: it waits only once much was left unread.

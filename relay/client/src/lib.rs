@@ -58,6 +58,10 @@ pub trait Talk: Serialize + DeserializeOwned + Send + 'static {
 	const PORTS: [u16; 4];
 }
 
+/// The bytes of the frames that may wait unread on a connection to the server, whatever their
+/// number: with more, the connection is left.
+pub(crate) const UNREAD_BYTES: usize = 8 << 20;
+
 /// Code letters: no I, L or O, which read as digits.
 const LETTERS: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ";
 pub const CODE_LEN: usize = 5;

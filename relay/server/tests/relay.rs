@@ -32,6 +32,7 @@ fn roomy() -> Limits {
 	Limits {
 		per_address: 64,
 		tries: 1000,
+		hosts: 1000,
 		// No game is opened again unless a test asks for it: an unknown code is no game.
 		reopen_time: Duration::ZERO,
 		..Limits::default()
@@ -485,12 +486,223 @@ async fn a_game_ends_at_its_time() {
 		..roomy()
 	};
 	let address = server(limits).await;
+	// Both are told the same: nobody left, so nobody wins by it.
+	let (mut host, mut guest) = pair(address).await;
+	assert_eq!(refused(&mut host).await, "the game lasted too long");
+	assert_eq!(refused(&mut guest).await, "the game lasted too long");
+}
+
+/// A game's time is counted from its start: coming back does not begin it again.
+#[tokio::test]
+async fn coming_back_does_not_make_a_game_longer() {
+	let limits = Limits {
+		game_time: Duration::from_millis(1200),
+		..roomy()
+	};
+	let address = server(limits).await;
+	let (mut host, guest, code) = known_pair(address).await;
+	let began = std::time::Instant::now();
+	drop(guest);
+	assert_eq!(json(&mut host).await["away"], true);
+	tokio::time::sleep(Duration::from_millis(800)).await;
+	let mut guest = come_back(address, &code, GUEST_ID).await;
+	assert_eq!(json(&mut guest).await["connected"], true);
+	assert_eq!(json(&mut host).await["back"], true);
+	assert_eq!(refused(&mut guest).await, "the game lasted too long");
+	assert_eq!(refused(&mut host).await, "the game lasted too long");
+	assert!(began.elapsed() < Duration::from_millis(1900));
+}
+
+/// What waits for a player who reads nothing is counted in bytes: large frames end the game
+/// long before there are many of them.
+#[tokio::test]
+async fn large_frames_do_not_pile_up_for_a_player_who_reads_nothing() {
+	let limits = Limits {
+		frames_per_second: 10_000,
+		queue_bytes: 200 << 10,
+		..roomy()
+	};
+	let address = server(limits).await;
 	let (mut host, _guest) = pair(address).await;
-	let why = refused(&mut host).await;
-	assert!(
-		why == "the game lasted too long" || why == "the other player left",
-		"{why}"
+	let large = "x".repeat(60 << 10);
+	let mut sent = 0;
+	let flood = async {
+		while host.send(Message::text(large.as_str())).await.is_ok() {
+			sent += 1;
+		}
+	};
+	timeout(PATIENCE, flood).await.expect("cut in time");
+	// What the two systems keep on the way, and no more than a few of the server's own.
+	assert!(sent < 200, "{sent} frames of 60 KiB taken");
+	// Told why, unless the connection broke under what was still being sent.
+	let told = timeout(PATIENCE, host.next()).await.expect("ended in time");
+	if let Some(Ok(Message::Text(told))) = told {
+		assert_eq!(
+			told.as_str(),
+			r#"{"error":"the other player is not answering"}"#
+		);
+	}
+	// The rest goes on.
+	pair(address).await;
+}
+
+/// A player who reads late, or slowly, loses nothing and is not cut: what a game says while a
+/// phone sleeps waits for it.
+#[tokio::test]
+async fn a_slow_player_is_sent_everything() {
+	let limits = Limits {
+		frames_per_second: 1000,
+		..roomy()
+	};
+	let address = server(limits).await;
+	let (mut host, mut guest) = pair(address).await;
+	let words = |number: usize| format!("{number} {}", "x".repeat(2000));
+	for number in 0..200 {
+		say(&mut host, &words(number)).await;
+	}
+	tokio::time::sleep(Duration::from_millis(500)).await;
+	for number in 0..200 {
+		assert_eq!(text(&mut guest).await, passed(&words(number)));
+		if number % 10 == 0 {
+			tokio::time::sleep(Duration::from_millis(20)).await;
+		}
+	}
+	// A few frames of the largest size wait too.
+	let large = "x".repeat(60 << 10);
+	for _ in 0..8 {
+		say(&mut host, &large).await;
+	}
+	for _ in 0..8 {
+		assert_eq!(text(&mut guest).await, passed(&large));
+	}
+}
+
+/// Pings count as frames do, at every stage.
+#[tokio::test]
+async fn a_flood_of_pings_is_cut() {
+	async fn flood(client: &mut Client) {
+		for _ in 0..200 {
+			let ping = Message::Ping(Vec::new().into());
+			if client.send(ping).await.is_err() {
+				break;
+			}
+		}
+	}
+	let limits = Limits {
+		frames_per_second: 5,
+		..roomy()
+	};
+	let address = server(limits).await;
+	// Before the first frame: closed without a word.
+	let mut early = connect(address).await;
+	flood(&mut early).await;
+	assert_eq!(text(&mut early).await, None);
+	// While a host waits: its code goes with it.
+	let (mut waiting, code) = host(address).await;
+	flood(&mut waiting).await;
+	assert_eq!(refused(&mut waiting).await, "too many messages");
+	let mut late = connect(address).await;
+	say(&mut late, &joining(&code)).await;
+	assert_eq!(refused(&mut late).await, "no game with this code");
+	// In a game.
+	let (mut host, mut guest) = pair(address).await;
+	flood(&mut host).await;
+	assert_eq!(refused(&mut host).await, "too many messages");
+	assert_eq!(refused(&mut guest).await, "the other player left");
+	// As many as a client sends is no flood.
+	let (mut host, mut guest) = pair(address).await;
+	for _ in 0..10 {
+		host.send(Message::Ping(Vec::new().into())).await.unwrap();
+	}
+	say(&mut host, "still here").await;
+	assert_eq!(text(&mut guest).await, passed("still here"));
+}
+
+/// Connections that never finish their handshake take no player's place: the oldest are
+/// pushed out by who comes, and the count of players is theirs alone.
+#[tokio::test]
+async fn half_open_connections_keep_nobody_out() {
+	let limits = Limits {
+		connections: 4,
+		openings: 4,
+		hello_time: Duration::from_secs(60),
+		..roomy()
+	};
+	let address = server(limits).await;
+	let mut silent = Vec::new();
+	for _ in 0..12 {
+		let mut raw = TcpStream::connect(address).await.unwrap();
+		raw.write_all(b"GET / HTTP/1.1\r\n").await.unwrap();
+		silent.push(raw);
+	}
+	let (mut host, mut guest) = pair(address).await;
+	say(&mut host, "one").await;
+	assert_eq!(text(&mut guest).await, passed("one"));
+	// The first of them was let go long before its time.
+	let mut buffer = [0u8; 16];
+	let read = timeout(PATIENCE, silent[0].read(&mut buffer))
+		.await
+		.expect("closed in time");
+	assert!(matches!(read, Ok(0) | Err(_)));
+}
+
+/// One address holds as many handshakes as connections, whoever else is at the door.
+#[tokio::test]
+async fn one_address_holds_only_so_many_handshakes() {
+	let limits = Limits {
+		per_address: 2,
+		hello_time: Duration::from_secs(60),
+		..roomy()
+	};
+	let address = server(limits).await;
+	let mut silent = Vec::new();
+	for _ in 0..3 {
+		silent.push(TcpStream::connect(address).await.unwrap());
+		tokio::time::sleep(Duration::from_millis(50)).await;
+	}
+	let mut buffer = [0u8; 16];
+	let read = timeout(PATIENCE, silent[0].read(&mut buffer))
+		.await
+		.expect("closed in time");
+	assert!(matches!(read, Ok(0) | Err(_)));
+	let last = timeout(Duration::from_millis(200), silent[2].read(&mut buffer)).await;
+	assert!(last.is_err(), "the newest is kept");
+}
+
+/// Games are not made at will: an address hosts so many a minute, and the server keeps so many
+/// in all, those its players left and may come back to among them.
+#[tokio::test]
+async fn games_are_not_hosted_at_will() {
+	let hosting = format!(r#"{{"v":6,"host":true,"id":"{HOST_ID}"}}"#);
+	let limits = Limits {
+		hosts: 2,
+		..roomy()
+	};
+	let address = server(limits).await;
+	for _ in 0..2 {
+		drop(host(address).await);
+	}
+	let mut third = connect(address).await;
+	say(&mut third, &hosting).await;
+	assert_eq!(
+		refused(&mut third).await,
+		"too many games hosted: wait a minute"
 	);
+
+	let limits = Limits {
+		games: 2,
+		..roomy()
+	};
+	let address = server(limits).await;
+	let (_host, _guest) = pair(address).await;
+	let (waiting, _) = host(address).await;
+	let mut late = connect(address).await;
+	say(&mut late, &hosting).await;
+	assert_eq!(refused(&mut late).await, "the server is busy: try again");
+	// A host that leaves makes room.
+	drop(waiting);
+	tokio::time::sleep(Duration::from_millis(200)).await;
+	pair(address).await;
 }
 
 #[tokio::test]
@@ -1872,6 +2084,19 @@ async fn the_addresses_of_one_network_share_their_places() {
 		refused(&mut second).await,
 		"too many connections from your address"
 	);
+}
+
+/// Without an address of the proxy's that reads as one, a client is counted on the proxy's own:
+/// it never goes uncounted.
+#[tokio::test]
+async fn a_header_that_names_no_address_is_the_proxys_own() {
+	let address = server(proxied()).await;
+	assert_eq!(guess(address, &[]).await, NO_GAME);
+	assert_eq!(guess(address, &["not an address"]).await, NO_GAME);
+	for odd in ["", "192.0.2.1,", "192.0.2.1:443", "unknown"] {
+		assert_eq!(guess(address, &[odd]).await, TOO_MANY, "{odd}");
+	}
+	assert_eq!(guess(address, &["192.0.2.1"]).await, NO_GAME);
 }
 
 /// What a client writes in the proxy's header is not believed, in a line of its own or in the
