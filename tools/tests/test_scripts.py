@@ -16,6 +16,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -84,6 +85,41 @@ class ArtPacks(unittest.TestCase):
 				self.assertEqual(vIndex["missing"], ["c"])
 				self.assertEqual(vZip.getinfo("one.arts/art/a.jpg").compress_type, zipfile.ZIP_STORED)
 				self.assertEqual(vZip.read("one.arts/art/a.jpg"), b"picture")
+
+
+	def test_a_file_cut_short_is_not_put(self):
+		with tempfile.TemporaryDirectory() as vTemp:
+			vFile = Path(vTemp) / "a.webp"
+			ARTPACK.put(vFile, b"whole")
+			vWhole = Path.write_bytes
+
+			def cut(path, data):
+				vWhole(path, data[:3])
+				raise OSError("the disk is full")
+			with mock.patch.object(Path, "write_bytes", cut), self.assertRaises(OSError):
+				ARTPACK.put(vFile, b"another")
+			self.assertEqual(vFile.read_bytes(), b"whole")
+
+	def test_a_picture_is_fetched_by_a_named_client_and_no_larger_than_asked(self):
+		vAsked = []
+
+		def answer(request, timeout):
+			vAsked.append(request.get_header("User-agent"))
+			return io.BytesIO(b"12345")
+		with mock.patch.object(ARTPACK.urllib.request, "urlopen", answer):
+			self.assertEqual(ARTPACK.fetch("https://art.example/a.png", "my-import/1.0", 5), b"12345")
+			with self.assertRaisesRegex(OSError, "over 4 bytes"):
+				ARTPACK.fetch("https://art.example/a.png", "my-import/1.0", 4)
+		self.assertEqual(vAsked, ["my-import/1.0"] * 2)
+
+	@unittest.skipUnless(importlib.util.find_spec("PIL"), "needs Pillow")
+	def test_a_picture_is_made_smaller_never_larger(self):
+		from PIL import Image
+		vImage = Image.new("RGB", (716, 1000), (200, 30, 60))
+		self.assertEqual(ARTPACK.fitted(vImage, 720).size, (516, 720))
+		self.assertIs(ARTPACK.fitted(vImage, 1000), vImage)
+		with Image.open(io.BytesIO(ARTPACK.webp(vImage))) as vRead:
+			self.assertEqual((vRead.format, vRead.size), ("WEBP", (716, 1000)))
 
 
 class BuildParts(unittest.TestCase):
@@ -252,6 +288,25 @@ class Verify(unittest.TestCase):
 		with contextlib.redirect_stdout(io.StringIO()) as vSaid:
 			VERIFY.test_count(vOutput)
 		self.assertEqual(vSaid.getvalue().strip(), "15 passed, 2 failed")
+
+
+	def test_the_lints_of_two_workspaces_are_compared(self):
+		with tempfile.TemporaryDirectory() as vTemp:
+			def place(name, text):
+				vFolder = Path(vTemp) / name
+				vFolder.mkdir()
+				(vFolder / "Cargo.toml").write_text(text, encoding="utf-8")
+				return vFolder
+			vLints = '[workspace.lints.clippy]\none = "warn"\ntwo = "warn"\n'
+			vOne = place("one", vLints + "\n[profile.release]\nlto = true\n")
+			vSame = place("same", '[workspace]\n\n[workspace.lints.clippy]\ntwo = "warn" # why\none = "warn"\n')
+			vLess = place("less", '[workspace.lints.clippy]\none = "warn"\nthree = "warn"\n')
+			self.assertEqual(VERIFY.same_lints([vOne, vSame]), [])
+			self.assertEqual(VERIFY.same_lints([vOne, vLess]),
+				[f'{vLess}: lacks workspace.lints.clippy: two = "warn"', f'{vLess}: adds workspace.lints.clippy: three = "warn"'])
+
+	def test_the_workspaces_here_have_one_list_of_lints(self):
+		self.assertEqual(VERIFY.same_lints(AUDIT.here()), [])
 
 
 class Games(unittest.TestCase):

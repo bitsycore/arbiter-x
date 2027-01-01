@@ -10,8 +10,8 @@ Everything outside cargo starts at one entry, `ax.py` at the repository's root
 - in a game's folder, when it has a command of its own: `ax.py COMMAND ...` runs the script
   its `ax_game.py` names (`COMMAND`, `SCRIPT`), and `ax.py -h` shows its help.
 
-`artpack.py` is not a command: a game's art script takes it to write its art pack, in the
-format `arbiter_x_pack::art` reads.
+`artpack.py` is not a command: a game's art script takes it to fetch its pictures, make them
+small and write its art pack, in the format `arbiter_x_pack::art` reads.
 
 A part's own entry also runs by itself (`python3 table/scripts/build.py desktop` is `python3
 ax.py table desktop`); the docs name `ax.py` only.
@@ -35,7 +35,7 @@ it, Windows: `scoop install python`.
 | Command | What it does |
 |---|---|
 | `ax.py setup [--web] [--android] [--all] [--check]` | Sets up a machine: checks every tool the builds need and installs what is missing (Homebrew, apt or scoop): Rust 1.100+ with rustfmt and clippy, Python 3, CMake, Ninja, a commit identity set; with `--web` the wasm target, the WASI SDK and `wasm-bindgen-cli` at the client's version; with `--android` a JDK, the SDK (platform, build-tools, NDK; `sdkmanager` asks for the licenses), the Android Rust target and `cargo-ndk`. `--check` only reports. Ends with what is left to do by hand. |
-| `ax.py verify [--no-table]` | Every check a commit needs: the scripts' tests (`tools/tests/`, below), fmt, clippy, tests, release build of the root workspace, then each game's own (the same four in its workspace, then what only it has: its scripts' tests, its rules tests, a pack check), then the client in `table/` (fmt, clippy, tests in release) and what ships compiled (`ax.py table check`: the program that links the shell with every game found, and the browser's where its tools are; no test builds either); `--no-table` skips the client and that. Cargo runs with `--locked`: after a crate's version changed, `cargo update -p CRATE` in each workspace that names it. |
+| `ax.py verify [--no-table]` | Every check a commit needs: that every workspace has the same list of lints, the scripts' tests (`tools/tests/`, below), fmt, clippy, tests, release build of the root workspace, then each game's own (the same four in its workspace, then what only it has: its scripts' tests, its rules tests, a pack check), then the client in `table/` (fmt, clippy, tests in release) and what ships compiled (`ax.py table check`: the program that links the shell with every game found, and the browser's where its tools are; no test builds either); `--no-table` skips the client and that. Cargo runs with `--locked`: after a crate's version changed, `cargo update -p CRATE` in each workspace that names it. |
 | `ax.py verify --slow` | Only the slow tests the other runs leave out (`#[ignore]`): here the relay client's 45-second quiet link, then each game's own (`verify_slow` in its `ax_game.py`). Minutes; before a release. A measurement, or a test that needs a device, is run by hand. |
 | `ax.py audit [--list]` | Before a release: `cargo audit`, then `cargo deny check` with the root's `deny.toml`, in every workspace (the root's, `table/`, and each game that is a workspace of its own with its client's; `--list` prints them). Every workspace is checked even after one failed. Needs `cargo install cargo-audit cargo-deny` and the network (the advisory database). |
 | `ax.py selfplay [SEED]` | Each game's long runs (games played by bots, each checked for crashes and for the rules: what a game runs is in its notes). All must report 0 errors; it exits 1 otherwise. Each run takes a random seed (printed first); `ax.py selfplay 17` replays a run, and a failing game prints its own seed. It also writes `target/runs/selfplay.log`, ending with `== done`, so a background shell can wait for it. |

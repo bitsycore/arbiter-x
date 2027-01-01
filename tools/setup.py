@@ -10,7 +10,7 @@ with xcode-select --install; Debian and Ubuntu have it; Windows: scoop install p
 	python3 ax.py setup --all        # all of it
 	python3 ax.py setup --check ...  # only report, install nothing
 
-What each part needs and why: CLAUDE.md ("Setup on a new machine"), docs/table/PLATFORMS.md
+What each part needs and why: CONTRIBUTING.md ("Setup"), docs/table/PLATFORMS.md
 (Android), table/web/README.md (browser).
 """
 

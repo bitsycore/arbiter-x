@@ -13,12 +13,14 @@ shown only when it fails.
 
 import argparse
 import ast
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import audit  # noqa: E402
 import axgames  # noqa: E402
 from axgames import script_tests, test_count, workspace_checks  # noqa: E402
 
@@ -103,6 +105,41 @@ def python_floor():
 	print(f"{len(vFiles)} scripts")
 
 
+def lint_list(manifest):
+	"""The lines of a workspace's lint sections (`[workspace.lints.clippy]`…), sorted, without
+	the comments."""
+	vLines = []
+	vSection = ""
+	for vLine in manifest.splitlines():
+		vLine = vLine.split("#")[0].strip()
+		if re.match(r"\[[^\[]", vLine):
+			vSection = vLine.strip("[]")
+		elif vLine and vSection.startswith("workspace.lints"):
+			vLines.append(f"{vSection}: {vLine}")
+	return sorted(vLines)
+
+
+def same_lints(places):
+	"""Every workspace of `places` has the first one's lints: each has its own copy, as cargo
+	shares none between two workspaces. Returns what differs, a line each."""
+	vLists = [(vPlace, set(lint_list((Path(vPlace) / "Cargo.toml").read_text(encoding="utf-8")))) for vPlace in places]
+	vFirst = vLists[0][1]
+	return [f"{vPlace}: {vWhat} {vLint}" for vPlace, vList in vLists[1:]
+		for vWhat, vLints in (("lacks", vFirst - vList), ("adds", vList - vFirst)) for vLint in sorted(vLints)]
+
+
+def lints():
+	"""One list of lints in the workspaces here (`same_lints`)."""
+	print("== lints", flush=True)
+	vPlaces = audit.here()
+	vDifferent = same_lints(vPlaces)
+	if vDifferent:
+		print("\n".join(vDifferent))
+		print(f"FAILED: not the lints of {vPlaces[0]}")
+		sys.exit(1)
+	print(f"{len(vPlaces)} workspaces, the same list")
+
+
 # The slow tests of this repository that check something (a measurement or a test that
 # needs a device is run by hand): a folder to run cargo in, its package, the tests.
 SLOW = (
@@ -153,6 +190,7 @@ def main():
 		slow()
 		return
 	python_floor()
+	lints()
 	script_tests(step, ROOT / "tools" / "tests")
 	workspace_checks(step, "", ROOT)
 	for vGame in axgames.having("verify"):

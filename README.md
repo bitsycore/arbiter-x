@@ -43,7 +43,7 @@ arbiter-x/
 │  └─ client/               arbiter-x-relay-client    a client's side of it, for any client: host, join, a link that outlives a cut
 ├─ tools/                   ax.py setup, verify, selfplay (README inside)
 ├─ ax.py                    the one entry for every script (python3 ax.py -h)
-└─ docs/                    to-do; kernel/, table/ (index inside)
+└─ docs/                    kernel/, table/ (index inside)
 ```
 
 ## Quick start

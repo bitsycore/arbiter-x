@@ -4,17 +4,68 @@ reads them.
 
 An index's `cards` give each card's id its entry: `file` (the image, in the pack's folder) or
 `url` (where it is online), with `artist` and what else the game's client reads.
+
+What such a script does before that is here too: a picture fetched (`fetch`), kept (`put`) and
+made small (`fitted`, `webp`: these two need Pillow).
 """
 
+import io
 import json
 import os
 import time
+import urllib.request
 import zipfile
 from pathlib import Path
 
 FORMAT = 3
 # Files worth compressing: an image is stored as it is.
 TEXTS = (".json", ".svg")
+# WebP's quality: the art drawn the same at a card's size, for about half a JPEG's bytes.
+WEBP_QUALITY = 80
+
+
+# ==================
+# MARK: Pictures
+# ==================
+
+def fetch(url, client, most, timeout=60):
+	"""What `url` answers, asked under the name `client`. An OSError when it is over `most`
+	bytes: no picture is that large."""
+	vRequest = urllib.request.Request(url, headers={"User-Agent": client})
+	with urllib.request.urlopen(vRequest, timeout=timeout) as vAnswer:
+		vData = vAnswer.read(most + 1)
+	if len(vData) > most:
+		raise OSError(f"{url}: over {most} bytes")
+	return vData
+
+
+def put(path, data):
+	"""Writes a file whole or not at all: one cut short would be taken for one that is there."""
+	vPath = Path(path)
+	vPart = vPath.with_name(vPath.name + ".part")
+	vPart.write_bytes(data)
+	vPart.replace(vPath)
+
+
+def fitted(image, long_side):
+	"""A Pillow image with its long side at most `long_side`; never made larger."""
+	from PIL import Image
+	vScale = long_side / max(image.size)
+	if vScale >= 1:
+		return image
+	return image.resize((round(image.width * vScale), round(image.height * vScale)), Image.LANCZOS)
+
+
+def webp(image):
+	"""A Pillow image as the bytes of a WebP file."""
+	vOut = io.BytesIO()
+	image.save(vOut, "WEBP", quality=WEBP_QUALITY, method=6)
+	return vOut.getvalue()
+
+
+# ==================
+# MARK: Packs
+# ==================
 
 
 def quoted(value):
