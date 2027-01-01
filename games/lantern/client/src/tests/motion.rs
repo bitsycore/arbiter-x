@@ -299,3 +299,31 @@ fn a_spell_shown_is_put_away_and_back() {
 	table.shows(&[turn], &before);
 	assert!(table.reveal.is_none());
 }
+
+/// A unit that can't attack yet lies on its side as one that has attacked; a Swift one stands.
+#[test]
+fn a_unit_that_cannot_attack_lies() {
+	let mut table = table(2);
+	table.press(Button::Play);
+	let mut seen = [0; 2];
+	for _ in 0..60 {
+		table.bot_moves(&mut |_: &mut Table| ());
+		if table.session().over() {
+			break;
+		}
+		let places = table.places();
+		let session = table.session();
+		for unit in (session.state().seats.iter()).flat_map(|seat| &seat.field) {
+			let place = places
+				.iter()
+				.find(|(spot, ..)| *spot == crate::table::Spot::Card(unit.card.id));
+			let (_, rect, _) = place.expect("a place");
+			let stands = session.rules().can_attack(unit);
+			assert_eq!(rect.height() > rect.width(), stands);
+			seen[usize::from(unit.ready && unit.fresh)] += usize::from(!stands);
+		}
+		let choice = table.sensible();
+		table.answer(choice);
+	}
+	assert!(seen.iter().all(|count| *count > 0), "{seen:?}");
+}

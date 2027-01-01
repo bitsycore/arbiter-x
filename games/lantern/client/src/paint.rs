@@ -14,7 +14,7 @@ use arbiter_x_kit_card::hand::{self, Hand};
 use arbiter_x_kit_card::{banner, piles, shown, spent};
 use arbiter_x_play_lantern::{Session, words};
 use arbiter_x_table::design::HEIGHT;
-use skia_safe::{Canvas, Color, Contains, Point, Rect};
+use skia_safe::{Canvas, Color, Contains, Rect};
 
 use crate::card::{self, Shown};
 use crate::emblem::{self, Emblem};
@@ -26,6 +26,10 @@ use crate::theme::{CARD_H, CARD_W, GOLD, INK, PARCHMENT, READ_W, card_shape, tal
 const GEAR_H: f32 = 24.0;
 /// A card's type and text are not read on one narrower.
 const READABLE_W: f32 = 100.0;
+
+/// How much lower a card that can't be played is in the hand.
+const SUNK: f32 = 16.0;
+const SUNK_NARROW: f32 = 5.0;
 
 impl Table {
 	pub(crate) fn paint(&self, canvas: &Canvas) {
@@ -246,6 +250,7 @@ impl Table {
 			let hit = Hit::Piece(id);
 			Shown {
 				act: self.acts(hit),
+				dim: false,
 				hover: self.hover == Some(hit),
 				picked: self.is_picked(hit),
 			}
@@ -274,7 +279,7 @@ impl Table {
 	}
 
 	/// What a unit is now, over its card: its Gear, its strength when it is not the printed one,
-	/// the damage it has, and that it only came.
+	/// and the damage it has.
 	fn draw_unit_state(
 		&self,
 		canvas: &Canvas,
@@ -327,10 +332,6 @@ impl Table {
 				place.y + radius,
 			);
 			self.text.draw(canvas, &word, room, look);
-		}
-		if unit.ready && unit.fresh && !rules.has_swift(unit) {
-			let at = Point::new(rect.center_x(), rect.top - 14.0);
-			ui::glass_chip_centered(&self.text, canvas, "New", at, theme::ink(), 0.9);
 		}
 	}
 
@@ -400,11 +401,21 @@ impl Table {
 			held: held.map(|(id, _)| *id),
 		};
 		let count = seat.hand.len();
-		// The hits go in the hand's order: a card is pressed where it shows at rest.
-		for card in &seat.hand {
+		// On the player's turn, the cards that can't be played are dark, lower, and behind the
+		// others.
+		let back = |id: ObjectId| self.in_turn() && !self.acts(Hit::Piece(id));
+		let sunk = if self.compact() { SUNK_NARROW } else { SUNK };
+		let mut cards = seat.hand.clone();
+		cards.sort_by_key(|card| !back(card.id));
+		let rect_of = |id: ObjectId| {
+			let down = if back(id) { sunk } else { 0.0 };
+			rect_of(id).with_offset((0.0, down))
+		};
+		// A card is pressed where it shows at rest.
+		for card in &cards {
 			self.hits.add(rect_of(card.id), Hit::Piece(card.id));
 		}
-		for card in hand.order(&seat.hand, |card| card.id) {
+		for card in hand.order(&cards, |card| card.id) {
 			if self.stage.waiting(Spot::Card(card.id)) {
 				continue;
 			}
@@ -420,7 +431,11 @@ impl Table {
 			if alpha < 1.0 {
 				fade(canvas, rect.with_outset((20.0, 20.0)), alpha);
 			}
-			(self.faces).draw(&self.text, canvas, rect, card.kind, look(card.id));
+			let look = Shown {
+				dim: back(card.id) && pose != hand::Pose::Lifted,
+				..look(card.id)
+			};
+			(self.faces).draw(&self.text, canvas, rect, card.kind, look);
 			if alpha < 1.0 {
 				canvas.restore();
 			}

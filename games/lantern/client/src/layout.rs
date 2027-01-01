@@ -255,7 +255,8 @@ impl Table {
 				card(lit.card.id, self.slots(player).lantern);
 			}
 			let field = self.field(player).with_inset((PAD / 2.0, 0.0));
-			let ready = seat.field.iter().map(|unit| unit.ready);
+			// One that can't attack yet lies as one that has.
+			let ready = (seat.field.iter()).map(|unit| session.rules().can_attack(unit));
 			let row = line(field, ready, shape.field_w);
 			for (unit, rect) in seat.field.iter().zip(row) {
 				card(unit.card.id, rect);

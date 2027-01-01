@@ -104,6 +104,10 @@ pub const FIRESIDE: Theme = Theme {
 	..MIDNIGHT_GOLD
 };
 
+/// What the player can use now, in the hand and on the field: a green no frame of a card has, and
+/// far from the gold edge of a rare one.
+pub const USABLE: Color = Color::from_rgb(92, 232, 112);
+
 /// A side's color: the player's (`mine`) is the green of pine, the other one's is brick.
 pub fn side(mine: bool) -> Color {
 	if mine {

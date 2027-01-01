@@ -241,6 +241,11 @@ pub enum Event {
 		player: PlayerId,
 		amount: u8,
 	},
+	/// A unit lost the damage it had, as its player's turn started.
+	Mended {
+		card: Held,
+		amount: u8,
+	},
 	/// A Lantern does its effect at the start of its player's turn.
 	Burned {
 		player: PlayerId,

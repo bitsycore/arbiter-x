@@ -329,19 +329,29 @@ fn a_player_with_no_card_left_to_draw_loses() {
 	);
 }
 
-/// Damage stays through the other player's turn, then goes as its player's turn starts.
+/// Damage stays through the other player's turn, then goes as its player's turn starts, and is
+/// said.
 #[test]
 fn a_unit_heals_as_its_players_turn_starts() {
 	let (mut state, mut rng) = duel();
-	stand(&mut state, P1, "giant");
-	stand(&mut state, P2, "giant");
+	let mine = stand(&mut state, P1, "giant");
+	let theirs = stand(&mut state, P2, "giant");
+	stand(&mut state, P2, "scout");
 	for seat in &mut state.seats {
 		seat.field[0].damage = 3;
 	}
-	pass(&mut state, &mut rng);
+	let mended = |events: &[Event]| -> Vec<(ObjectId, u8)> {
+		let mended = events.iter().filter_map(|event| match event {
+			Event::Mended { card, amount } => Some((card.id, *amount)),
+			_ => None,
+		});
+		mended.collect()
+	};
+	// Only who was hurt is said.
+	assert_eq!(mended(&pass(&mut state, &mut rng)), vec![(theirs, 3)]);
 	let damage = |state: &State| [0, 1].map(|seat| state.seats[seat].field[0].damage);
 	assert_eq!(damage(&state), [3, 0]);
-	pass(&mut state, &mut rng);
+	assert_eq!(mended(&pass(&mut state, &mut rng)), vec![(mine, 3)]);
 	assert_eq!(damage(&state), [0, 0]);
 }
 
@@ -634,8 +644,8 @@ fn a_lantern_strengthens_its_players_units() {
 	assert_eq!(strength(&state), 3);
 	// Hurt past its own strength, it lives by the Lantern, and has healed when that goes out.
 	for turn in 1..=3 {
-		pass(&mut state, &mut rng);
 		state.seats[0].field[0].damage = 2;
+		pass(&mut state, &mut rng);
 		pass(&mut state, &mut rng);
 		assert_eq!(strength(&state), if turn < 3 { 3 } else { 2 });
 	}

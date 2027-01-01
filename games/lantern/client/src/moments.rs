@@ -128,6 +128,13 @@ impl Table {
 					let effect = Effect::Gain(amount.into(), "life", None);
 					self.stage.fx.add(effect, self.plate(player));
 				}
+				Event::Mended { card: held, amount } => {
+					if let Some(at) = card(held.id) {
+						let effect = Effect::Gain(amount.into(), "healed", None);
+						let on = Some(Spot::Card(held.id));
+						(self.stage.fx).add_on(on, Duration::ZERO, effect, at);
+					}
+				}
 				Event::Burned { player, card: held }
 				| Event::WentOut { player, card: held }
 				| Event::Dropped { player, card: held } => {

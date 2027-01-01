@@ -267,6 +267,9 @@ fn event(session: &Session, event: &Event) -> Option<Line> {
 			Weight::Note,
 			format!("{} gained {amount} life", who(session, player)),
 		),
+		Event::Mended { card: held, amount } => {
+			(Weight::Note, format!("{} healed {amount}", card(held)))
+		}
 		Event::Burned { player, card: held } => {
 			(Weight::Act(player), format!("{} burned", card(held)))
 		}

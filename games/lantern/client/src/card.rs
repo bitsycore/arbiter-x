@@ -15,7 +15,7 @@ use arbiter_x_play_lantern::Library;
 use skia_safe::{Canvas, Color, Path, PathBuilder, Point, Rect};
 
 use crate::emblem;
-use crate::theme::{CARD_W, GOLD, INK, IVORY, PARCHMENT, PARCHMENT_DEEP, card_shape, hue};
+use crate::theme::{CARD_W, GOLD, INK, IVORY, PARCHMENT, PARCHMENT_DEEP, USABLE, card_shape, hue};
 
 /// How many bytes of drawn cards are kept.
 const KEPT: usize = 48 << 20;
@@ -27,6 +27,8 @@ const READABLE: f32 = 100.0;
 pub struct Shown {
 	/// Something can be done with it now.
 	pub act: bool,
+	/// Nothing can, while others can be used.
+	pub dim: bool,
 	pub hover: bool,
 	/// Picked, attacking or attacked.
 	pub picked: bool,
@@ -60,6 +62,13 @@ impl Faces {
 			front(text, canvas, rect, self.library.card(kind), small);
 			true
 		});
+		if look.dim {
+			let shade = fill(with_alpha(arbiter_x_kit::theme::table(), 0.5));
+			canvas.draw_rrect(card_shape(rect), &shade);
+		}
+		if look.act && !look.picked {
+			usable(canvas, rect, look.hover);
+		}
 	}
 
 	/// A card to read, as large as `rect`.
@@ -90,11 +99,22 @@ fn lit(canvas: &Canvas, rect: Rect, look: Shown, shade: f32) {
 	shadow(canvas, shape, 8.0, 4.0, shade);
 	if look.picked {
 		ui::pick_ring(canvas, shape);
-	} else if look.act {
-		ui::act_ring(canvas, shape, look.hover);
-	} else if look.hover {
+	} else if look.hover && !look.act {
 		ui::hover_glow(canvas, shape);
 	}
+}
+
+/// The edge of a card that can be used: a wide green line over the card's own edge, so that no
+/// part of it is hidden by the card, and its light around it.
+fn usable(canvas: &Canvas, rect: Rect, strong: bool) {
+	let shape = card_shape(rect);
+	let s = rect.width().min(rect.height()) / CARD_W;
+	let wide = s * if strong { 6.0 } else { 5.0 };
+	for (out, alpha) in [(4.0, 0.34), (7.0, 0.16)] {
+		let light = stroke(with_alpha(USABLE, alpha), wide);
+		canvas.draw_rrect(shape.with_outset((out * s, out * s)), &light);
+	}
+	canvas.draw_rrect(shape.with_outset((s, s)), &stroke(USABLE, wide));
 }
 
 /// The window of a type of card, in `area`.

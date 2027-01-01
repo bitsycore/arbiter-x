@@ -124,6 +124,9 @@ through a server, a bug report. On an upright phone the rails become strips and 
 - A card's type is told by its color and the shape of its window: a Unit is steel blue under an
   arch, a Spell red in a circle, a Gear green in a hexagon, a Lantern amber in a diamond. A
   Unit's strength is on a shield, a Gear's on a plate, a Lantern's turns are flames.
+- On the player's turn, the cards they can play and the units that can attack have a green edge;
+  the other cards of the hand are dark, lower and behind.
+- A unit that can't attack lies on its side: one that only came, or that has attacked.
 - A right click, or a finger held, shows a card whole. A card that can't be used says why when it
   is clicked.
 

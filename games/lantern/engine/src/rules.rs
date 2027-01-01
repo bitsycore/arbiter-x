@@ -381,11 +381,12 @@ impl LanternDuel {
 			seat.shielded = false;
 		}
 		let behind = state.seat(player).field.len() < state.seat(other(player)).field.len();
+		Self::mend(state, player, events);
 		let seat = state.seat_mut(player);
 		seat.energy_max = (seat.energy_max + 1).min(MAX_ENERGY);
 		seat.energy = seat.energy_max + u8::from(behind);
 		for unit in &mut seat.field {
-			(unit.damage, unit.ready, unit.fresh) = (0, true, false);
+			(unit.ready, unit.fresh) = (true, false);
 		}
 		if behind {
 			events.push(Event::Rallied { player });
@@ -412,6 +413,17 @@ impl LanternDuel {
 			seat.discard.push(lit.card);
 			let card = lit.card;
 			events.push(Event::WentOut { player, card });
+		}
+	}
+
+	/// A player's units lose the damage they have.
+	fn mend(state: &mut State, player: PlayerId, events: &mut Vec<Event>) {
+		for unit in &mut state.seat_mut(player).field {
+			if unit.damage > 0 {
+				let amount = std::mem::take(&mut unit.damage);
+				let card = unit.card;
+				events.push(Event::Mended { card, amount });
+			}
 		}
 	}
 
