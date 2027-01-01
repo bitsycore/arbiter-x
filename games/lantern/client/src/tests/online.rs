@@ -310,7 +310,7 @@ fn the_pages_of_someone_else_fit_every_window() {
 		for (width, height) in [(1600, 900), (1280, 620), (800, 1100), (400, 850)] {
 			let fits = |table: &mut Table, buttons: &[Button]| {
 				table.size = size;
-				arbiter_x_table::shot_png(table, width, height, (0.0, 0.0));
+				arbiter_x_table::shot_drawn(table, width, height, (0.0, 0.0));
 				for button in buttons {
 					let rect = table.input.rect_of(button);
 					let rect = rect.unwrap_or_else(|| panic!("no {button:?}"));

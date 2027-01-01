@@ -695,7 +695,7 @@ pub(crate) mod tests {
 		chooser.key(Key::Confirm);
 		// A frame says it opens, then it does.
 		assert!(chooser.next().is_none());
-		crate::shot_png(chooser, 1280, 900, (0.0, 0.0));
+		crate::shot_drawn(chooser, 1280, 900, (0.0, 0.0));
 		chooser.next()
 	}
 
@@ -724,7 +724,7 @@ pub(crate) mod tests {
 		assert!(pick(chooser.as_mut(), 1).is_none(), "asked again");
 		chooser.key(Key::Left);
 		chooser.key(Key::Confirm);
-		crate::shot_png(chooser.as_mut(), 1280, 900, (0.0, 0.0));
+		crate::shot_drawn(chooser.as_mut(), 1280, 900, (0.0, 0.0));
 		assert!(chooser.next().is_some());
 	}
 

@@ -47,7 +47,7 @@ fn table(seed: u64) -> Table {
 
 impl Table {
 	fn drawn_at(&mut self, (width, height): (i32, i32)) {
-		arbiter_x_table::shot_png(self, width, height, (0.0, 0.0));
+		arbiter_x_table::shot_drawn(self, width, height, (0.0, 0.0));
 	}
 
 	/// Draws the table, so a press lands on what is shown.

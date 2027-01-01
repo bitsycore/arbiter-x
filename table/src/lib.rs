@@ -192,6 +192,23 @@ pub fn shot_png(
 		.to_vec()
 }
 
+/// Draws a client offscreen as `shot_png` does and keeps no picture: for what only a frame
+/// tells (where a button is, what was made). Each thread keeps the surface of its last size.
+pub fn shot_drawn(client: &mut dyn client::Client, width: i32, height: i32, insets: (f32, f32)) {
+	thread_local! {
+		static KEPT: std::cell::RefCell<Option<skia_safe::Surface>> =
+			const { std::cell::RefCell::new(None) };
+	}
+	let kept = KEPT
+		.take()
+		.filter(|kept| (kept.width(), kept.height()) == (width, height));
+	let mut surface = kept.unwrap_or_else(|| {
+		skia_safe::surfaces::raster_n32_premul((width, height)).expect("raster surface")
+	});
+	shot_draw(client, &mut surface, insets);
+	KEPT.set(Some(surface));
+}
+
 /// Draws a client's frame on `surface`, a screen whose own bars cover `insets` pixels.
 pub fn shot_draw(
 	client: &mut dyn client::Client,

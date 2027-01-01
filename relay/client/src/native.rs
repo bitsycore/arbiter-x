@@ -1,5 +1,5 @@
 //! The desktop's side of games with another player: on the local network, UDP code queries
-//! and one TCP link; online, one connection to the common server (`online.rs`).
+//! and one TCP link; online, one connection to the common server (`conn.rs`).
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};

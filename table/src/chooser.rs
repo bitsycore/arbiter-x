@@ -748,7 +748,7 @@ mod tests {
 		// A page follows the window: a larger one gives it more canvas, not a larger picture.
 		let small = crate::shot_png(&mut chooser, 1280, 720, (0.0, 0.0));
 		assert_eq!((chooser.width, chooser.height), (1280.0, 720.0));
-		crate::shot_png(&mut chooser, 1280, 720, (0.0, 0.0));
+		crate::shot_drawn(&mut chooser, 1280, 720, (0.0, 0.0));
 		assert_eq!((chooser.boxes.made(), chooser.heading.drawn()), (1, 1));
 		let large = crate::shot_png(&mut chooser, 1920, 1080, (0.0, 0.0));
 		assert_eq!((chooser.width, chooser.height), (1920.0, 1080.0));
@@ -775,7 +775,7 @@ mod tests {
 		for count in 1..=7 {
 			for (width, height) in [(1280, 900), (1280, 560), (2400, 900), (400, 800)] {
 				let mut chooser = Chooser::new(choices(count));
-				crate::shot_png(&mut chooser, width, height, (0.0, 0.0));
+				crate::shot_drawn(&mut chooser, width, height, (0.0, 0.0));
 				let panels = chooser.panels();
 				assert_eq!(panels.len(), count);
 				for (place, panel) in panels.iter().enumerate() {
@@ -789,7 +789,7 @@ mod tests {
 				while chooser.input.animating() {
 					chooser.tick();
 				}
-				crate::shot_png(&mut chooser, width, height, (0.0, 0.0));
+				crate::shot_drawn(&mut chooser, width, height, (0.0, 0.0));
 				let last = chooser
 					.input
 					.rect_of(&Hit::Game(count - 1))
@@ -809,9 +809,9 @@ mod tests {
 			..theme::MIDNIGHT_GOLD
 		};
 		let mut chooser = Chooser::new(choices(2));
-		crate::shot_png(&mut chooser, 1280, 720, (0.0, 0.0));
+		crate::shot_drawn(&mut chooser, 1280, 720, (0.0, 0.0));
 		theme::set(&OTHER);
-		crate::shot_png(&mut chooser, 1280, 720, (0.0, 0.0));
+		crate::shot_drawn(&mut chooser, 1280, 720, (0.0, 0.0));
 		theme::set(&theme::MIDNIGHT_GOLD);
 		assert_eq!(chooser.heading.drawn(), 2);
 	}
@@ -824,7 +824,7 @@ mod tests {
 		assert!(!chooser.at_home());
 		// Its buttons are in reach whatever its height.
 		for (width, height) in [(1280, 900), (1280, 560), (400, 700)] {
-			crate::shot_png(&mut chooser, width, height, (0.0, 0.0));
+			crate::shot_drawn(&mut chooser, width, height, (0.0, 0.0));
 			for hit in [Hit::Copy, Hit::Page(Page::Games)] {
 				let rect = chooser.input.rect_of(&hit).expect("in the window");
 				assert!(rect.bottom <= chooser.height, "{hit:?} at {rect:?}");
@@ -865,7 +865,7 @@ mod tests {
 	}
 
 	fn click(chooser: &mut Chooser, hit: Hit) {
-		crate::shot_png(chooser, 1280, 900, (0.0, 0.0));
+		crate::shot_drawn(chooser, 1280, 900, (0.0, 0.0));
 		let point = chooser.input.rect_of(&hit).expect("in the window").center();
 		chooser.pressed(point.x, point.y);
 		chooser.released(point.x, point.y);
@@ -1003,7 +1003,7 @@ mod tests {
 	fn a_screen_without_games_still_installs_a_pack() {
 		for (width, height) in [(1280, 900), (400, 700)] {
 			let mut chooser = Chooser::new(Vec::new());
-			crate::shot_png(&mut chooser, width, height, (0.0, 0.0));
+			crate::shot_drawn(&mut chooser, width, height, (0.0, 0.0));
 			for hit in [Hit::Install, Hit::Page(Page::Packs), Hit::Page(Page::About)] {
 				let rect = chooser.input.rect_of(&hit).expect("in the window");
 				assert!(rect.left >= 0.0 && rect.right <= chooser.width);
