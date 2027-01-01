@@ -728,7 +728,7 @@ fn the_pages_fit_every_window() {
 			let [settings, report] = [Page::Settings, Page::Report].map(Button::Page);
 			inside(Page::Menu, &[settings, report, Button::Quit]);
 			inside(Page::Play, &[Button::Level(1), Button::Play, Button::Back]);
-			inside(Page::Cards, &[Button::Of(Some(Tier::High)), Button::Back]);
+			inside(Page::Cards, &[Button::Of(Some(Tier::Rare)), Button::Back]);
 			inside(Page::History, &[Button::Kept(Keep::Watch(0))]);
 			inside(Page::Statistics, &[Button::Back]);
 			inside(Page::Settings, &[Button::Confirms(true)]);
@@ -745,7 +745,7 @@ fn the_cards_are_looked_through() {
 	let mut table = table(3);
 	table.page = Page::Cards;
 	for size in [WIDE, PHONE] {
-		table.press_at(Button::Of(Some(Tier::High)), size);
+		table.press_at(Button::Of(Some(Tier::Rare)), size);
 		table.drawn_at(size);
 		let kinds: Vec<_> = table.library.rules.list().kinds().collect();
 		let shown = |table: &Table, tier: Tier| {
@@ -755,8 +755,8 @@ fn the_cards_are_looked_through() {
 			let mut kinds = kinds.iter().filter(of);
 			kinds.find(|kind| table.has(&Button::Look(**kind))).copied()
 		};
-		assert_eq!(shown(&table, Tier::Low), None);
-		let first = shown(&table, Tier::High).expect("a card");
+		assert_eq!(shown(&table, Tier::Common), None);
+		let first = shown(&table, Tier::Rare).expect("a card");
 		table.press_at(Button::Look(first), size);
 		assert_eq!(table.look.map(|looked| looked.kind), Some(first));
 		table.drawn_at(size);

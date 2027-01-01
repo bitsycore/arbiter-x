@@ -308,8 +308,8 @@ impl Table {
 		let track = room.top_strip(44.0).middle_strip(room.width().min(520.0));
 		let piles = [
 			("All cards", None),
-			(Tier::Low.name(), Some(Tier::Low)),
-			(Tier::High.name(), Some(Tier::High)),
+			(Tier::Common.name(), Some(Tier::Common)),
+			(Tier::Rare.name(), Some(Tier::Rare)),
 		];
 		let piles = piles.map(|(label, tier)| (label, self.of == tier, Button::Of(tier)));
 		kit.segments(track, piles);
@@ -325,7 +325,7 @@ impl Table {
 		};
 		cards.sort_by_key(|kind| {
 			let card = list.card(*kind);
-			(order(card.is), card.cost, card.tier.index())
+			(order(card.is), card.cost, card.tier)
 		});
 		let width = if self.compact() {
 			GRID_NARROW_W
@@ -351,7 +351,7 @@ impl Table {
 				(self.faces).draw(kit.text, kit.canvas, rect, *kind, look);
 				self.readable(seen, *kind);
 				let card = list.card(*kind);
-				let line = format!("{} · {} in the pile", card.is.name(), card.copies);
+				let line = format!("{} · {} in the game", card.is.name(), card.tier.copies());
 				let line = if self.compact() {
 					card.is.name().to_string()
 				} else {

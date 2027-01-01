@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use arbiter_x_kernel_lantern::cards::{Card, Kind, Type};
+use arbiter_x_kernel_lantern::cards::{Card, Kind, Tier, Type};
 use arbiter_x_kit::cache::{ImageCache, key_of};
 use arbiter_x_kit::draw::{clip, fill, mix, radial, rounded, shadow, stroke, vertical, with_alpha};
 use arbiter_x_kit::para::Set;
@@ -222,14 +222,14 @@ fn front(text: &Text, canvas: &Canvas, rect: Rect, card: &Card, small: bool) {
 	foot(text, canvas, card, s, &place, small);
 	canvas.restore();
 	canvas.draw_rrect(shape, &stroke(mix(color, Color::BLACK, 0.5), 1.4 * s));
-	// The only copy of its pool has a gold edge.
-	if card.copies == 1 {
+	// A rare card has a gold edge.
+	if card.tier == Tier::Rare {
 		let inner = card_shape(rect.with_inset((2.6 * s, 2.6 * s)));
 		canvas.draw_rrect(inner, &stroke(GOLD, 1.8 * s));
 	}
 }
 
-/// "UNIT" and its pile, over a line.
+/// "UNIT" and its pool, over a line.
 fn type_line(text: &Text, canvas: &Canvas, row: Rect, card: &Card, ink: Color) {
 	let size = row.height() * 0.66;
 	let look = Look::new(size, ink).bold();
@@ -334,8 +334,7 @@ pub fn strength(text: &Text, canvas: &Canvas, rect: Rect, number: &str, ink: Col
 	);
 }
 
-/// The back of every card: pale pine that darkens into walnut, the Low End and the High End in
-/// one, around a flame.
+/// The back of every card: pale pine that darkens into walnut, around a flame.
 fn back(canvas: &Canvas, rect: Rect) {
 	let s = rect.width() / CARD_W;
 	let (pine, walnut) = (Color::from_rgb(158, 108, 64), Color::from_rgb(54, 28, 24));

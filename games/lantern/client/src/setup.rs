@@ -51,7 +51,7 @@ pub fn draw(table: &Table, kit: &Ui<Button>) {
 	);
 	let play = column.take(76.0).trim(0.0, 6.0, 0.0, 12.0);
 	kit.button(play, "Play", ui::Style::Primary, Button::Play);
-	let words = "Each of you is dealt 20 cards of the Low End and 20 of the High End, at random, \
+	let words = "Each of you is dealt 28 common cards and 12 rare ones, at random, \
 		shuffled together in one pile.";
 	let set = Set::new(theme::TEXT_BODY, theme::ink_muted());
 	kit.wrap(column.skip(10.0).take(80.0), words, &set);

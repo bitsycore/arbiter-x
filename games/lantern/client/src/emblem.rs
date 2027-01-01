@@ -42,7 +42,7 @@ pub fn of(card: &Card) -> Emblem {
 		None => other,
 	};
 	match card.is {
-		Type::Unit if card.copies == 1 => Emblem::Crown,
+		Type::Unit if card.cost >= 6 => Emblem::Crown,
 		Type::Unit if card.guard => Emblem::Shield,
 		Type::Unit if card.swift => Emblem::Wing,
 		Type::Unit => match effect(Emblem::Helm) {

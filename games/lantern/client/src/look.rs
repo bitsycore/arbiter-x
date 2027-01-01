@@ -29,7 +29,7 @@ pub struct Looked {
 	pub piece: Option<ObjectId>,
 }
 
-/// "Unit · Low End · 2 energy".
+/// "Unit · Common · 2 energy".
 fn line(card: &Card) -> String {
 	let mut parts = vec![card.is.name().to_string(), card.tier.name().to_string()];
 	parts.push(format!("{} energy", card.cost));

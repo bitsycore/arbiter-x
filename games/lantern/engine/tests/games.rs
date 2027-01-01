@@ -5,9 +5,10 @@ use arbiter_x_kernel::{
 	check_imagined, check_replay, play_checked,
 };
 use arbiter_x_kernel_lantern::bot::{EASY, HARD, bot};
-use arbiter_x_kernel_lantern::cards::{Kind, MOST, SHARE, Tier};
+use arbiter_x_kernel_lantern::cards::{DECK, Kind, Tier};
 use arbiter_x_kernel_lantern::{
-	Choice, Decision, End, Event, Held, LIFE, LanternDuel, Lit, Setup, State, Target, Unit, View,
+	Choice, Decision, End, Event, Held, LIFE, LanternDuel, Lit, OPENING_HAND, Setup, State, Target,
+	Unit, View,
 };
 
 type Seats = Vec<Box<dyn Decider<LanternDuel>>>;
@@ -113,41 +114,44 @@ fn a_view_hides_the_other_hand() {
 // MARK: The deal
 // ==================
 
-/// Every game deals both pools whole: 20 cards of each to each player, never three of one, in
-/// one shuffled pile.
+/// Every game deals both pools whole: 28 common cards and 12 rare ones to each player, never all
+/// the copies of one, in one shuffled pile.
 #[test]
 fn the_pools_are_split_between_the_players() {
 	let rules = LanternDuel::here();
-	let (mut firsts, mut ones, mut low_tops) = ([0; 2], [0; 2], 0);
+	let (mut firsts, mut rare_tops) = ([0; 2], 0);
+	// How many times a player had each count of copies, by pool.
+	let mut counts = [[0; 4]; 2];
 	for seed in 0..200 {
 		let engine = game(seed);
 		let state = engine.state();
 		assert_eq!(rules.validate(state), vec![], "seed {seed}");
 		firsts[state.turn.index()] += 1;
-		for (index, seat) in state.seats.iter().enumerate() {
-			let first = state.turn.index() == index;
-			assert_eq!(seat.hand.len(), if first { 4 } else { 5 });
-			assert_eq!(seat.pile.len() + seat.hand.len(), 2 * SHARE);
-			let top = &seat.pile[seat.pile.len() - SHARE..];
-			let low = |held: &&Held| rules.card(held.kind).tier == Tier::Low;
-			low_tops += top.iter().filter(low).count();
-			ones[index] += seat
-				.cards()
-				.filter(|held| rules.card(held.kind).copies == 1)
-				.count();
+		for seat in &state.seats {
+			assert_eq!(seat.hand.len(), OPENING_HAND);
+			assert_eq!(seat.pile.len() + seat.hand.len(), DECK);
+			let rare = |held: &Held| rules.card(held.kind).tier == Tier::Rare;
+			assert_eq!(seat.cards().filter(rare).count(), 12);
+			let top = &seat.pile[seat.pile.len() - DECK / 2..];
+			rare_tops += top.iter().filter(|held| rare(held)).count();
+			for kind in rules.list().kinds() {
+				let copies = seat.cards().filter(|held| held.kind == kind).count();
+				counts[rules.card(kind).tier as usize][copies] += 1;
+			}
 		}
 	}
 	assert!(
 		firsts.iter().all(|count| *count > 60),
 		"who starts is drawn: {firsts:?}"
 	);
-	assert!(
-		ones.iter().all(|count| *count > 120),
-		"the lone cards go to either: {ones:?}"
-	);
-	// The two pools are mixed all along a pile: half of its top half is Low End.
-	let share = low_tops as f64 / (400 * SHARE) as f64;
-	assert!((0.47..0.53).contains(&share), "{share}");
+	// One to three copies of a common card, one or two of a rare one, and each of them happens.
+	let [[no_common, commons @ ..], [no_rare, one, two, three]] = counts;
+	assert_eq!((no_common, no_rare, three), (0, 0, 0));
+	assert!(commons.iter().all(|count| *count > 800), "{commons:?}");
+	assert_eq!((one, two), (1_600, 1_600));
+	// The rare cards are mixed all along a pile.
+	let share = f64::from(rare_tops as u32) / f64::from(400 * 20);
+	assert!((0.27..0.33).contains(&share), "{share}");
 }
 
 /// What a player imagines is a deal the rules may have made, all along a game, and not the
@@ -175,17 +179,6 @@ fn an_imagined_world_is_a_possible_deal() {
 			assert_ne!(&world, engine.state());
 		}
 	}
-	let most = game(1)
-		.state()
-		.seats
-		.iter()
-		.map(|seat| {
-			let mut kinds: Vec<Kind> = seat.cards().map(|held| held.kind).collect();
-			kinds.sort_unstable();
-			kinds.chunk_by(|a, b| a == b).map(<[Kind]>::len).max()
-		})
-		.max();
-	assert_eq!(most, Some(Some(MOST)));
 }
 
 // ==================
@@ -312,7 +305,7 @@ fn cards_are_drawn_from_the_top() {
 	assert_eq!(events.last(), Some(&drew));
 	assert_eq!(state.seats[1].hand.last().copied(), top);
 	let insight = give(&mut state, P2, "insight");
-	state.seats[1].energy = 1;
+	state.seats[1].energy = 2;
 	let (hand, pile) = (state.seats[1].hand.len(), state.seats[1].pile.len());
 	answer(&mut state, &mut rng, P2, play(insight, None));
 	assert_eq!(state.seats[1].hand.len(), hand + 1);
@@ -398,7 +391,7 @@ fn a_guard_closes_its_player_to_attacks() {
 	let (mut state, _) = duel();
 	let scout = stand(&mut state, P1, "scout");
 	let firebolt = give(&mut state, P1, "firebolt");
-	let lightning = give(&mut state, P1, "lightning");
+	let caller = give(&mut state, P1, "caller");
 	let spark = give(&mut state, P1, "spark");
 	let theirs = stand(&mut state, P2, "scout");
 	// No Guard: the player is open to attacks. A spell aims at what it says.
@@ -416,7 +409,7 @@ fn a_guard_closes_its_player_to_attacks() {
 	assert_eq!(plays(&state, P1, firebolt), vec![Some(Target::Player(P2))]);
 	assert_eq!(plays(&state, P1, spark), aimed);
 	let any = [aimed, vec![Some(Target::Player(P2))]].concat();
-	assert_eq!(plays(&state, P1, lightning), any);
+	assert_eq!(plays(&state, P1, caller), any);
 }
 
 #[test]
@@ -457,10 +450,10 @@ fn a_sacrifice_takes_from_the_energy_maximum() {
 	pass(&mut state, &mut rng);
 	assert_eq!((state.seat(P1).energy, state.seat(P1).energy_max), (7, 7));
 	// A maximum smaller than the Sacrifice: the card is not played.
-	let bargain = give(&mut state, P1, "bargain");
+	let warden = give(&mut state, P1, "warden");
 	state.seats[0].energy_max = 0;
-	assert_eq!(plays(&state, P1, bargain), vec![]);
-	let why = LanternDuel::here().why_not(&state, P1, bargain);
+	assert_eq!(plays(&state, P1, warden), vec![]);
+	let why = LanternDuel::here().why_not(&state, P1, warden);
 	assert!(why.is_some_and(|why| why.contains("Sacrifice")));
 }
 
@@ -611,7 +604,7 @@ fn a_lantern_burns_for_its_turns() {
 	}
 	assert_eq!(state.seat(P1).discard[0].id, hearth);
 	// A new one takes the place of the old.
-	let cards = ["hearth", "study"].map(|kind| give(&mut state, P1, kind));
+	let cards = ["hearth", "war"].map(|kind| give(&mut state, P1, kind));
 	state.seats[0].energy = 7;
 	for card in cards {
 		answer(&mut state, &mut rng, P1, play(card, None));
@@ -624,11 +617,6 @@ fn a_lantern_burns_for_its_turns() {
 		state.seat(P1).discard.last().map(|held| held.id),
 		Some(cards[0])
 	);
-	// The Study Lantern gives one more card to draw.
-	pass(&mut state, &mut rng);
-	let hand = state.seat(P1).hand.len();
-	pass(&mut state, &mut rng);
-	assert_eq!(state.seat(P1).hand.len(), hand + 2);
 }
 
 /// The War Lantern's strength counts at once and until it goes out.

@@ -8,11 +8,10 @@ use arbiter_x_kernel::{
 	TABLETOP_RULE, TableOp, Viewer,
 };
 
-use crate::cards::{Aim, COPIES, Card, CardList, Effect, Kind, MOST, POOL, SHARE, Tier, Type};
+use crate::cards::{Aim, Card, CardList, DECK, Effect, Kind, Tier, Type};
 use crate::{
 	CARDS_RULE, Choice, Decision, End, Event, FIELD, HandView, Held, LIFE, Lit, MAX_ENERGY,
-	OPENING_HAND, SECOND_HAND, SHIELDS, Seat, SeatView, Setup, State, TURN_RULE, Target, Unit,
-	View, other,
+	OPENING_HAND, SHIELDS, Seat, SeatView, Setup, State, TURN_RULE, Target, Unit, View, other,
 };
 
 /// The rules of Lantern Duel, with the cards it is played with.
@@ -23,7 +22,7 @@ pub struct LanternDuel {
 
 impl LanternDuel {
 	/// The rules' own name and version: another one is another game.
-	pub const RULES: &str = "lantern-duel-4";
+	pub const RULES: &str = "lantern-duel-5";
 
 	pub fn new(list: CardList) -> LanternDuel {
 		LanternDuel {
@@ -447,20 +446,14 @@ impl LanternDuel {
 	// MARK: The deal
 	// ==================
 
-	/// A pool split between two players, at random: each gets one of the three copies of a
-	/// card, the third ones and the cards that are not there three times go to either.
+	/// A pool split between two players, at random: each gets one copy of every card, which
+	/// leaves no one with all of them, and half of the others.
 	fn split(&self, tier: Tier, rng: &mut GameRng) -> [Vec<Kind>; 2] {
-		let mut each = Vec::new();
-		let mut spare = Vec::new();
-		for kind in self.list.tier(tier) {
-			let copies = self.card(kind).copies;
-			if copies == COPIES {
-				each.push(kind);
-				spare.push(kind);
-			} else {
-				spare.extend(std::iter::repeat_n(kind, usize::from(copies)));
-			}
-		}
+		let each: Vec<Kind> = self.list.tier(tier).collect();
+		let left = tier.copies() - 2;
+		let mut spare: Vec<Kind> = (each.iter())
+			.flat_map(|kind| std::iter::repeat_n(*kind, left))
+			.collect();
 		rng.shuffle(&mut spare);
 		let second = spare.split_off(spare.len() / 2);
 		[spare, second].map(|spare| {
@@ -489,26 +482,23 @@ impl LanternDuel {
 				.collect::<Vec<_>>()
 		});
 		let count = |cards: &[Kind], kind| cards.iter().filter(|card| **card == kind).count();
-		// Both have at least one of a card there three times; the others may be anyone's.
+		// Both have at least one of each card; the others may be anyone's.
 		let mut hidden = [Vec::new(), Vec::new()];
 		let mut spare = Vec::new();
 		for kind in self.list.tier(tier) {
-			let copies = self.card(kind).copies;
 			let mut left =
-				usize::from(copies) - (seen.iter().map(|cards| count(cards, kind))).sum::<usize>();
-			if copies == COPIES {
-				for (cards, hidden) in seen.iter().zip(&mut hidden) {
-					if count(cards, kind) == 0 {
-						hidden.push(kind);
-						left -= 1;
-					}
+				tier.copies() - (seen.iter().map(|cards| count(cards, kind))).sum::<usize>();
+			for (cards, hidden) in seen.iter().zip(&mut hidden) {
+				if count(cards, kind) == 0 {
+					hidden.push(kind);
+					left -= 1;
 				}
 			}
 			spare.extend(std::iter::repeat_n(kind, left));
 		}
 		rng.shuffle(&mut spare);
 		for (seen, hidden) in seen.iter().zip(&mut hidden) {
-			let more = SHARE.saturating_sub(seen.len() + hidden.len());
+			let more = tier.share().saturating_sub(seen.len() + hidden.len());
 			hidden.extend(spare.drain(..more.min(spare.len())));
 		}
 		hidden
@@ -516,9 +506,9 @@ impl LanternDuel {
 
 	/// The cards `viewer` does not see, dealt again: every pile, and the other player's hand.
 	fn imagine_cards(&self, state: &mut State, viewer: PlayerId, rng: &mut GameRng) {
-		let [low, high] = Tier::ALL.map(|tier| self.imagine_tier(state, viewer, tier, rng));
-		for (index, (mut kinds, high)) in low.into_iter().zip(high).enumerate() {
-			kinds.extend(high);
+		let [common, rare] = Tier::ALL.map(|tier| self.imagine_tier(state, viewer, tier, rng));
+		for (index, (mut kinds, rare)) in common.into_iter().zip(rare).enumerate() {
+			kinds.extend(rare);
 			rng.shuffle(&mut kinds);
 			let seat = &mut state.seats[index];
 			let hand = (seat.hand.iter_mut()).filter(|_| index != viewer.index());
@@ -574,12 +564,12 @@ impl Ruleset for LanternDuel {
 		_events: &mut Vec<Event>,
 	) -> Result<State, Self::SetupError> {
 		let first = PlayerId(rng.below(2) as u8);
-		let [low, high] = Tier::ALL.map(|tier| self.split(tier, rng));
+		let [common, rare] = Tier::ALL.map(|tier| self.split(tier, rng));
 		let mut next = 0;
-		let mut dealt = low.into_iter().zip(high);
-		let seats = [PlayerId(0), PlayerId(1)].map(|player| {
-			let (low, high) = dealt.next().unwrap_or_default();
-			let mut kinds = [low, high].concat();
+		let mut dealt = common.into_iter().zip(rare);
+		let seats = [PlayerId(0), PlayerId(1)].map(|_| {
+			let (common, rare) = dealt.next().unwrap_or_default();
+			let mut kinds = [common, rare].concat();
 			rng.shuffle(&mut kinds);
 			// Ids are given after the shuffle: an id says where a card was in its pile, never
 			// what it is.
@@ -591,12 +581,7 @@ impl Ruleset for LanternDuel {
 				}
 			};
 			let mut pile: Vec<Held> = kinds.into_iter().map(held).collect();
-			let count = if player == first {
-				OPENING_HAND
-			} else {
-				SECOND_HAND
-			};
-			let hand = pile.split_off(pile.len().saturating_sub(count));
+			let hand = pile.split_off(pile.len().saturating_sub(OPENING_HAND));
 			Seat {
 				life: LIFE,
 				shields: SHIELDS,
@@ -781,15 +766,15 @@ impl Ruleset for LanternDuel {
 				let count = (kinds.iter())
 					.filter(|kind| self.card(**kind).tier == tier)
 					.count();
-				if count != SHARE {
+				if count != tier.share() {
 					faults.push(format!("{name} has {count} {} cards", tier.name()));
 				}
 			}
-			if kinds
-				.chunk_by(|a, b| a == b)
-				.any(|copies| copies.len() > MOST)
-			{
-				faults.push(format!("{name} has a card more than {MOST} times"));
+			for copies in kinds.chunk_by(|a, b| a == b) {
+				let card = self.card(copies[0]);
+				if copies.len() > card.tier.most() {
+					faults.push(format!("{name} has {} {} times", card.name, copies.len()));
+				}
 			}
 		}
 		let mut all = hands.concat();
@@ -809,7 +794,7 @@ impl Ruleset for LanternDuel {
 			.collect();
 		ids.sort();
 		ids.dedup();
-		if ids.len() != 2 * POOL {
+		if ids.len() != 2 * DECK {
 			faults.push("a card id is used twice".into());
 		}
 		let issue = |message| Issue {

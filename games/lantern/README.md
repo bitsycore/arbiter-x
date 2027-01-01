@@ -8,12 +8,13 @@ AxTable offers it only where its card list is.
 
 There is no deck to build.
 
-- **Two pools** of 40 cards: the Low End (cheap cards) and the High End (strong ones). Each
-  has 13 cards in three copies and one card alone. Each game deals them all: each player gets
-  20 cards of each pool at random, never more than two copies of a card, shuffled together into
-  one face-down pile of 40.
-- **The start**: each player has 12 life and three Shields. Who goes first is drawn. That
-  player's hand is 4 cards; the other's is 5.
+- **80 cards**: 14 common cards, four copies of each, and 8 rare ones, three copies of each. Rare
+  cards are stronger and have a gold edge.
+- **The deal**: each game deals them all. Each player gets 28 common cards and 12 rare ones at
+  random, never more than three copies of a common card nor two of a rare one, shuffled together
+  into one face-down pile of 40.
+- **The start**: each player has 12 life and three Shields. Who goes first is drawn. Each
+  player's hand is 4 cards.
 - **A turn**: heal all your units, gain 1 Energy maximum (7 at most) and refill Energy, draw
   a card (not the first turn of the game), then play cards and attack with units, in any order,
   and end the turn.
@@ -44,47 +45,42 @@ The words on them:
   instead: that player draws a card and takes no damage for the rest of that turn. With no
   Shield left, damage is taken.
 
-### The Low End
+### The common cards
 
-| Card | Copies | Type | Cost | Strength | Text |
-| --- | --- | --- | --- | --- | --- |
-| Lantern Scout | 3 | Unit | 1 | 2 | |
-| Candle Moth | 3 | Unit | 1 | 1 | Swift: may attack the turn it is played. |
-| Gatekeeper | 3 | Unit | 2 | 3 | Guard: units must attack your units, not you. |
-| Lamplighter | 3 | Unit | 2 | 2 | When it enters, draw a card. |
-| Dusk Rider | 3 | Unit | 3 | 3 | Swift: may attack the turn it is played. |
-| Ember Archer | 3 | Unit | 3 | 2 | When it enters, deal 2 damage to an enemy unit. |
-| Hearth Keeper | 3 | Unit | 3 | 3 | When it enters, gain 3 life. |
-| Spark | 3 | Spell | 1 | | Deal 2 damage to an enemy unit. |
-| Insight | 3 | Spell | 1 | | Draw 2 cards. |
-| Firebolt | 3 | Spell | 3 | | Deal 3 damage to the other player. |
-| Bronze Blade | 3 | Gear | 1 | +1 | The unit that carries it has +1 strength. |
-| Tower Shield | 3 | Gear | 1 | +1 | The unit that carries it has +1 strength and Guard. |
-| Hearth Lantern | 3 | Lantern | 1 | burns 3 | At the start of your turn, gain 3 life. |
-| Wick, the Stray Flame | 1 | Unit | 3 | 2 | Swift. When it enters, deal 1 damage to each enemy unit. |
+| Card | Type | Cost | Strength | Text |
+| --- | --- | --- | --- | --- |
+| Lantern Scout | Unit | 1 | 2 | |
+| Candle Moth | Unit | 1 | 1 | Swift: may attack the turn it is played. |
+| Gatekeeper | Unit | 2 | 3 | Guard: units must attack your units, not you. |
+| Lamplighter | Unit | 2 | 2 | When it enters, draw a card. |
+| Dusk Rider | Unit | 3 | 3 | Swift: may attack the turn it is played. |
+| Ember Archer | Unit | 3 | 2 | When it enters, deal 2 damage to an enemy unit. |
+| Hearth Keeper | Unit | 3 | 3 | When it enters, gain 3 life. |
+| Hill Giant | Unit | 3 | 4 | |
+| Spark | Spell | 1 | | Deal 2 damage to an enemy unit. |
+| Insight | Spell | 2 | | Draw 2 cards. |
+| Firebolt | Spell | 3 | | Deal 3 damage to the other player. |
+| Bronze Blade | Gear | 1 | +1 | The unit that carries it has +1 strength. |
+| Tower Shield | Gear | 1 | +1 | The unit that carries it has +1 strength and Guard. |
+| Hearth Lantern | Lantern | 1 | burns 3 | At the start of your turn, gain 3 life. |
 
-### The High End
+### The rare cards
 
-| Card | Copies | Type | Cost | Strength | Text |
-| --- | --- | --- | --- | --- | --- |
-| Stone Warden | 3 | Unit | 3 | 5 | Sacrifice 1. Guard: units must attack your units, not you. |
-| Night Scholar | 3 | Unit | 4 | 3 | When it enters, draw 2 cards. |
-| Hill Giant | 3 | Unit | 4 | 5 | |
-| Storm Rider | 3 | Unit | 4 | 4 | Swift: may attack the turn it is played. |
-| Dawn Priestess | 3 | Unit | 4 | 4 | When it enters, gain 3 life. |
-| Flame Caller | 3 | Unit | 5 | 4 | When it enters, deal 3 damage to an enemy unit or to the other player. |
-| Dark Bargain | 3 | Spell | 1 | | Sacrifice 1. Draw 3 cards. |
-| Lightning | 3 | Spell | 3 | | Deal 4 damage to an enemy unit or to the other player. |
-| Snuff Out | 3 | Spell | 3 | | Destroy an enemy unit. |
-| Wildfire | 3 | Spell | 4 | | Deal 3 damage to each enemy unit. |
-| Dawn Blade | 3 | Gear | 2 | +2 | The unit that carries it has +2 strength and Swift. |
-| War Lantern | 3 | Lantern | 2 | +1, burns 3 | Your units have +1 strength. |
-| Study Lantern | 3 | Lantern | 2 | burns 4 | At the start of your turn, draw one more card. |
-| Vharn, the Last Dragon | 1 | Unit | 6 | 6 | When it enters, deal 2 damage to each enemy unit. |
+| Card | Type | Cost | Strength | Text |
+| --- | --- | --- | --- | --- |
+| Stone Warden | Unit | 3 | 5 | Sacrifice 1. Guard: units must attack your units, not you. |
+| Storm Rider | Unit | 4 | 4 | Swift: may attack the turn it is played. |
+| Flame Caller | Unit | 5 | 4 | When it enters, deal 3 damage to an enemy unit or to the other player. |
+| Ember Dragon | Unit | 6 | 5 | When it enters, deal 2 damage to each enemy unit. |
+| Snuff Out | Spell | 3 | | Destroy an enemy unit. |
+| Wildfire | Spell | 4 | | Deal 3 damage to each enemy unit. |
+| Dawn Blade | Gear | 2 | +2 | The unit that carries it has +2 strength and Swift. |
+| War Lantern | Lantern | 2 | +1, burns 3 | Your units have +1 strength. |
 
 A change of a card or of a number of the rules is weighed with games of the bot against
-itself (who starts, each card, how often the stronger field goes on to win): `cargo run --release -p arbiter-x-kernel-lantern --example balance`. What it prints is for
-that work and is not published.
+itself (who starts, each card, how often the stronger field goes on to win):
+`cargo run --release -p arbiter-x-kernel-lantern --example balance`. What it prints is for that
+work and is not published.
 
 ## The files
 
@@ -140,17 +136,17 @@ another can be set in the settings.
 `lantern.axpak` is the file the game needs. A card is an object of JSON:
 
 ```json
-{"id": "archer", "name": "Ember Archer", "type": "unit", "tier": "low", "cost": 3, "strength": 2,
+{"id": "archer", "name": "Ember Archer", "type": "unit", "tier": "common", "cost": 3, "strength": 2,
  "effect": {"damage": {"amount": 2, "aim": "unit"}}, "text": "When it enters, ..."}
 ```
 
-- `type` is `unit`, `spell`, `gear` or `lantern`; `tier` is `low` or `high`; `copies` is 3 when it
-  is left out.
+- `type` is `unit`, `spell`, `gear` or `lantern`; `tier` is `common` (four copies) or
+  `rare` (three).
 - `cost`, `sacrifice`, `strength` (a unit's, or what a Gear or a Lantern adds), `guard`, `swift`,
   `burns` (a Lantern's turns).
 - `effect` is `damage` (`aim`: `unit`, `player`, `any`, or `units` for each enemy unit), `draw`,
   `heal` or `destroy`.
-- The cards must make two pools of 40, no more and no less. An installed pack that does not read,
+- There must be 14 common cards and 8 rare ones, no more and no less. An installed pack that does not read,
   repeats a card or changes that count is left out, and the game opens with its own cards.
 
 The files are JSON, which every program reads: YAML is for packs large enough to want comments,

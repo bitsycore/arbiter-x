@@ -5,11 +5,12 @@
 //! undo, replay, hidden information and bots that search (`bot`). Its cards are data, read
 //! from its packs (`cards`).
 //!
-//! The rules. There is no deck to build. All the cards of a game are in two pools of 40, Low
-//! End and High End, three copies of each card but one. Each game deals them all: each player
-//! gets 20 of each pool at random, never more than two copies of a card, shuffled into one
-//! face-down pile of 40. Each player has 12 life and three Shields. Who plays first is drawn;
-//! that player's hand is 4 cards, the other's 5.
+//! The rules. There is no deck to build. The 80 cards of a game are 14 common cards, four copies
+//! of each, and 8 rare ones, three of each. Each game deals them all: each player gets 28
+//! common cards and 12 rare ones at random, never more than three copies of a common card nor
+//! two of a rare one, shuffled into one
+//! face-down pile of 40. Each player has 12 life and three Shields. Who plays first is drawn.
+//! Each starts with 4 cards.
 //!
 //! A turn: heal all its player's units, gain 1 Energy maximum (7 at most) and refill Energy, draw a
 //! card (not the first turn of the game), then in any order play cards from hand, attack with
@@ -57,10 +58,8 @@ use cards::Kind;
 pub const LIFE: i32 = 12;
 /// Shields each player starts with.
 pub const SHIELDS: u8 = 3;
-/// The first player's opening hand.
+/// The cards each player starts with.
 pub const OPENING_HAND: usize = 4;
-/// The second player's: a card more makes up for playing second.
-pub const SECOND_HAND: usize = 5;
 /// The most Energy a player has in a turn.
 pub const MAX_ENERGY: u8 = 7;
 /// The most units a player has on the field.

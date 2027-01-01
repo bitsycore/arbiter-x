@@ -2,51 +2,65 @@
 //! is dealt from.
 //!
 //! A pack of kind `cards` lists cards (`cards/*.json`). Several packs add up. There is no
-//! deck: a card says which pool it is in and how many copies of it are there, and each pool
-//! holds [`POOL`] cards, all of them dealt in every game (`LanternDuel::setup`).
+//! deck: a card is common or rare, which says how many copies of it there are, and the two pools
+//! are dealt whole in every game (`LanternDuel::setup`).
 
 use arbiter_x_pack::{PackKind, PackSource};
 use serde::{Deserialize, Serialize};
 
 /// The game's packs name it so (`ruleset`).
 pub const RULESET: &str = "lantern";
-/// The cards of a pool, copies counted.
-pub const POOL: usize = 40;
-/// The cards of a pool each player is dealt.
-pub const SHARE: usize = POOL / 2;
-/// The most copies of a card in its pool.
-pub const COPIES: u8 = 3;
-/// The most copies of a card one player is dealt.
-pub const MOST: usize = 2;
+/// The cards each player is dealt, from both pools.
+pub const DECK: usize = Tier::Common.share() + Tier::Rare.share();
 
 /// A card of the list, by its place in it. Every copy of a kind is the same card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Kind(u16);
 
-/// The pool a card is in. The back of a card tells it, so both players know it.
+/// The pool a card is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Tier {
-	/// Low End: small cards, played early.
-	Low,
-	/// High End: strong cards, most of them for later.
-	High,
+	/// The cards a game is made of.
+	Common,
+	/// Strong cards, fewer of them.
+	Rare,
 }
 
 impl Tier {
-	/// Both, in the order of a player's piles.
-	pub const ALL: [Tier; 2] = [Tier::Low, Tier::High];
+	pub const ALL: [Tier; 2] = [Tier::Common, Tier::Rare];
 
-	/// Its place among a player's piles.
-	pub const fn index(self) -> usize {
-		self as usize
+	/// How many different cards the pool has.
+	pub const fn kinds(self) -> usize {
+		match self {
+			Tier::Common => 14,
+			Tier::Rare => 8,
+		}
+	}
+
+	/// How many copies of each.
+	pub const fn copies(self) -> usize {
+		match self {
+			Tier::Common => 4,
+			Tier::Rare => 3,
+		}
+	}
+
+	/// The most copies of a card one player is dealt.
+	pub const fn most(self) -> usize {
+		self.copies() - 1
+	}
+
+	/// The cards of the pool each player is dealt: half of it.
+	pub const fn share(self) -> usize {
+		self.kinds() * self.copies() / 2
 	}
 
 	pub const fn name(self) -> &'static str {
 		match self {
-			Tier::Low => "Low End",
-			Tier::High => "High End",
+			Tier::Common => "Common",
+			Tier::Rare => "Rare",
 		}
 	}
 }
@@ -120,10 +134,6 @@ impl Effect {
 	}
 }
 
-const fn copies() -> u8 {
-	COPIES
-}
-
 /// What a kind of card is.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -134,9 +144,6 @@ pub struct Card {
 	#[serde(rename = "type")]
 	pub is: Type,
 	pub tier: Tier,
-	/// How many of it are in its pool.
-	#[serde(default = "copies")]
-	pub copies: u8,
 	/// Energy to play it.
 	pub cost: u8,
 	/// Sacrifice: what playing it takes from its player's Energy maximum.
@@ -168,9 +175,6 @@ impl Card {
 		let words = self.guard || self.swift;
 		if self.id.is_empty() || self.name.is_empty() {
 			return Some("a card has an id and a name");
-		}
-		if !(1..=COPIES).contains(&self.copies) {
-			return Some("a card has 1 to 3 copies");
 		}
 		if (self.is == Type::Lantern) != (self.burns > 0) {
 			return Some("a Lantern burns for some turns, no other card does");
@@ -215,11 +219,11 @@ impl CardList {
 		}
 		let list = CardList { cards };
 		for tier in Tier::ALL {
-			let count = list.pool(tier).count();
-			if count != POOL {
+			let (count, all) = (list.tier(tier).count(), tier.kinds());
+			if count != all {
 				let why = troubles.into_iter().next();
 				return Err(why.unwrap_or_else(|| {
-					format!("{} has {count} cards, a pool has {POOL}", tier.name())
+					format!("{count} {} cards, a game has {all}", tier.name())
 				}));
 			}
 		}
@@ -272,7 +276,7 @@ impl CardList {
 	/// The cards of a pool, copy by copy.
 	pub fn pool(&self, tier: Tier) -> impl Iterator<Item = Kind> + '_ {
 		self.tier(tier)
-			.flat_map(|kind| std::iter::repeat_n(kind, usize::from(self.card(kind).copies)))
+			.flat_map(move |kind| std::iter::repeat_n(kind, tier.copies()))
 	}
 
 	/// The card of that id.
@@ -297,16 +301,15 @@ mod tests {
 		}
 	}
 
-	/// Thirteen kinds of three and one of one: a whole pool.
-	fn pool(tier: &str) -> String {
-		let cards: Vec<String> = (0..14)
-			.map(|index| {
-				let copies = if index == 13 { 1 } else { 3 };
-				format!(
-					r#"{{"id": "{tier}{index}", "name": "{tier} {index}", "type": "unit", "tier": "{tier}", "copies": {copies}, "cost": 1, "strength": 1}}"#
-				)
-			})
-			.collect();
+	/// Every card of a pool.
+	fn pool(tier: Tier) -> String {
+		let name = tier.name().to_lowercase();
+		let card = |index| {
+			format!(
+				r#"{{"id": "{name}{index}", "name": "{name} {index}", "type": "unit", "tier": "{name}", "cost": 1, "strength": 1}}"#
+			)
+		};
+		let cards: Vec<String> = (0..tier.kinds()).map(card).collect();
 		format!("[{}]", cards.join(","))
 	}
 
@@ -314,10 +317,10 @@ mod tests {
 	fn the_games_own_pack_reads() {
 		let packs = arbiter_x_pack::read_packs(&crate::LanternDuel::packs_here()).expect("packs");
 		let (list, troubles) = CardList::read(&packs).expect("a list");
-		assert_eq!((list.kinds().count(), troubles.len()), (28, 0));
+		assert_eq!((list.kinds().count(), troubles.len()), (22, 0));
+		let pools = Tier::ALL.map(|tier| list.pool(tier).count());
+		assert_eq!((pools, DECK), ([56, 24], 40));
 		for tier in Tier::ALL {
-			let ones = (list.tier(tier)).filter(|kind| list.card(*kind).copies == 1);
-			assert_eq!((list.pool(tier).count(), ones.count()), (POOL, 1));
 			// Every type of card is in both pools.
 			for is in [Type::Unit, Type::Spell, Type::Gear, Type::Lantern] {
 				assert!(list.tier(tier).any(|kind| list.card(kind).is == is));
@@ -327,27 +330,27 @@ mod tests {
 
 	#[test]
 	fn packs_add_up_to_two_whole_pools() {
-		let (low, high) = (pack(&pool("low")), pack(&pool("high")));
-		let (list, troubles) = CardList::read(&[low.clone(), high.clone()]).expect("a list");
-		assert_eq!((list.kinds().count(), troubles.len()), (28, 0));
-		let error = CardList::read(std::slice::from_ref(&low)).unwrap_err();
-		assert_eq!(error, "High End has 0 cards, a pool has 40");
+		let [common, rare] = Tier::ALL.map(|tier| pack(&pool(tier)));
+		let (list, troubles) = CardList::read(&[common.clone(), rare.clone()]).expect("a list");
+		assert_eq!((list.kinds().count(), troubles.len()), (22, 0));
+		let error = CardList::read(std::slice::from_ref(&common)).unwrap_err();
+		assert_eq!(error, "0 Rare cards, a game has 8");
 		assert!(CardList::read(&[]).is_err());
 		// A pack that does not read is left out, and said.
-		let (_, troubles) = CardList::read(&[low.clone(), high, low]).expect("a list");
+		let (_, troubles) = CardList::read(&[common.clone(), rare, common]).expect("a list");
 		assert!(troubles[0].contains("there twice"), "{troubles:?}");
 	}
 
 	#[test]
 	fn what_is_no_card_is_said() {
 		let card = |rest: &str| {
-			format!(r#"[{{"id": "a", "name": "A", "tier": "low", "cost": 1, "type": {rest}}}]"#)
+			format!(r#"[{{"id": "a", "name": "A", "tier": "common", "cost": 1, "type": {rest}}}]"#)
 		};
 		for (text, why) in [
 			("[]".to_string(), "no card in it"),
 			(card(r#""unit""#), "a unit has a strength"),
 			(card(r#""unit", "strength": 1, "flies": true"#), "flies"),
-			(card(r#""unit", "strength": 1, "copies": 4"#), "copies"),
+			(card(r#""unit", "strength": 1, "copies": 2"#), "copies"),
 			(card(r#""unit", "strength": 1, "burns": 2"#), "burns"),
 			(card(r#""spell""#), "a spell has an effect"),
 			(card(r#""spell", "guard": true"#), "no strength or word"),
